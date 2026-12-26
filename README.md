@@ -1,0 +1,78 @@
+# Content Hub
+
+Answer a few questions, get posts to check.
+
+**Start:** double-click `Start Content Hub.command`, or run `npm start` and open http://localhost:4310
+
+Needs a Mac on macOS 26 or later, Node 24 or later, ffmpeg and the Xcode command line tools.
+
+- `npm run build:native` builds the Mac helper for speech and text images
+- `npm test` runs the cutting and question tests, `npm run check` checks the types
+- `data/` holds the database and all recordings. Back it up. It is not in git.
+
+**Claude (optional):** add an API key in Settings. It is checked first, then kept in `~/.config/content-hub/claude.env`, outside the project and readable only by this Mac user. Settings also lists every use with its cost. Without a key there, `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart` works too.
+Settings has a model for each job; every job starts on Claude Opus 5.6. If a request is declined, Opus and Sonnet fall back to another Claude model; Haiku does not. Words, profile details and frames of the references you study are sent. Your own photos and videos never are. Opus 5.6 requires 30-day data retention.
+
+| File | Job |
+|---|---|
+| `src/server.ts` | Pages, API, private client links |
+| `src/pipeline.ts` | Recording to posts, one job at a time |
+| `src/cut.ts` | Caption lines, pause cutting, number check |
+| `src/media.ts` | ffmpeg work and carousel images |
+| `src/ai.ts` | Claude requests |
+| `src/models.ts` | Model for each job, daily list and prices, suggestions |
+| `src/questions.ts` | Starter questions |
+| `native/mediakit.swift` | Apple speech recognition and text drawing |
+| `src/measure.ts` | Cuts, sound and pace of a reference video |
+| `src/learn.ts` | References, studies, playbook, own results |
+| `src/write.ts` | What Claude is asked for: studies, playbook, hooks, scripts, checks, shots, edits |
+| `src/reels.ts` | A Reel from idea to posted |
+| `src/video.ts` | Edits the filmed clips into a finished Reel |
+| `src/voice.ts` | AI voice services (Google Gemini, Sarvam AI, ElevenLabs) |
+| `src/import-desk.ts` | Brings in the old Content Desk |
+| `public/` | The screens and the client page |
+
+## Brand first
+
+No post is made for a profile until its Brand page has all five: logo and design, a folder with their own photos or clips, 3 posts they like, who it is for, and what they do with at least 3 real customer questions. The server refuses recordings before that, from the phone link too.
+
+- The content folder is only read. Folders whose name starts with "Reference" or "Storyboard" are skipped, so other people's posts and sketches never get into a post.
+- Customer questions become the questions to answer. The general ready-made list is used only when someone presses "Use general questions".
+- Slides and the end card use the profile's logo, colours, font and one of three styles (Bold, Clean, Photo). Code: `src/design.ts`, `src/brand.ts`.
+- A photo is added by itself only when its file or folder name shares a word with the slide. Otherwise people choose it under Change.
+- With Claude on, the Brand page, the first part of the guide text and the closest references are sent with each request. Your own photos and videos are not.
+- Reels are filmed new, so they need everything except the photo folder.
+
+## Plan: festivals and special days
+
+The Plan page lists the Indian and world days of the next 12 months that fit a profile, each linked to one of its products (Brand page, "Products to promote").
+
+- **What fits:** `src/days.ts` holds the days. Each has words it must match in the niche, offers, audience or products, and a meaning for each kind of buyer: families, people who need a service, or businesses. Any day can be switched on or off.
+- **What is made:** a carousel, 21 days before its posting date, waiting in Check. It needs the finished brand, plus the product's customer worry, the answer to it, and its photo. Without Claude only the opening line is ours. With Claude, all slides are written from the same facts.
+- **Never:** days of prayer or mourning are shown but never used to sell. A dropped post is not made again by itself.
+- **Dates:** moving festivals are listed for 2027 only. **Add 2028 to `dates` before the end of 2027.** A year that was not checked gives no date, not a guess.
+- The app must be running to make posts. It looks when it starts, every hour and after a change.
+
+## Learn and Reels
+
+The loop: a reference is studied, the studies become the playbook, every script, shot plan and edit plan is written from the playbook, and the views of posted Reels go back into the next script and the next playbook.
+
+- **Learn, References:** add a video, up to 6 screenshots, or a link with a note. New videos in the chosen folder are picked up within a minute; the folder is only read. Cuts, first cut, shot length and loudness are measured on this Mac. The study has five parts: opening, storytelling, visuals, music and sound, editing.
+- **Learn, Playbook:** rules by part with the references that show them, formats, what makes people share, voice and edit style. Your own rules come before all others. "Update" reads every study again and keeps the old version in the database.
+- **Reels:** idea, script, check out of 100, shots by setup, edit plan, posted, numbers. A script with an `[ADD: ...]` mark cannot be approved.
+- **Without Claude:** everything stored can be read and used, ideas come from the studies, and scripts, shots and edit plans start as outlines to fill in. New studies, hooks and full scripts need Claude.
+- **Edit:** add everything filmed and press "Edit my video". Speech is read on this Mac. Claude picks the takes, order, zooms, hook and cards from the words only; it never gets the picture or sound. ffmpeg cuts and mixes, HyperFrames draws the words and the closing card. Result: 1080 x 1920, 30 fps, -14 LUFS. Without Claude every line stays, pauses are cut and captions are added.
+- **AI voice (optional):** a service chosen in Settings or in the Reel reads the quoted words of the script. Keys are kept in `~/.config/content-hub/voice.env`; only the words are sent. Google Gemini: free within its limits while billing is off, and Google may read free-tier text. Sarvam AI: ₹100 credit, then ₹20 per 10,000 characters (Bulbul V4 Flash); it may train on text unless you opt out in the account; Hinglish is first put into Hindi letters by Claude. ElevenLabs: needs a paid plan for API and business use. Sarvam AI was tested with a real key on a full Reel (26 December 2026); Google and ElevenLabs only with stand-ins.
+- **Claude models:** once a day the app reads Claude's model list and price page (free) and suggests; it never switches by itself. Best value comes from one comparison on 26 December 2026, on one real script, judged without seeing the names: writing Opus (Sonnet close; Haiku generic and made up a personal story), checking Sonnet (as thorough as Opus at about half the cost; Haiku too lenient), editing Sonnet (same cut as Opus for 40% less; Haiku lost half a sentence), Hindi letters Haiku (all equal). Studying references was not compared. One script is a small test: run it again before trusting it for other kinds of content.
+- **Edit by hand:** opens the HyperFrames editor on this Mac. "Make the video from it" keeps that work; changing lines in Content Hub afterwards replaces it.
+- **Video files:** `data/edits/<reel>/`. The first upload is replaced by a clean copy, so keep the originals. Deleting the Reel deletes this folder.
+- **Music:** sound is measured and seen as a picture, not heard. Songs are not named.
+- **Content Desk:** `npm run import:desk -- "<exported file>.json" "<folder with the videos>"`. It can be run again without doubling anything.
+
+## How it keeps learning
+- **References come in** from the folder chosen on the Brand page (checked every minute), from a pasted link (needs `yt-dlp`, never uses a login), or as a video or screenshots.
+- **Each one is studied once** (`study` in `src/write.ts`): cuts, sound, words, and 20 frames, including captions, movement and what makes people react.
+- **`keepLearning` in `src/learn.ts`** runs every minute. When there is something new (a reference, an instruction, repeated change requests, results), Claude gets only that and changes only the rules it is about. It waits 10 minutes between updates, and an hour after an error.
+- **Instructions**: Learn, Instructions. The person's own text comes first in every step and beats every reference.
+- **Style**: `src/look.ts` holds the choices, `src/scenes.ts` draws them, `src/video.ts` puts the video together. Two profiles are never allowed the same style (`apart`). Choices made by hand on the Style screen stay.
+- Drawings written by Claude are cleaned in `art()`: only known shapes and numbers pass, never code.

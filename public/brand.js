@@ -1,0 +1,65 @@
+import { productsCard } from "./plan.js";
+import { act, call, h, icon, send, toast } from "./common.js";
+const enc = encodeURIComponent;
+const NAMES = { look: "Logo and design", folder: "Photos and clips", refs: "Reference folder", audience: "Who it is for", niche: "What you do" };
+export const thumbUrl = (id, f) => `/api/folder/thumb?profile=${id}&f=${enc(f)}`;
+
+export function brandSteps(c, onpick) {
+  return h("ul", { className: "need" }, c.s.brand.steps.map((x) => h("li", { className: x.ok ? "ok" : "" }, h("button", { type: "button", onclick: () => onpick(x.key) }, h("i", null, x.ok ? icon("check") : null), h("b", null, NAMES[x.key]), h("span", null, x.ok ? "Done" : x.need)))));
+}
+
+/** Choose one photo or clip from the content folder. */
+export function pickFile(c, type) {
+  return new Promise(async (ok) => {
+    let picked = null;
+    const { items } = await call(`/api/folder/list?profile=${c.s.profile.id}&type=${type}`);
+    const grid = h("div", { className: "grid" }, items.map((f) => h("button", { type: "button", title: f, onclick: () => { picked = f; c.dlg().close(); } }, h("img", { src: thumbUrl(c.s.profile.id, f), alt: f.split("/").at(-1), loading: "lazy" }), h("span", null, f.split("/").at(-1)))));
+    c.openDialog(h("h2", null, type === "photo" ? "Choose a photo" : "Choose a clip"), items.length ? grid : h("p", { className: "soft" }, type === "photo" ? "There are no photos in your folder yet. Choose or fill the folder on the Brand page." : "There are no clips in your folder yet."), h("div", { className: "row" }, c.closer()));
+    c.dlg().addEventListener("close", () => ok(picked));
+  });
+}
+
+let sample = null, sampleFor = 0;
+export function brandView(c) {
+  const { s } = c, p = s.profile, id = p.id, step = (k) => s.brand.steps.find((x) => x.key === k);
+  if (sampleFor !== id) { sample = null; sampleFor = id; }
+  const steps = h("div"), marks = {};
+  // Ticks update in place, so nothing jumps while someone is typing.
+  const paint = () => { steps.replaceChildren(brandSteps(c, (k) => document.getElementById("b-" + k)?.scrollIntoView({ block: "start", behavior: "smooth" }))); for (const x of c.s.brand.steps) if (marks[x.key]) { marks[x.key].className = x.ok ? "ok small" : "warn"; marks[x.key].textContent = x.ok ? "Done" : x.need; } go.hidden = !c.s.brand.ready; };
+  const save = async (b, redraw) => { await call(`/api/profiles/${id}/brand`, b); await c.refresh(!!redraw); if (!redraw) { c.s = (await call(`/api/state?profile=${id}`)); paint(); } };
+  const text = (k, label, hint, rows, help) => h("label", { className: "field" }, h("span", null, label), help ? h("small", { className: "soft" }, help) : null, h(rows ? "textarea" : "input", { ...(rows ? { rows } : { type: "text" }), value: p[k] ?? "", placeholder: hint ?? "", onchange: async (e) => { try { await save({ [k]: e.target.value }); toast("Saved."); } catch (x) { toast(x.message); } } }));
+  const card = (k, title, why, ...kids) => h("section", { className: "card", id: "b-" + k }, h("div", { className: "row" }, h("h2", { className: "grow" }, title), marks[k] = h("span")), h("p", { className: "soft" }, why), ...kids);
+  const pickUp = (kind, label, accept, after) => { const f = h("input", { type: "file", accept, hidden: true, onchange: act(async () => { const x = f.files[0]; if (!x) return; b.textContent = "Reading it..."; try { const r = await send(`/api/brandfile?profile=${id}&kind=${kind}&name=${enc(x.name)}`, x); after?.(r); sample = null; await c.refresh(true); } finally { b.textContent = label; f.value = ""; } }) }), b = h("button", { className: "btn", type: "button", onclick: () => f.click() }, label); return h("span", null, b, f); };
+  const pic = (v, dark) => (v ? h("img", { className: "logo" + (dark ? " dark" : ""), src: "/brandfile/" + JSON.parse(v).f, alt: "Logo" }) : null);
+  const found = JSON.parse(p.found || "[]");
+  const color = (k, label, fallback) => h("div", { className: "field" }, h("span", null, label), h("div", { className: "row swatches" }, h("input", { type: "color", ariaLabel: label, value: (p[k] || fallback).toLowerCase(), onchange: act(async (e) => { sample = null; await save({ [k]: e.target.value }, true); }) }), found.map((x) => h("button", { type: "button", title: x, ariaLabel: `${label}: use ${x}`, ariaPressed: String(p[k] === x), style: { background: x }, onclick: act(async () => { sample = null; await save({ [k]: x }, true); }) }))));
+  const look = (v, t, d) => h("label", null, h("input", { type: "radio", name: "look", checked: p.look === v, onchange: act(async () => { sample = null; await save({ look: v }, true); }) }), h("span", null, h("span", null, h("b", null, t), h("small", null, d))));
+  const showSample = act(async () => { sample = await call(`/api/profiles/${id}/sample`, {}); await c.refresh(true); });
+
+  const refs = s.refs;
+  const go = h("section", { className: "card" }, h("h2", null, "The brand is ready"), h("p", { className: "soft" }, "Your customers' questions are waiting on the Answer page."), h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => c.go("answer") }, "Answer a question")));
+
+  const out = [h("h1", null, `${p.name}: the brand`), h("section", { className: "card" }, h("p", null, "Every post is made from what is on this page. No post is made until all five are done."), steps), go,
+    card("look", NAMES.look, "Used on every slide and reel.",
+      h("div", { className: "row" }, pic(p.logo), pickUp("logo", p.logo ? "Change logo" : "Add logo", ".png,.svg,.jpg,.jpeg,.webp,.pdf"), p.logo ? null : h("label", { className: "row" }, h("input", { type: "checkbox", checked: !!p.nologo, onchange: act(async (e) => { await save({ nologo: e.target.checked }, true); }), style: { width: "22px", height: "22px" } }), h("span", null, "No logo, use the name"))),
+      p.logo ? h("div", { className: "row" }, pic(p.logo_dark, true), pickUp("logo_dark", p.logo_dark ? "Change light logo" : "Add light logo for dark backgrounds", ".png,.svg,.webp")) : null,
+      h("div", { className: "row" }, pickUp("guide", p.guide_name ? "Change brand guide" : "Add brand guide", ".pdf,.docx,.doc,.rtf,.txt,.md", (x) => toast(x.empty ? "This file has no readable text, so write the main rules below." : x.found.length ? `Found ${x.found.length} colours in the guide.` : "Guide saved.")), p.guide_name ? h("span", { className: "soft small" }, `${p.guide_name}${p.guide ? "" : " (no readable text)"}`) : h("span", { className: "soft small" }, "PDF, Word or text")),
+      color("color", "Main colour", "#2563eb"), color("dark", "Dark colour", "#0b1b3a"), color("accent", "Highlight colour", p.color),
+      h("div", { className: "row" }, pickUp("font", p.font ? "Change font" : "Add your font", ".ttf,.otf"), h("span", { className: "soft small" }, p.font ? JSON.parse(p.font).name : "Now using Plus Jakarta Sans")),
+      h("fieldset", { className: "field" }, h("legend", null, "Design style"), h("div", { className: "looks" }, look("bold", "Bold", "Deep colour, big numbers"), look("clean", "Clean", "White, lots of space"), look("photo", "Photo", "Your photos fill the slide"))),
+      p.look ? h("div", { className: "field" }, sample ? h("div", { className: "slides" }, sample.files.map((f, i) => h("img", { src: f, alt: `Sample slide ${i + 1}` }))) : null, sample && p.look === "photo" && !sample.photo ? h("p", { className: "warn" }, "Add photos to your folder to see this style properly.") : null, h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: showSample }, sample ? "Make the sample again" : "See a sample"))) : null,
+      text("rules", "Design and wording rules", "Example: never use red. Captions in Roman Hindi.", 2)),
+    card("folder", NAMES.folder, "A folder on this Mac. We only read it; nothing in it is changed. Folders named Reference or Storyboard are skipped, so other people's posts and sketches never get into yours.",
+      p.folder ? h("p", { className: "path" }, p.folder) : null, p.folder ? h("p", null, `${s.brand.photos} photos and ${s.brand.clips} clips`) : null,
+      h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { toast("Choose the folder in the Mac window."); const x = await call(`/api/profiles/${id}/folder`, {}); if (!x.cancelled) toast(`Found ${x.photos} photos and ${x.clips} clips.`); await c.refresh(true); }) }, p.folder ? "Change folder" : "Choose folder"))),
+    card("refs", `${NAMES.refs}${refs.length ? ` (${refs.length})` : ""}`, "The folder where you save Reels you like. New ones are studied by themselves, and your scripts and editing style learn from them. The videos stay on this computer.",
+      p.refs_folder ? h("p", { className: "path" }, p.refs_folder) : null,
+      h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { toast("Choose the folder in the Mac window."); const x = await call(`/api/profiles/${id}/refsfolder`, {}); if (!x.cancelled) toast("Saved. New Reels are picked up within a minute."); await c.refresh(true); }) }, p.refs_folder ? "Change folder" : "Choose folder"), h("button", { className: "btn", type: "button", onclick: () => c.go("learn") }, refs.length ? "See what was learned" : "Or paste a link"))),
+    card("audience", NAMES.audience, "The more exact this is, the less general the posts are.",
+      text("audience", "Who are they?", "Clinic owners in Delhi who get walk-ins but no online bookings", 2), text("pains", "What worries them before they buy?", "They paid an agency before and got nothing", 3), text("cta", "What should they do after watching?", "Send a message with the word PRICE")),
+    card("niche", NAMES.niche, "Each customer question becomes something you answer on the Answer page.",
+      text("niche", "What exactly do you do?", "SEO and Meta ads for clinics", 2), text("offers", "What do you sell?", "", 2), text("asks", "What do customers ask you?", "How much does it cost?\nHow long does it take?", 6, "One question on each line, in their words."),
+      text("voice", "How do you speak?", "Short sentences, like on a call", 3), text("avoid", "Words to avoid", "guaranteed, cheapest"), text("handle", "Instagram name", "without the @"), text("website", "Website", "example.com")), productsCard(c)];
+  paint();
+  return out;
+}

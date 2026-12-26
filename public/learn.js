@@ -1,0 +1,100 @@
+import { act, call, h, icon, send, toast, working } from "./common.js";
+const num = (n) => (n == null ? "" : n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}K` : String(n));
+const tabs = (c) => h("div", { className: "seg", role: "tablist" }, [["refs", "References"], ["playbook", "Instructions"], ["style", "Style"], ["results", "Results"]].map(([k, t]) => h("label", null, h("input", { type: "radio", name: "learn", checked: (c.route[1] || "refs") === k, onchange: () => c.go("learn/" + k) }), h("span", null, t))));
+const list = (a) => h("ul", { className: "list" }, a.map((x) => h("li", null, x)));
+const cover = (r) => (r.pic ? h("img", { src: `/ref/${r.id}/cover`, alt: "", loading: "lazy" }) : h("span", { className: "nopic" }, icon("clip")));
+let filter = "all", sort = "new";
+
+export function learnView(c) {
+  if (c.route[1] === "ref") return refView(c);
+  const v = c.route[1] === "playbook" ? bookView(c) : c.route[1] === "style" ? styleView(c) : c.route[1] === "results" ? c.results() : refsView(c);
+  return [h("h1", null, "Learn"), tabs(c), ...v];
+}
+
+// ---------- references ----------
+function refsView(c) {
+  const { s } = c, all = s.refs, id = s.profile.id;
+  const pass = { all: () => true, use: (r) => r.verdict === "use", format: (r) => r.verdict === "format", skip: (r) => r.verdict === "skip" };
+  const by = { new: (a, b) => b.id - a.id, hook: (a, b) => (b.score ?? 0) - (a.score ?? 0), likes: (a, b) => (b.likes ?? 0) - (a.likes ?? 0) };
+  const box = h("div", { className: "covers" });
+  const paint = () => { const show = all.filter(pass[filter]).sort(by[sort]); box.replaceChildren(...(show.length ? show.map((r) => h("button", { type: "button", onclick: () => c.go("learn/ref/" + r.id) }, h("div", { className: "pic9" }, cover(r), r.length ? h("i", null, `${Math.round(r.length)}s`) : null), h("b", null, r.title),
+    h("span", null, s.jobs[`ref:${r.id}`]?.busy ? "Being studied" : [r.likes != null ? `${num(r.likes)} likes` : "", r.score ? `Opening ${r.score}/10` : "", r.studied ? "" : "Not studied"].filter(Boolean).join(", ")))) : [h("p", { className: "soft" }, "Nothing here.")])); };
+  const count = (k) => all.filter(pass[k]).length;
+  const studied = all.filter((r) => r.studied).length;
+  paint();
+  return [addRef(c),
+    h("section", { className: "card" }, h("h2", null, `${all.length} references, ${studied} studied`),
+      h("div", { className: "row" }, h("select", { ariaLabel: "Show", onchange: (e) => { filter = e.target.value; paint(); } }, [["all", "All"], ["use", "Right for us"], ["format", "Format only"], ["skip", "Not for us"]].map(([k, t]) => h("option", { value: k, selected: filter === k }, `${t} (${count(k)})`))),
+        h("select", { ariaLabel: "Sort", onchange: (e) => { sort = e.target.value; paint(); } }, [["new", "Newest first"], ["hook", "Best opening first"], ["likes", "Most liked first"]].map(([k, t]) => h("option", { value: k, selected: sort === k }, t)))), box),
+    h("section", { className: "card" }, h("h2", null, "Your folder of saved Reels"), h("p", { className: "soft" }, s.profile.refs_folder ? "Every new video you save here is picked up within a minute." : "Choose the folder where you save Reels. New ones are then picked up by themselves."), s.profile.refs_folder ? h("p", { className: "path" }, s.profile.refs_folder) : null,
+      h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { toast("Choose the folder in the Mac window."); await call(`/api/profiles/${id}/refsfolder`, {}); await c.refresh(true); }) }, s.profile.refs_folder ? "Change folder" : "Choose folder")))];
+}
+function addRef(c) {
+  const id = c.s.profile.id, link = h("input", { type: "text", inputMode: "url", autocapitalize: "off", placeholder: "https://www.instagram.com/reel/...", ariaLabel: "Link to the Reel" }), learn = h("textarea", { rows: 2, placeholder: "Example: how the numbers come in" });
+  const file = h("input", { type: "file", accept: "video/*,image/*", multiple: true });
+  const go = h("button", { className: "btn main", onclick: act(async () => {
+    const files = [...file.files].slice(0, 6), vid = files.find((f) => f.type.startsWith("video/")), up = vid ? [vid] : files;
+    if (!link.value.trim() && !up.length) { link.focus(); return toast("Paste a link or choose a video."); }
+    const { id: rid } = await call(`/api/profiles/${id}/refs`, { link: link.value.trim(), learn: learn.value, file: up.length > 0 });
+    try { for (const [i, f] of up.entries()) await send(`/api/refvideo?ref=${rid}&n=${i}&of=${up.length}&name=${encodeURIComponent(f.name)}`, f, (x) => { go.textContent = `Saving ${Math.round(((i + x) / up.length) * 100)}%`; }); }
+    finally { go.textContent = "Add and study"; document.activeElement?.blur(); }
+    await c.go("learn/ref/" + rid);
+  }) }, "Add and study");
+  return h("section", { className: "card" }, h("h2", null, "Add a Reel you like"), h("div", { className: "field" }, c.s.canFetch ? h("label", { className: "field" }, h("span", null, "Paste its link"), link) : null,
+    h("details", { open: !c.s.canFetch }, h("summary", null, icon("ask"), c.s.canFetch ? "Or add the video, or say what you like" : "Add its video"), h("div", { className: "field" }, h("label", { className: "field" }, h("span", null, "Its video, or up to 6 screenshots"), file), h("label", { className: "field" }, h("span", null, "What do you like about it? (optional)"), learn))), h("div", { className: "row" }, go)));
+}
+
+const PARTS = [["hook_text", "Opening"], ["story", "Storytelling"], ["visuals", "Visuals"], ["sound", "Music and sound"], ["edit", "Editing"], ["captions", "Words on screen"], ["motion", "Movement"], ["engage", "What makes people react"]];
+export const five = (st) => PARTS.filter(([k]) => st[k]).map(([k, t]) => h("div", { className: "part" }, h("h3", null, t), h("p", null, st[k])));
+function refView(c) {
+  const { s } = c, r = s.ref; if (!r || r.id !== Number(c.route[2])) return [h("p", { className: "soft" }, "This reference is not there any more."), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.go("learn") }, "All references"))];
+  const st = r.study, f = r.facts, job = s.jobs[`ref:${r.id}`], card = s.refs.find((x) => x.id === r.id);
+  const file = h("input", { type: "file", accept: "video/*,image/*", multiple: true, hidden: true, onchange: act(async () => { const up = [...file.files].slice(0, 6); for (const [i, x] of up.entries()) await send(`/api/refvideo?ref=${r.id}&n=${i}&of=${up.length}&name=${encodeURIComponent(x.name)}`, x); file.value = ""; await c.refresh(true); }) });
+  const fact = (v, t) => h("div", null, h("b", null, v), h("span", null, t));
+  const words = h("textarea", { value: r.words, rows: 5, ariaLabel: "What is said", onchange: act(async () => { await call(`/api/refs/${r.id}`, { words: words.value }); toast("Saved."); }) });
+  const study = h("button", { className: "btn" + (st ? "" : " main"), disabled: job?.busy, onclick: act(async () => { await call(`/api/refs/${r.id}/study`, {}); await c.refresh(true); }) }, st ? "Study it again" : "Study it");
+  return [h("div", null, h("button", { className: "btn link back", onclick: () => c.go("learn") }, "All references")), h("h1", null, r.title),
+    h("section", { className: "card two" }, r.video ? h("video", { className: "player", src: `/ref/${r.id}/video`, poster: card?.pic ? `/ref/${r.id}/cover` : "", controls: true, playsInline: true, preload: "none" }) : null,
+      h("div", { className: "field" }, h("p", { className: "soft small" }, [r.source, r.likes != null ? `${r.likes.toLocaleString("en-IN")} likes` : "", r.comments != null ? `${r.comments.toLocaleString("en-IN")} comments` : ""].filter(Boolean).join(", ")), r.format ? h("p", null, r.format) : null,
+        working(c, `ref:${r.id}`),
+        st ? h("div", { className: "field" }, h("h2", null, "Take these three things"), list(st.takeaways)) : h("p", null, r.learn),
+        h("fieldset", { className: "field" }, h("legend", null, "Use it for this profile?"), h("div", { className: "seg" }, [["use", "Yes"], ["format", "Format only"], ["skip", "No"]].map(([k, t]) => h("label", null, h("input", { type: "radio", name: "verdict", checked: r.verdict === k, onchange: act(async () => { await call(`/api/refs/${r.id}`, { verdict: k }); await c.refresh(true); }) }), h("span", null, t))))), r.why ? h("p", { className: "soft small" }, r.why) : null,
+        h("div", { className: "row" }, st ? h("button", { className: "btn main", onclick: () => c.newReel({ ref_id: r.id, skill_id: s.skills.find((x) => x.refs.includes(r.id))?.id }) }, "Make a Reel like this") : r.video || card?.pic || r.words || r.link ? study : h("button", { className: "btn main", onclick: () => file.click() }, "Add its video"), r.link ? h("a", { className: "btn", href: r.link, target: "_blank", rel: "noreferrer" }, "Open the post") : null, file))),
+    f ? h("section", { className: "card" }, h("h2", null, "Measured from the video"), h("div", { className: "facts" }, fact(`${f.length}s`, "long"), fact(f.cuts.length, f.cuts.length === 1 ? "hard cut" : "hard cuts"), fact(f.firstCut == null ? "None" : `${f.firstCut}s`, "first cut"), fact(`${f.shot}s`, "average shot"), fact(`${f.longest}s`, "longest shot"), fact(f.loud == null ? "None" : f.loud, "loudness (LUFS)")),
+      h("details", null, h("summary", null, icon("clip"), "See the frames and the sound"), h("div", { className: "field" }, h("p", { className: "soft small" }, "The first five frames are from the first three seconds."), h("div", { className: "wide" }, h("img", { src: `/ref/${r.id}/sheet`, alt: "20 frames of the video", loading: "lazy" })), f.sound ? [h("p", { className: "soft small" }, "The sound from start to end. Bright is loud, low sounds are at the bottom."), h("img", { className: "wave9", src: `/ref/${r.id}/wave`, alt: "Picture of the sound", loading: "lazy" })] : null))) : null,
+    st ? h("section", { className: "card" }, h("h2", null, "How it is made"), five(st), st.beats ? h("details", null, h("summary", null, icon("plan"), "Second by second"), h("p", { className: "caption" }, st.beats)) : null) : null,
+    st ? h("section", { className: "card" }, h("h2", null, "What to do with it"), h("div", { className: "part" }, h("h3", null, "Borrow"), h("p", { className: "caption" }, st.borrow)), h("div", { className: "part" }, h("h3", null, "Why it works"), h("p", { className: "caption" }, st.working)), h("div", { className: "part" }, h("h3", null, "Where it loses people"), h("p", { className: "caption" }, st.weak)),
+      h("p", { className: "soft small" }, `Claude's judgement out of 10: opening ${st.scores.hook}, holding attention ${st.scores.retention}, visuals ${st.scores.visual}, the ask ${st.scores.cta}.`)) : null,
+    st?.ideas.length ? h("section", { className: "card" }, h("h2", null, `Ideas for ${s.profile.name}`), st.ideas.map((t) => h("div", { className: "row off" }, h("span", { className: "grow" }, t), h("button", { className: "btn", onclick: () => c.newReel({ topic: t, ref_id: r.id, skill_id: s.skills.find((x) => x.refs.includes(r.id))?.id }) }, "Use it")))) : null,
+    h("section", { className: "card" }, h("details", null, h("summary", null, icon("ask"), "What is said"), h("div", { className: "field" }, words)), h("hr"), h("div", { className: "row" }, st ? study : null, st || !r.video ? h("button", { className: "btn", onclick: () => file.click() }, r.video ? "Change the video" : "Add its video") : null, h("button", { className: "btn link", onclick: () => c.sure("Delete this reference?", "Its study is deleted too. The video in your folder stays.", "Delete", async () => { await call(`/api/refs/${r.id}/remove`, {}); await c.go("learn"); }) }, "Delete")))];
+}
+
+// ---------- playbook ----------
+function bookView(c) {
+  const { s } = c, b = s.book, id = s.profile.id, studied = s.refs.filter((r) => r.studied && r.verdict !== "skip").length;
+  const mine = h("textarea", { rows: 5, maxLength: 6000, value: s.profile.instructions || "", placeholder: "Example: Never use red. Show my face in the first second. Keep every Reel under 30 seconds.", ariaLabel: "Your instructions" });
+  const thumbs = (ids) => { const a = ids.map((x) => s.refs.find((r) => r.id === x)).filter(Boolean); return a.length ? h("div", { className: "seen" }, h("span", { className: "soft small" }, "Seen in"), a.map((r) => h("button", { type: "button", title: r.title, ariaLabel: r.title, onclick: () => c.go("learn/ref/" + r.id) }, cover(r)))) : null; };
+  const fold = (title, n, ...kids) => h("details", { className: "ref" }, h("summary", null, h("span", { className: "grow" }, title), n ? h("span", { className: "soft small" }, n) : null), h("div", { className: "field" }, kids));
+  const ownCard = h("section", { className: "card" }, h("h2", null, "Your instructions"), h("p", { className: "soft" }, "These always come first, in ideas, scripts, storyboards and editing."), mine, h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(async () => { await call(`/api/profiles/${id}/instructions`, { text: mine.value }); mine.blur(); await c.refresh(true); toast("Saved. They count from now on."); }) }, "Save")), s.lessons.length ? [h("hr"), h("p", { className: "soft small" }, "Remembered from changes you asked for")] : null, s.lessons.map((x) => h("div", { className: "row off" }, h("span", { className: "grow" }, x.text), h("button", { className: "btn link", onclick: act(async () => { await call(`/api/lessons/${x.id}/remove`, {}); await c.refresh(true); }) }, "Remove"))));
+  const auto = s.ai ? "New references, your changes and your results are learned by themselves, within about 10 minutes." : "Turn Claude on in Settings, then it learns by itself.";
+  const update = [working(c, `book:${id}`), h("p", { className: "soft small" }, studied < 3 ? `Add ${3 - studied} more ${studied === 2 ? "reference" : "references"} to start.` : auto), studied >= 3 && s.ai && (!b || b.fresh) ? h("div", { className: "row" }, h("button", { className: "btn", disabled: s.jobs[`book:${id}`]?.busy, onclick: act(async () => { await call(`/api/profiles/${id}/playbook`, {}); await c.refresh(true); }) }, "Learn now")) : null];
+  if (!b) return [h("section", { className: "card" }, h("h2", null, "Nothing learned yet"), h("p", { className: "soft" }, "Your references become instructions for topics, hooks, scripts, storyboards, cuts, editing and sound."), update), ownCard];
+  const lately = (b.lately ?? []).slice(0, 4);
+  return [ownCard, h("section", { className: "card" }, h("h2", null, `What ${b.based_on} references taught us`), h("p", null, b.summary), lately.length ? [h("hr"), h("h3", null, "Learned lately"), lately.map((x) => h("div", { className: "field" }, h("span", { className: "soft small" }, new Date(x.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })), list(x.lines)))] : null, update),
+    h("section", { className: "card" }, h("h2", null, "The rules"), h("p", { className: "soft" }, "Every idea, script, storyboard and edit uses these."), b.parts.filter((p) => p.rules.length).map((p) => fold(p.name, `${p.rules.length} ${p.rules.length === 1 ? "rule" : "rules"}`, p.rules.map((r) => h("div", { className: "rule" }, h("p", null, r.text), thumbs(r.refs)))))),
+    h("section", { className: "card" }, h("h2", null, `Formats (${s.skills.length})`), s.skills.map((k) => fold(k.name, k.length, h("p", null, k.use_when), h("p", null, h("b", null, "Opening: "), k.hook), list(k.steps), k.example ? h("p", null, h("b", null, "Example: "), k.example) : null, thumbs(k.refs), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.newReel({ skill_id: k.id, ref_id: k.refs[0] }) }, "Use this format"))))),
+    h("section", { className: "card" }, h("h2", null, "What makes people share"), h("p", null, b.viral.goal), fold("Why someone sends it to a friend", "", list(b.viral.triggers)), fold("The order to work in", "", h("ol", { className: "list" }, b.viral.steps.map((x) => h("li", null, x)))), fold("The check before filming", `${b.viral.gates.reduce((a, g) => a + g.max, 0)} points`, b.viral.gates.map((g) => h("p", null, h("b", null, `${g.name} (${g.max}): `), g.test))), fold("What this is based on", "", h("p", null, b.viral.evidence), h("p", null, b.viral.mix))),
+    h("section", { className: "card" }, h("h2", null, "How scripts should sound"), h("p", null, b.voice.summary), fold("Do", "", list(b.voice.rules)), fold("Openings that sound real", "", list(b.voice.openers)), fold("Phrases to use", "", list(b.voice.moves)), fold("Asks that work", "", list(b.voice.ctas)), fold("Never", "", list(b.voice.avoid))),
+    h("section", { className: "card" }, h("h2", null, "Edit style"), fold("Rules", "", list(b.edit.rules)), fold("By format", "", list(b.edit.formats)))];
+}
+
+// ---------- the editing style ----------
+function styleView(c) {
+  const { s } = c, l = s.look, id = s.profile.id, set = (part, value) => act(async () => { await call(`/api/profiles/${id}/look`, { part, value }); await c.refresh(true); });
+  const key = encodeURIComponent(JSON.stringify([l.mine.map((k) => l[k]), s.book?.id, s.profile.color, s.profile.dark, s.profile.accent]));
+  const why = (l.why ?? []).filter((x) => x.what);
+  return [h("section", { className: "card" }, h("h2", null, l.name), h("p", null, l.idea), h("div", { className: "stills" }, ["Opening", "Words", "The turn", "Ending"].map((t, i) => h("figure", null, h("iframe", { src: `/look/${id}/${i}?${key}`, title: t, tabIndex: -1, loading: "lazy" }), h("figcaption", null, t)))), working(c, `book:${id}`),
+      h("p", { className: "soft small" }, s.book?.look ? `Every video of ${s.profile.name} is made in this style. No other profile gets the same one.` : "This is only a starting mix. It becomes your own once your references are learned.")),
+    h("section", { className: "card" }, h("h2", null, "Change it"), h("p", { className: "soft" }, "Your choice stays, whatever is learned later."), h("div", { className: "picks" }, Object.entries(l.parts).map(([k, p]) => h("label", { className: "field" }, h("span", null, p.label, l.mine.includes(k) ? h("em", null, " your choice") : null), h("select", { onchange: (e) => set(k, e.target.value)() }, l.mine.includes(k) ? h("option", { value: "" }, "Back to learned") : null, Object.entries(p.of).map(([v, t]) => h("option", { value: v, selected: l[k] === v }, t))))))),
+    why.length ? h("section", { className: "card" }, h("h2", null, "Where it comes from"), why.map((w) => { const a = w.refs.map((x) => s.refs.find((r) => r.id === x)).filter(Boolean); return h("div", { className: "rule" }, h("p", null, w.what), a.length ? h("div", { className: "seen" }, a.map((r) => h("button", { type: "button", title: r.title, ariaLabel: r.title, onclick: () => c.go("learn/ref/" + r.id) }, cover(r)))) : null); })) : null];
+}

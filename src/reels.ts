@@ -1,0 +1,107 @@
+import { all, insert, one, patch, run } from "./db.ts";
+import { aiOn } from "./ai.ts";
+import { learned, playbookOf, refFull, skillsOf } from "./learn.ts";
+import * as write from "./write.ts";
+import { forScreen, videoOf, voiceStart } from "./video.ts";
+import type { Shots, Viral } from "./write.ts";
+
+export const STAGES = ["idea", "scripted", "approved", "shot", "edited", "scheduled", "posted"] as const;
+const J = (v: string, d: any) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
+const day = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+export type Reel = { id: number; profile_id: number; topic: string; script: string; notes: string; stage: string; page: string; date: string; skill_id: number | null; ref_id: number | null; edit: string; buffer: number; url: string; posted_at: string | null; views: number | null; saves: number | null; leads: number | null; viral: Viral | null; shots: Shots | null; video: ReturnType<typeof forScreen>; voiceStart: ReturnType<typeof voiceStart> };
+export const reelFull = (r: any): Reel => ({ ...r, viral: J(r.viral, null) as Viral | null, shots: J(r.shots, null) as Shots | null, video: forScreen(videoOf(r)), voiceStart: voiceStart(r) });
+
+export function reelCards(profileId: number) {
+  return all("SELECT * FROM reels WHERE profile_id=? ORDER BY date='', date, id", profileId).map((r) => {
+    const f = reelFull(r), n = f.shots?.shots ?? [];
+    return { id: r.id, topic: r.topic, page: r.page, date: r.date, stage: r.stage, buffer: r.buffer, skill_id: r.skill_id, ref_id: r.ref_id, script: !!r.script, blank: /\[ADD/i.test(r.script), edit: !!r.edit, clips: f.video?.clips.length ?? 0, made: !!f.video?.at, viral: f.viral, shots: n.length, done: n.filter((x) => x.done).length, url: r.url, posted_at: r.posted_at, views: r.views, saves: r.saves, leads: r.leads };
+  });
+}
+export function addReel(p: any, b: { topic: string; skill_id?: number | null; ref_id?: number | null; page?: string; date?: string; notes?: string; script?: string; stage?: string }) {
+  const s = b.skill_id ? skillsOf(p.id).find((x) => x.id === b.skill_id) : null;
+  const ref = b.ref_id ? one("SELECT id FROM refs WHERE id=? AND profile_id=?", b.ref_id, p.id) : s?.refs[0] ? one("SELECT id FROM refs WHERE id=? AND profile_id=?", s.refs[0], p.id) : null;
+  return insert("reels", { profile_id: p.id, topic: b.topic, skill_id: s?.id ?? null, ref_id: ref?.id ?? null, page: b.page || s?.page || "", date: b.date ?? "", notes: b.notes ?? "" });
+}
+/** Late Reels get the next free days, one a day, in their old order. */
+export function moveLate(profileId: number) {
+  const now = day(), late = all("SELECT id FROM reels WHERE profile_id=? AND stage!='posted' AND buffer=0 AND date!='' AND date<? ORDER BY date, id", profileId, now);
+  const taken = new Set(all("SELECT date FROM reels WHERE profile_id=? AND stage!='posted' AND date>=?", profileId, now).map((x) => x.date)), d = new Date();
+  for (const r of late) { do d.setDate(d.getDate() + 1); while (taken.has(day(d))); taken.add(day(d)); patch("reels", r.id, { date: day(d) }); }
+  return late.length;
+}
+
+// ---------- without Claude: the stored formats and studies still do the groundwork ----------
+/** The format's own skeleton with the topic on top. The person fills the blanks. */
+export function plainScript(reel: any, skill: any, ref: any) {
+  const s = ref?.study;
+  return [skill?.skeleton || "HOOK: [first line and the words on screen]\nSCRIPT: [who says what]\nCTA: [one clear ask]",
+    s ? `\nSOUND\n[What plays, and where it changes]\nHow the reference does it: ${s.sound}` : "\nSOUND\n[What plays, and where it changes]",
+    s ? `\nSHOT NOTES\nHow the reference looks: ${s.visuals}` : "\nSHOT NOTES\n[Where, what is in frame one]", "\nCAPTION\n[First line must make sense alone]", "\nHASHTAGS\n[up to 3]"].join("\n").replace(/\[(?!ADD)/g, "[ADD: ");
+}
+export function plainShots(skill: any): Shots {
+  const steps: string[] = skill?.steps?.length ? skill.steps : ["0-3s: frame one with the hook on screen", "3-20s: the situation", "20-30s: the payoff and the ask"];
+  const shots = steps.map((t, i) => { const m = /^([\d.]+\s*[-–]\s*[\d.]+)\s*s?\s*[:.]\s*(.*)$/s.exec(t); return { n: i + 1, clip: `clip-${i + 1}`, time: m ? m[1].replace(/\s/g, "") : "", size: i ? "Medium" : "Close", angle: "Eye level", move: "", scene: "", action: m ? m[2] : t, comp: "", light: "", line: "", text: "", props: "" }; });
+  return { summary: "", shots, setups: [{ name: "All shots", location: "", look: "", notes: "", shots: shots.map((s) => s.n) }], props: [], wardrobe: [], kit: [] };
+}
+export function plainEdit(reel: any, skill: any, ref: any, book: write.Playbook | null) {
+  const shots = (reel.shots as Shots | null)?.shots ?? plainShots(skill).shots, rules = (n: string) => (book?.parts.find((p) => p.name === n)?.rules ?? []).slice(0, 4).map((r) => `- ${r.text}`).join("\n");
+  return [`LENGTH: ${skill?.length || "[seconds]"}`, `REFERENCE: ${ref?.title ?? "[none chosen]"}`, "BEATS:", ...shots.map((s) => `${s.time || "[time]"} | ${s.clip} | ${s.text || "[words on screen]"} | ${s.action} | [sound here]`),
+    `SOUND: ${ref?.study ? `the reference does this: ${ref.study.sound}` : "[what plays and where it changes]"}\n${rules("Music and sound")}`, `PACE: ${ref?.study?.edit ?? ""}\n${rules("Editing")}`, "COVER: [clearest face, 3 to 5 words]"].join("\n");
+}
+
+// ---------- the steps ----------
+export type Step = "script" | "change" | "check" | "fix" | "shots" | "edit";
+export const LABEL: Record<Step, string> = { script: "Writing the script", change: "Changing the script", check: "Checking the script", fix: "Fixing the weak parts and checking again", shots: "Planning the shots", edit: "Planning the edit" };
+export async function doStep(id: number, step: Step, how = "") {
+  const reel = reelFull(one("SELECT * FROM reels WHERE id=?", id)), p = one("SELECT * FROM profiles WHERE id=?", reel.profile_id);
+  const skill = skillsOf(p.id).find((s) => s.id === reel.skill_id) ?? null;
+  if (!aiOn()) {
+    const row = reel.ref_id ? one("SELECT * FROM refs WHERE id=?", reel.ref_id) : null, ref = row && refFull(row);
+    if (step === "script") save(id, plainScript(reel, skill, ref));
+    else if (step === "shots") patch("reels", id, { shots: JSON.stringify(plainShots(skill)) });
+    else if (step === "edit") patch("reels", id, { edit: plainEdit(reel, skill, ref, playbookOf(p.id)) });
+    else throw new Error("This needs Claude. Turn it on in Settings.");
+    return;
+  }
+  const l = learned(p, reel.topic, reel.skill_id, reel.ref_id);
+  const keep = <T>(v: T) => { if (one("SELECT script FROM reels WHERE id=?", id)?.script !== reel.script) throw new Error("The script changed while this was being made. Press it again."); return v; };
+  if (step === "script") save(id, keep(await write.writeScript(p, l, { ...reel, script: "" })));
+  else if (step === "change") save(id, keep(await write.writeScript(p, l, reel, how)));
+  else if (step === "check") { const v = await write.viralCheck(p, l, reel); patch("reels", id, { viral: JSON.stringify(keep(v)) }); }
+  else if (step === "fix") {
+    const weak = reel.viral?.gates.filter((g) => g.fix).map((g) => `${g.name}: ${g.fix}`) ?? [];
+    if (!weak.length) throw new Error("Check the script first.");
+    const next = keep(await write.writeScript(p, l, reel, `Fix these weak parts:\n${weak.join("\n")}`));
+    save(id, next);
+    patch("reels", id, { viral: JSON.stringify(await write.viralCheck(p, l, { ...reel, script: next })) });
+  }
+  else if (step === "shots") patch("reels", id, { shots: JSON.stringify(keep(await write.planShots(p, l, reel))) });
+  else patch("reels", id, { edit: keep(await write.planEdit(p, l, reel)) });
+}
+/** A new script makes the old score out of date. An idea with a script moves one stage on. */
+export function save(id: number, script: string) {
+  const r = reelFull(one("SELECT * FROM reels WHERE id=?", id));
+  if (r.script === script) return;
+  patch("reels", id, { script, ...(r.viral ? { viral: JSON.stringify({ ...r.viral, stale: true }) } : {}), ...(r.stage === "idea" && script ? { stage: "scripted" } : {}) });
+}
+export async function makeHooks(p: any, topic: string, pattern: string) {
+  const l = learned(p, topic), ids = new Set([l.ref, ...l.near].filter(Boolean).map((r: any) => r.id));
+  const list = await write.writeHooks(p, l, topic, pattern);
+  for (const x of list.reverse()) insert("hooks", { profile_id: p.id, topic, text: x.text, pattern: x.pattern, why: x.why, ref_id: x.ref_id && ids.has(x.ref_id) ? x.ref_id : null });
+}
+export type Pick = { topic: string; skill_id: number | null; ref_id: number | null; why: string };
+/** Ideas already waiting in the studies, best liked references first, that no Reel uses yet. */
+export function storedIdeas(p: any, n = 60): Pick[] {
+  const used = all("SELECT topic, ref_id FROM reels WHERE profile_id=?", p.id), have = new Set(used.map((x) => x.topic.toLowerCase())), skills = skillsOf(p.id);
+  const lists = all("SELECT * FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' ORDER BY COALESCE(likes,0) DESC", p.id).map((r) => ((J(r.study, {}).ideas ?? []) as string[]).filter((t) => !have.has(t.toLowerCase())).map((topic) => ({ topic, skill_id: skills.find((s) => s.refs.includes(r.id))?.id ?? null, ref_id: r.id, why: `Built like: ${r.title}` })));
+  const out: Pick[] = [];
+  for (let i = 0; out.length < n && lists.some((l) => l[i]); i++) for (const l of lists) if (l[i] && out.length < n) out.push(l[i]);
+  return out;
+}
+export async function weekPicks(p: any, n: number, focus: string): Promise<Pick[]> {
+  if (!aiOn()) return storedIdeas(p, n);
+  const skills = skillsOf(p.id), refs = all("SELECT id, title, format FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip'", p.id), topics = all("SELECT topic FROM reels WHERE profile_id=?", p.id).map((x) => x.topic);
+  const got = await write.weekTopics(p, learned(p, focus || p.pains || ""), n, focus, skills, refs, topics);
+  return got.map((x) => ({ ...x, skill_id: skills.some((s) => s.id === x.skill_id) ? x.skill_id : null, ref_id: refs.some((r) => r.id === x.ref_id) ? x.ref_id : null }));
+}
+export const removeReel = (id: number) => run("DELETE FROM reels WHERE id=?", id);

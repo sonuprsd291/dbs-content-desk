@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+process.env.CONTENT_HUB_DATA = mkdtempSync(path.join(tmpdir(), "content-hub-test-"));
+const V = await import("../src/video.ts");
+const { startLook, apart, alike, fixLook, colours } = await import("../src/look.ts"), { art } = await import("../src/scenes.ts"), { contrast } = await import("../src/design.ts");
+const words = (t: string, at: number) => t.split(" ").map((x, i) => ({ t: x, s: at + i * 0.4, e: at + i * 0.4 + 0.35 }));
+const src = (t: string, at: number) => { const w = words(t, at); return { s: at, e: w.at(-1)!.e, text: t, words: w }; };
+const clips = () => [{ id: 1, name: "a", file: "a.mp4", ready: true, length: 12, lines: [src("one two three", 1), src("four five six", 2.3), src("seven eight", 6)] }, { id: 2, name: "b", file: "b.mp4", ready: true, length: 9, lines: [] }];
+const item = (id: string, text: string, more = {}) => ({ id, text, key: "", zoom: "none" as const, cover: null, ...more });
+const base = (items: any[]) => ({ next: 3, clips: clips(), music: null, hook: "Hook", hookUntil: "", items, scenes: [], ask: "Ask", note: "", warn: "", by: "", at: "", length: 0, stale: false }) as any;
+const brand = { name: "N <b>", handle: "", website: "", main: "#003DFB", dark: "", accent: "", look: "bold", logo: null, logoDark: null, font: "" };
+
+test("lines said without a pause stay joined, a real pause is cut", () => {
+  const L = V.layout(base([item("1-0", "one two three"), item("1-1", "four five six"), item("1-2", "seven eight")]));
+  assert.equal(L.pieces.length, 2); assert.ok(L.length < 4.2); assert.ok(L.placed.every((p, i, a) => p.e > p.s && (!i || p.s >= a[i - 1].e - 0.2)));
+});
+test("a removed line is not heard, and order can change", () => {
+  const L = V.layout(base([item("1-2", "seven eight"), item("1-0", "one two three"), item("1-1", "x", { off: true })]));
+  assert.deepEqual(L.pieces.map((p) => p.s > 5), [true, false]); assert.ok(L.pieces[1].e <= 2.3);
+});
+test("captions keep the time of the word, also after a spelling fix", () => {
+  const L = V.layout(base([item("1-0", "ek do teen")])), g = V.captions(L.placed, L.length);
+  assert.equal(g[0].words.map((w) => w.t).join(" "), "ek do teen"); assert.ok(Math.abs(g[0].s - L.placed[0].s) < 0.01);
+  const more = V.captions(V.layout(base([item("1-0", "ek do teen chaar paanch chhe")])).placed, 5);
+  assert.ok(more.length > 1 && more.every((x, i) => !i || x.s >= more[i - 1].e - 0.001));
+});
+test("Claude's plan: unknown lines, repeats and unsaid numbers are dropped, left out lines can come back", () => {
+  const v = base([]), line = (id: string, text: string, cover: number | null = null) => ({ id, text, key: "", zoom: "punch" as const, cover });
+  V.applyPlan(v, { lines: [line("1-0", "one 50"), line("1-0", "again"), line("9-9", "ghost"), line("1-1", "", 2)], hook: "H", hook_until: "1-0", ask: "", note: "", scenes: [{ from: "1-0", to: "1-0", kind: "list" as const, title: "Example", rows: [{ line: "1-0", text: "x", value: "999", mark: "none" as const }], art: "", turn: false, full: true }, { from: "1-0", to: "1-0", kind: "list" as const, title: "Example", rows: [{ line: "1-0", text: "x", value: "50", mark: "none" as const }], art: "", turn: false, full: true }] }, "", "CTA");
+  assert.deepEqual(v.items.map((x: any) => [x.id, !!x.off, x.cover]), [["1-0", false, null], ["1-1", false, 2], ["1-2", true, null]]);
+  assert.equal(v.items[1].text, "four five six"); assert.equal(v.scenes.length, 1); assert.equal(v.ask, "CTA");
+  assert.throws(() => V.applyPlan(v, { lines: [], hook: "", hook_until: "", ask: "", note: "", scenes: [] }, "", ""));
+});
+test("words from the person are text, never code", () => {
+  const v = base([item("1-0", "<script>x</script> two three")]); v.hook = "</template><img>";
+  const f = V.pages(v, brand, V.layout(v), "", startLook(1)).files; assert.ok(!f["hook.html"].includes("<img>")); assert.equal(f["captions.html"].match(/<script>/g)!.length, 1); assert.ok(!f["end.html"].includes("N <b>"));
+});
+const A = await import("../src/voice.ts");
+test("only the quoted words of the script are spoken", () => {
+  const s = 'HOOK\nFirst line: "no"\n\nSCRIPT\n0-4s\n[Look up]\n"Suno zara? Bhai, yehi."\nScreen par: FREE\n"Sir, \'theek hai\'."\n\nSOUND\n"not this"';
+  assert.equal(A.spoken(s), "Suno zara? Bhai, yehi.\nSir, 'theek hai'."); assert.deepEqual(A.voiceLines(A.spoken(s)), ["Suno zara?", "Bhai, yehi.", "Sir, 'theek hai'."]);
+  assert.ok(A.voiceLines("ek do teen chaar ".repeat(20)).every((x) => x.length <= 60));
+});
+test("voice lines start and end at real pauses", () => {
+  const at = A.align(["aaaaaaaaaa", "bbbbbbbbbb", "cccccccccc"], [{ s: 0, e: 0.2 }, { s: 2.6, e: 3 }, { s: 3.6, e: 3.7 }, { s: 5.4, e: 5.8 }, { s: 8, e: Infinity }], 8.5);
+  assert.deepEqual(at.map((x) => [x.s, x.e]), [[0.2, 2.6], [3, 5.4], [5.8, 8]]);
+});
+test("with an AI voice the clips are pictures only", () => {
+  const v = base([]); v.clips.unshift({ id: 9, name: "v", file: "v.mp4", ready: true, length: 9, voice: { name: "Kore", text: "" }, lines: [src("one two", 0), src("three", 2)] });
+  V.plainPlan(v, { cta: "x" }, { script: "", topic: "T" }); assert.ok(v.items.every((x: any) => x.id.startsWith("9-") && [1, 2].includes(x.cover)));
+});
+test("long scripts are sent in parts, and every service is complete", () => {
+  assert.deepEqual(A.chunks(["aaaa", "bbbb", "cccc"], 9), ["aaaa\nbbbb", "cccc"]);
+  for (const x of A.servicesFor("hinglish")) assert.ok(x.id === "eleven" || (x.voices.length > 3 && x.key.length <= 4));
+});
+test("model prices are read from Claude's table, and a retired choice is replaced", async () => {
+  const M = await import("../src/models.ts"), row = (n: string, a: string, b: string) => `| ${n} | ${a} / MTok | $5 / MTok | $8 / MTok | $0.20 / MTok<sup>2</sup> | ${b} / MTok |`;
+  assert.deepEqual(M.readPrices([row("Claude Opus 5.6", "$4", "$20"), row("Claude Haiku 5.5 (for prompts up to 100,000 tokens)", "$0.10", "$0.50"), row("Claude Haiku 5.5 (for prompts over 100,000 tokens)", "$0.50", "$2.50"), row("Claude Opus 4 ([retired](x))", "$15", "$75")].join("\n")), { "Claude Opus 5.6": { in: 4, out: 20 }, "Claude Haiku 5.5": { in: 0.1, out: 0.5 } });
+  M.choose("check", "claude-sonnet-5-6");
+  assert.equal(M.modelFor("check").id, "claude-sonnet-5-6"); assert.equal(M.modelFor("script").id, M.START);
+  assert.equal(M.modelFor("check", [{ id: "claude-sonnet-9", name: "Claude Sonnet 9", line: "sonnet", made: "2027", in: 2, out: 10 }]).id, "claude-sonnet-9");
+  assert.throws(() => M.choose("check", "gpt")); assert.throws(() => M.choose("toString", "claude-sonnet-5-6"));
+});
+// Pauses of a real Sarvam voice. The words are nonsense of the same length as the ones that were spoken. The starts were checked against what the Mac's speech reader heard.
+test("every line of a real AI voice is found where it is spoken", () => {
+  const lines = A.voiceLines(`Badki lome napru taig obdke lamu nai? Poer, tagbu dakilmo nepa rutga bio.
+Edaklm nupra tio, 'Geb, dakl mun pair tog be daku!' Ail moen partu gai, 'Boeda kul manp rtigo be daku.'
+Laim no eapru tgaibo de kalm nu parit goebd kalu mani, 'Prote gbau dai.' Kol mneap rut aigobe da? Kul mnapi rtogbde kla mun partigo. Bedak lumani? Poreta guab diko?
+El maunp rait gbo deka luma nio, pear tug badkli moen. Praut gai? Boed ka lumnaip rotega bu daik loe, ma nua io pera. Tug badiok lema, nupratig bode ak. Ual mionpr tea guba diok, leam nu aipo. Reta gub dakiol, menap rutgabid kole mnaup. Rat gibdo kealmu npa? Ritgbo?
+Dek almu napirt goeb daukla, minp rot gebdakul manpi roe?
+Tagbu? Dkali monpe rta, gubad kilome? Npaura.`);
+  const gaps = [[2.5,3.07],[3.33,3.53],[5.0,5.63],[6.53,6.83],[7.22,7.5],[9.13,9.71],[12.99,13.54],[16.22,16.84],[17.63,18.37],[20.05,20.6],[22.55,23.14],[23.88,24.5],[25.38,25.95],[27.53,27.9],[28.89,29.47],[29.81,30.42],[32.01,32.32],[32.98,33.63],[35.63,36.2],[37.49,37.64],[38.4,38.99],[39.66,40.05],[41.41,42.05],[42.89,43.55],[43.92,44.53],[45.74,46.16],[47.68,48.27],[48.54,49.17],[49.89,50.16],[51.02,51.55],[52.13,52.32]].map(([s, e]) => ({ s, e }));
+  assert.deepEqual(A.align(lines, gaps, 52.32).map((x) => x.s), [0, 3.07, 5.63, 9.71, 13.54, 16.84, 18.37, 20.6, 23.14, 24.5, 25.95, 29.47, 30.42, 33.63, 36.2, 38.99, 42.05, 43.55, 44.53, 48.27, 49.17, 51.55]);
+});
+
+test("a drawing keeps its shapes and loses everything else", () => {
+  const a = art('<svg onload="x()"><g data-at="1-0" data-move="drop" onclick="x()"><path class="hit" d="M0 0L9 9" style="fill:url(http://x)"/><script>alert(1)</script><image href="http://x"/><text class="ink" x="4" y="5">Hi & <b>you</b></text></g><circle r="5" fill="red" cx="javascript:1"/>', "z", startLook(1), () => 1, 4)!;
+  assert.ok(!/script|onclick|onload|http|image|style="(?!font-size:\d+px")|javascript|fill="/.test(a.html)); assert.match(a.html, /<path [^>]*class="hit"/); assert.equal((a.html.match(/<g/g) ?? []).length, (a.html.match(/<\/g>/g) ?? []).length);
+  const w = art('<rect class="fillink" x="100" y="100" width="300" height="100"/><text class="fillink" x="250" y="160" text-anchor="middle" font-size="90">Three small red cars</text><text class="fillink" x="400" y="600">Hi</text><path d="M100 700l50 20h40v-30z"/>', "z", startLook(1), () => 0, 4)!;
+  assert.match(w.html, /class="fillink t"/); assert.match(w.html, /class="ink t"/); assert.ok(Number(/font-size:(\d+)px/.exec(w.html)![1]) < 40); assert.ok(w.box[0] >= 0 && w.box[0] <= 64 && w.box[1] === 64 && w.box[3] === 692, String(w.box));
+  assert.equal(art("no shapes", "z", startLook(1), () => 0, 4), null);
+});
+test("two clients never look alike, and every colour can be read", () => {
+  const seen: any[] = []; for (let i = 1; i < 7; i++) { const l = apart(fixLook({ ...startLook(1), name: `c${i}` }, 1), seen); assert.ok(seen.every((o) => alike(l, o) <= 7), `client ${i}`); seen.push(l); }
+  assert.ok(alike(apart(startLook(1), [startLook(1)]), startLook(1)) <= 5);
+  for (const main of ["#003DFB", "#FFD400", "#111111", "#FFFFFF", "#D81E5B"]) for (let i = 0; i < 12; i++) for (const [turn, kind] of [[false, "swap"], [true, "swap"], [true, "brand"], [true, "calm"]] as const) { const c = colours({ ...startLook(i), turn: kind }, { ...brand, main } as any, turn); assert.ok(contrast(c.ink, c.bg) >= 4.5 && contrast(c.hit, c.bg) >= 3 && contrast(c.onHit, c.hit) >= 4.5 && contrast(c.soft, c.bg) >= 3, `${main} ${i} ${turn} ${JSON.stringify(c)}`); }
+});
+test("a voice never plays over an empty screen, and every style can draw every scene", () => {
+  for (let i = 0; i < 12; i++) {
+    const v = base([item("1-0", "one two three", { key: "two", zoom: "punch" }), item("1-1", "four five six"), item("1-2", "seven eight")]); v.clips = [{ ...clips()[0], voice: { name: "", text: "" } }];
+    const rows = [{ line: "1-1", text: "a", value: "1/200", mark: "good" }, { line: "1-1", text: "b", value: "me", mark: "bad" }];
+    for (const kind of ["draw", "chat", "list", "compare", "dots", "count", "words"]) {
+      v.scenes = [{ from: "1-1", to: "1-1", kind, title: "T", rows, art: '<circle cx="9" cy="9" r="4"/>', turn: true, full: true }];
+      const L = V.layout(v), all = V.fillScenes(v, L, startLook(i)); assert.deepEqual(all.flatMap((x: any) => [x.from, x.to]), ["1-0", "1-0", "1-1", "1-1", "1-2", "1-2"]);
+      const made = V.pages(v, brand, L, "", startLook(i)); assert.ok(made.files["s2.html"] && made.files["end.html"] && true); assert.doesNotMatch(Object.entries(made.files).map(([f, t]) => `${kind} ${i} ${f} ${(/.{60}(?:NaN|undefined).{20}/.exec(t as string) ?? [""])[0]}`).join("|"), /NaN|undefined/);
+      assert.ok(V.pickHits(made.hits, "none").length === 0 && V.pickHits(made.hits, "each").every((x, k, a) => !k || x.t - a[k - 1].t >= 0.16));
+    }
+  }
+});

@@ -1,0 +1,36 @@
+import { act, call, h, icon, recorder, toast } from "./common.js";
+const base = location.pathname.replace(/\/$/, "");
+const app = document.getElementById("app");
+let rec, s;
+const enc = encodeURIComponent;
+
+async function load() {
+  try { s = await call(base + "/state"); } catch (e) { return app.replaceChildren(h("main", null, h("h1", null, "This page is not available"), h("p", null, e.message))); }
+  draw();
+}
+function draw() {
+  rec?.stop(); rec = null;
+  document.title = s.name;
+  const waiting = s.posts.filter((p) => !p.client_state), seen = s.posts.filter((p) => p.client_state);
+  const q = s.questions[0];
+  if (q) rec = recorder({ main: waiting.length ? "" : "main", uploadUrl: (n) => `${base}/upload?question=${q.id}&name=${enc(n)}`, done: () => { toast("Saved. Thank you."); load(); } });
+  app.replaceChildren(
+    h("header", { className: "top" }, h("div", null, h("span", { className: "dot", style: { background: s.color, color: s.ink } }, s.name[0]), h("strong", null, s.name))),
+    h("main", null,
+      waiting.length ? h("h1", null, waiting.length === 1 ? "1 post to approve" : `${waiting.length} posts to approve`) : null,
+      waiting.map(card),
+      q ? h("section", { className: "card ask" }, h("p", { className: "soft" }, s.questions.length === 1 ? "1 question for you. Answer like you are on a call." : `${s.questions.length} questions for you. Answer like you are on a call.`), h("p", { className: "q" }, q.text), rec.el) : null,
+      !waiting.length && !q ? h("section", { className: "card empty" }, h("span", { className: "glyph" }, icon("check")), h("h1", null, "All done"), h("p", { className: "soft" }, "There is nothing for you to do right now.")) : null,
+      seen.length ? h("section", { className: "card" }, h("h2", null, "Already checked"), seen.map((p) => h("p", null, p.title + ": ", h("span", { className: p.client_state === "approved" ? "ok" : "soft" }, p.client_state === "approved" ? "approved" : "change asked")))) : null));
+}
+function card(p) {
+  const note = h("textarea", { placeholder: "What should change?", ariaLabel: "What should change?" });
+  const form = h("div", { hidden: true, className: "field" }, note, h("button", { className: "btn", onclick: act(async () => { await call(`${base}/posts/${p.id}`, { state: "change", note: note.value }); toast("Sent. Thank you."); load(); }) }, "Send"));
+  const [a, b] = p.files;
+  return h("article", { className: "card" },
+    p.type === "reel" ? h("video", { className: "player", src: `${base}/media/${a}`, poster: `${base}/media/${b}`, controls: true, playsInline: true, preload: "metadata" })
+      : h("div", { className: "slides" }, p.files.filter((f) => f.endsWith(".png")).map((f, i) => h("img", { src: `${base}/media/${f}`, alt: `Slide ${i + 1}` }))),
+    h("p", { className: "caption" }, p.caption),
+    h("div", { className: "row" }, h("button", { className: "btn main grow", onclick: act(async () => { await call(`${base}/posts/${p.id}`, { state: "approved" }); toast("Approved."); load(); }) }, "Approve"), h("button", { className: "btn", onclick: () => { form.hidden = false; note.focus(); } }, "Ask for a change")), form);
+}
+load();

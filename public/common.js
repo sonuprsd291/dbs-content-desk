@@ -1,0 +1,134 @@
+/** Tiny element builder. Text always goes in as text, never as HTML. */
+export function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "style") Object.assign(e.style, v);
+    else if (k in e && !["list", "form"].includes(k)) e[k] = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  e.append(...kids.flat(9).filter((x) => x != null && x !== false));
+  return e;
+}
+const ICONS = {
+  reels: "M4 5h16v14H4zM4 9h16M9 5l-2 4M15 5l-2 4M10.500 12v4.500l4-2.250z", learn: "M4 5.500c3-1.500 5.500-1 8 1 2.500-2 5-2.500 8-1V19c-3-1.500-5.500-1-8 1-2.500-2-5-2.500-8-1zM12 6.500V20",
+  plan: "M4 6h16v14H4zM4 10.500h16M8.500 3.500v4M15.500 3.500v4", answer: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3", check: "M4 12.500l5 5L20 6.500", results: "M4 20V11M10 20V4M16 20v-6M21 20H3",
+  settings: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4", down: "M6 9l6 6 6-6", clip: "M4 6h11v12H4zM15 10.500l5-3v9l-5-3", brand: "M12 3c4 5 6.500 8 6.500 11.500a6.500 6.500 0 0 1-13 0C5.500 11 8 8 12 3z", ask: "M4 5h16v11H9l-5 4zM12 8v5M9.500 10.500h5",
+};
+export function icon(name) {
+  const ns = "http://www.w3.org/2000/svg", e = document.createElementNS(ns, "svg"), p = document.createElementNS(ns, "path");
+  e.setAttribute("viewBox", "0 0 24 24"); e.setAttribute("class", "ic"); e.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICONS[name]); e.append(p); return e;
+}
+export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+export async function call(url, body) {
+  let r;
+  try { r = await fetch(url, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }); }
+  catch { throw new Error("Could not reach Content Hub. Is it still running?"); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Something went wrong. Please try again.");
+  return j;
+}
+let toastEl, toastTimer;
+export function toast(text, action, fn) {
+  toastEl?.remove(); clearTimeout(toastTimer);
+  toastEl = h("div", { className: "toast", role: "status" }, h("span", null, text), action && h("button", { onclick: () => { toastEl.remove(); fn(); } }, action));
+  document.body.append(toastEl);
+  toastTimer = setTimeout(() => toastEl.remove(), action ? 8000 : 4000);
+}
+/** Runs a button's work once, and shows what went wrong. */
+export const act = (fn) => async (ev) => {
+  const b = ev?.currentTarget; if (b?.disabled) return;
+  if (b) b.disabled = true;
+  try { await fn(ev); } catch (e) { toast(e.message); } finally { if (b) b.disabled = false; }
+};
+/** Shows work that is still running, or why it stopped. */
+export function working(c, key) {
+  const j = c.s.jobs[key]; if (!j) return null;
+  return j.busy ? h("p", { className: "busy", role: "status" }, j.label) : h("div", { className: "row" }, h("p", { className: "err grow", role: "alert" }, j.error), h("button", { className: "btn link", onclick: act(async () => { await call(`/api/jobs/${encodeURIComponent(key)}/clear`, {}); await c.refresh(true); }) }, "OK"));
+}
+export const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+export function send(url, blob, onProgress) {
+  return new Promise((ok, no) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", url);
+    x.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
+    x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch {} x.status < 300 ? ok(j) : no(new Error(j.error || "The upload failed.")); };
+    x.onerror = () => no(new Error("The upload stopped. Your recording is still here, try again."));
+    x.send(blob);
+  });
+}
+
+/**
+ * Record or upload one answer. uploadUrl(name) gives the address; done() runs after it is saved.
+ * Phones on Wi-Fi have no live camera without https, so they use the phone's own camera app.
+ */
+export function recorder({ uploadUrl, done, main = "main" }) {
+  const live = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+  const box = h("div", { style: { display: "grid", gap: "14px" } });
+  let mode = localStorage.mode === "audio" ? "audio" : "video", stream, rec, timer, raf, ctx, pending = null, dead = false;
+  const stopAll = () => { clearInterval(timer); cancelAnimationFrame(raf); ctx?.close(); ctx = null; stream?.getTracks().forEach((t) => t.stop()); stream = null; };
+  const show = (...x) => box.replaceChildren(...x.filter(Boolean));
+
+  async function save(blob, name) {
+    pending = { blob, name };
+    const p = h("p", { className: "busy", role: "status" }, "Saving your answer");
+    show(p);
+    try { await send(uploadUrl(name), blob, (f) => { p.textContent = `Saving your answer ${Math.round(f * 100)}%`; }); pending = null; done(); }
+    catch (e) { show(h("p", { className: "err" }, e.message), h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => save(blob, name) }, "Try again"), h("button", { className: "btn", onclick: () => { pending = null; idle(); } }, "Record again"))); }
+  }
+  const filePick = (label, cls, capture) => {
+    const input = h("input", { type: "file", accept: capture ? "video/*" : "video/*,audio/*", hidden: true, onchange: () => input.files[0] && save(input.files[0], input.files[0].name) });
+    if (capture) input.setAttribute("capture", "user");
+    return h("span", { style: { display: "contents" } }, input, h("button", { className: "btn " + cls, onclick: () => input.click() }, label));
+  };
+
+  function idle(err) {
+    stopAll();
+    if (!live) return show(filePick("Record on this phone", main + " grow", true), filePick("Choose a file", "", false));
+    const seg = h("div", { className: "seg", role: "radiogroup", ariaLabel: "How to answer" }, [["video", "Video"], ["audio", "Voice only"]].map(([v, t]) =>
+      h("label", null, h("input", { type: "radio", name: "mode", checked: mode === v, onchange: () => { mode = localStorage.mode = v; } }), h("span", null, t))));
+    show(err && h("p", { className: "err", role: "alert" }, err), seg, h("div", { className: "row" }, h("button", { className: "btn grow " + main, onclick: act(open) }, "Answer this"), filePick("Upload a file", "", false)));
+  }
+  async function open() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: mode === "video" ? { facingMode: "user", width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } } : false });
+    } catch (e) {
+      return idle(e.name === "NotAllowedError" ? "The browser blocked the camera or microphone. Allow it next to the address, or upload a file." : "No camera or microphone was found. Choose Voice only, or upload a file.");
+    }
+    if (dead) return stopAll();
+    const time = h("span", { className: "time" }, "0:00");
+    const bars = Array.from({ length: 32 }, () => h("i"));
+    const hint = h("p", { className: "hint", role: "status", hidden: true }, "We cannot hear you. Check that the microphone is on.");
+    const stage = h("div", { className: "stage" + (mode === "audio" ? " voice" : "") }, mode === "video" ? h("video", { className: "mirror", srcObject: stream, muted: true, autoplay: true, playsInline: true }) : h("div", { className: "wave", ariaHidden: "true" }, bars), time, hint);
+    // Shows the real sound level, so a dead microphone is noticed before the answer is lost.
+    try {
+      ctx = new AudioContext(); const an = ctx.createAnalyser(); ctx.createMediaStreamSource(stream).connect(an);
+      const d = new Uint8Array(an.fftSize), past = bars.map(() => 0); let lvl = 0, heard = Date.now(), last = 0;
+      const tick = () => {
+        an.getByteTimeDomainData(d); let m = 0; for (const v of d) m = Math.max(m, Math.abs(v - 128));
+        const now = Date.now(); if (m > 2) heard = now; hint.hidden = ctx?.state !== "running" || now - heard < 5000;
+        const x = Math.min(1, m / 60); lvl = x > lvl ? x : lvl * 0.9;
+        if (!calm()) stage.style.setProperty("--lvl", lvl.toFixed(2));
+        if (mode === "audio" && now - last > 55) { last = now; past.push(lvl); past.shift(); bars.forEach((b, i) => { b.style.transform = `scaleY(${Math.max(0.04, past[i]).toFixed(2)})`; }); }
+        raf = requestAnimationFrame(tick);
+      };
+      tick();
+    } catch { /* The level display is an extra. Recording goes on without it. */ }
+    const type = (mode === "video" ? ["video/mp4", "video/webm"] : ["audio/mp4", "audio/webm"]).find((t) => MediaRecorder.isTypeSupported(t));
+    const parts = [];
+    rec = new MediaRecorder(stream, { ...(type && { mimeType: type }), ...(mode === "video" && { videoBitsPerSecond: 8e6 }) });
+    rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
+    let keep = true;
+    rec.onstop = () => { stopAll(); if (dead) return; if (!keep) return idle(); save(new Blob(parts, { type: rec.mimeType }), "answer." + (rec.mimeType.includes("mp4") ? "mp4" : "webm")); };
+    const t0 = Date.now();
+    rec.start(1000);
+    timer = setInterval(() => { time.textContent = mmss((Date.now() - t0) / 1000); }, 250);
+    const row = h("div", { className: "row recbar" }, h("button", { className: "btn main grow", onclick: () => rec.state !== "inactive" && rec.stop() }, "Done"), h("button", { className: "btn", onclick: () => { keep = false; rec.state !== "inactive" && rec.stop(); } }, "Start over"));
+    show(stage, row);
+    row.scrollIntoView({ block: "end" });
+  }
+  idle();
+  return { el: box, busy: () => !!(stream || pending), stop: () => { dead = true; if (rec && rec.state !== "inactive") rec.stop(); stopAll(); } };
+}

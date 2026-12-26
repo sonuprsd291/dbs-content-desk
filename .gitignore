@@ -1,0 +1,17 @@
+node_modules/
+data/
+bin/
+.DS_Store
+.claude/
+.env*
+*.db
+*.db-*
+*.log
+*.mp4
+*.mov
+
+# Private: scripts, playbook, plans and early designs stay on this computer
+desk/
+prototype/
+PLAN.md
+old-plan.md
