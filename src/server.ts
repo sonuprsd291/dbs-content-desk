@@ -15,7 +15,7 @@ import * as L from "./learn.ts";
 import { PARTS as LOOK, colours } from "./look.ts";
 import * as R from "./reels.ts";
 import * as V from "./video.ts";
-import { SERVICES, currentService, hasKey, removeVoiceKey, saveVoiceKey, servicesFor, useService } from "./voice.ts";
+import { PACES, SERVICES, currentService, hasKey, removeVoiceKey, saveVoiceKey, servicesFor, useService } from "./voice.ts";
 import { GATES } from "./write.ts";
 import { addQuestions, goodThemes, newName, resume, warnings, work } from "./pipeline.ts";
 
@@ -289,6 +289,8 @@ async function editVideo(r: any, b: any) {
     if (!SERVICES[api].voices(one("SELECT language FROM profiles WHERE id=?", r.profile_id).language).some((x) => x[0] === name)) throw new Bad("Choose a voice.");
     L.job(key, "Making the voice", () => V.makeVoice(id, text, api, name, L.step(key))); return { ok: true };
   }
+  if (b.hear) { L.job(key, "Listening to every line", () => V.checkVoice(id, L.step(key))); return { ok: true }; }
+  if (b.pace) { if (!Object.hasOwn(PACES, b.pace)) throw new Bad("Unknown speed."); L.job(key, "Setting the speed and the pauses", () => V.setPace(id, b.pace, L.step(key))); return { ok: true }; }
   if (b.hand) { L.job(key, "Making the video from the editor", () => V.fromEditor(id, L.step(key))); return { ok: true }; }
   if (b.save) {
     V.change(id, { hook: str(b.hook, 90), ask: str(b.ask, 120), items: (Array.isArray(b.items) ? b.items : []).slice(0, 500).map((x: any) => ({ id: str(x.id, 20), text: str(x.text, 300), off: !!x.off })), scenes: Array.isArray(b.scenes) ? b.scenes.map(Number) : undefined });

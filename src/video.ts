@@ -6,14 +6,15 @@ import { z } from "zod";
 import { HONEST, about, aiOn, ask } from "./ai.ts";
 import { brandOf } from "./brand.ts";
 import { strangeNumbers, toLines, type Word } from "./cut.ts";
-import { DATA, ROOT, one, patch, setSetting, setting } from "./db.ts";
+import { DATA, ROOT, all, one, patch, setSetting, setting } from "./db.ts";
 import { ground, keyWord, type Brand } from "./design.ts";
 import { colours, lookText, type Look } from "./look.ts";
 import { learned, lookOf } from "./learn.ts";
+import { hear, type Check } from "./hear.ts";
 import { ff, normalise, probe, sh, transcribe } from "./media.ts";
 import { askOf, pickLocale } from "./pipeline.ts";
 import { FONTS, KINDS, art, baseCss, captionCss, ending, esc, ground as floor, hook as opening, n3, scene as drawScene, type Hit, type Part, type Said, type Scene } from "./scenes.ts";
-import { SERVICES, align, currentService, pauses, speak, spoken, useService, voiceLines } from "./voice.ts";
+import { type Pace, SERVICES, align, flow, currentService, pauses, speak, spoken, useService, voiceLines } from "./voice.ts";
 import { lessonText, type Learned } from "./write.ts";
 
 process.env.HYPERFRAMES_NO_TELEMETRY = "1";
@@ -23,7 +24,7 @@ export const dirOf = (id: number) => path.join(EDITS, String(id));
 const W = 1080, H = 1920, FPS = 30, END = 2.4;
 
 export type Src = { s: number; e: number; text: string; words: Word[] };
-export type Clip = { voice?: { api?: string; name: string; text: string }; id: number; name: string; file: string; ready: boolean; length: number; lines: Src[] };
+export type Clip = { voice?: { api?: string; name: string; text: string; pace?: Pace; check?: Check; from?: { file: string; length: number; lines: Src[] } }; id: number; name: string; file: string; ready: boolean; length: number; lines: Src[] };
 /** One spoken line, or one silent clip, in the order of the finished video. */
 export type Item = { id: string; text: string; off?: boolean; key: string; zoom: "none" | "push" | "punch"; cover: number | null };
 export type Video = { next: number; clips: Clip[]; music: { file: string; name: string } | null; hook: string; hookUntil: string; items: Item[]; scenes: Scene[]; ask: string; note: string; warn: string; by: string; at: string; length: number; stale: boolean };
@@ -40,7 +41,7 @@ export const videoOf = (r: any): Video | null => {
 const load = (id: number) => videoOf(one("SELECT video FROM reels WHERE id=?", id)) ?? structuredClone(EMPTY);
 const store = (id: number, v: Video) => patch("reels", id, { video: JSON.stringify(v) });
 /** What the screen needs. Word times stay on the server. */
-export const forScreen = (v: Video | null) => v && { ...v, clips: v.clips.map((c) => ({ id: c.id, voice: c.voice, name: c.name, ready: c.ready, length: c.length, talks: c.lines.length > 0 })), items: v.items.map((x) => { const g = find(v, x.id); return { ...x, from: g ? g.clip.name : "", secs: g ? g.src.e - g.src.s : 0 }; }) };
+export const forScreen = (v: Video | null) => v && { ...v, clips: v.clips.map((c) => ({ id: c.id, voice: c.voice && { ...c.voice, from: undefined, file: c.file, check: c.voice.check && { note: c.voice.check.note, unclear: c.voice.check.unclear.flatMap((x) => { const l = linesOf(c)[x.n]; return l ? [{ at: l.s, text: l.text, heard: x.heard }] : []; }) } }, name: c.name, ready: c.ready, length: c.length, talks: c.lines.length > 0 })), items: v.items.map((x) => { const g = find(v, x.id); return { ...x, from: g ? g.clip.name : "", secs: g ? g.src.e - g.src.s : 0 }; }) };
 
 // ---------- pure parts, tested ----------
 /** Line ids are "clip-line", for example 2-0. A silent clip is one line that lasts up to 4 seconds. */
@@ -64,7 +65,7 @@ export function layout(v: Pick<Video, "clips" | "items">): { pieces: Piece[]; pl
     const s = talk ? Math.max(0, g.src.s - 0.09, Math.min(before, g.src.s)) : g.src.s, e = talk ? Math.min(g.clip.length, g.src.e + 0.17, Math.max(after, g.src.e)) : g.src.e;
     const p = pieces.at(-1);
     // The next line of the same take, said without a real pause, stays joined. Everything else is a cut.
-    if (p && p.clip.id === g.clip.id && p.last === g.n - 1 && g.src.s - all[g.n - 1].e < 0.35) { p.e = e; p.last = g.n; } else pieces.push({ clip: g.clip, s, e, last: g.n });
+    if (p && p.clip.id === g.clip.id && p.last === g.n - 1 && g.src.s - all[g.n - 1].e < (g.clip.voice?.from ? 1 : 0.35)) { p.e = e; p.last = g.n; } else pieces.push({ clip: g.clip, s, e, last: g.n });
     spots.push({ item, src: g.src, piece: pieces.length - 1 });
   }
   for (const p of pieces) { p.s = f30(p.s); p.e = Math.max(p.s + 4 / FPS, f30(p.e)); }
@@ -367,6 +368,41 @@ const hasSound = async (f: string) => { const out = await sh("ffmpeg", ["-hide_b
 
 // ---------- what the person can do ----------
 /** Speaks the words and puts them in as the one voice of this video, over a brand-coloured picture that shows where no clip does. */
+/** The livelier quarter of this client's references, in words a second. Between slow enough to follow and quick enough to stay. */
+export function livelyPace(profileId: number) {
+  const said = all("SELECT words, facts FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip'", profileId).flatMap((r) => { try { const n = String(r.words ?? "").split(/\s+/).filter(Boolean).length, d = JSON.parse(r.facts).length; return n > 25 && d > 5 ? [n / d] : []; } catch { return []; } }).sort((a, b) => a - b);
+  return Math.min(3.3, Math.max(2.9, said.length >= 4 ? said[Math.floor(said.length * 0.75)] : 3.1));
+}
+/** Sets speed and pauses of the AI voice. The first recording is kept, so this can be done again for free and never adds up. */
+async function shape(id: number, v: Video, profileId: number, pace: Pace) {
+  const c = voiceOf(v)!, dir = dirOf(id), from = c.voice!.from ?? { file: c.file, length: c.length, lines: c.lines }, b = flow(from.lines, c.voice!.text, livelyPace(profileId), pace), file = `voice-${Date.now()}.mp4`;
+  const g: string[] = [], lines: Src[] = []; let at = 0.06;
+  // A little air around each line, so no breath or soft last sound is cut off. Never into the next line.
+  b.forEach((x, i) => {
+    const before = i ? Math.min(0.05, Math.max(0, (x.s - b[i - 1].e) / 2)) : Math.min(0.05, x.s), after = Math.min(0.1, Math.max(0, ((b[i + 1]?.s ?? from.length) - x.e) / 2)), len = (x.e - x.s + before + after) / x.speed, s = at + before / x.speed, e = s + (x.e - x.s) / x.speed;
+    g.push(`[0:a]atrim=${n3(x.s - before)}:${n3(x.e + after)},asetpts=PTS-STARTPTS,atempo=${x.speed},afade=t=in:d=0.012,afade=t=out:st=${n3(Math.max(0, len - 0.02))}:d=0.02,adelay=${Math.round(at * 1000)}:all=1[v${i}]`);
+    lines.push({ ...from.lines[i], s: n3(s), e: n3(e), words: [] });
+    const next = b[i + 1], pre = next ? Math.min(0.05, Math.max(0, (next.s - x.e) / 2)) / next.speed : 0; at = Math.max(at + len, e + x.gap - pre);
+  });
+  const length = n3(at + 0.12);
+  g.push(`${b.map((_, i) => `[v${i}]`).join("")}amix=inputs=${b.length}:duration=longest:normalize=0,apad=whole_dur=${length},atrim=0:${length}[a]`);
+  await ff("-i", path.join(dir, from.file), "-filter_complex", g.join(";"), "-map", "0:v", "-map", "[a]", "-t", String(length), "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", path.join(dir, file));
+  if (c.file !== from.file) await rm(path.join(dir, c.file), { force: true });
+  Object.assign(c, { file, length, lines, voice: { ...c.voice, pace, from, check: undefined } });
+}
+/** Listens to the voice as it will be heard in the video, at its final speed. */
+export async function checkVoice(id: number, say: Say) {
+  const c = voiceOf(load(id)), p = one("SELECT p.* FROM profiles p JOIN reels r ON r.profile_id=p.id WHERE r.id=?", id); if (!c) throw new Error("Make the voice first.");
+  say("Listening to every line"); const check = await hear(p.id, path.join(dirOf(id), c.file), linesOf(c), p.language);
+  // Read again: only the check is added, nothing that changed meanwhile is lost.
+  const v = load(id), now = voiceOf(v); if (now?.file === c.file) { now.voice!.check = check; store(id, v); }
+}
+/** Another speed: same recording, same scenes, new timing. Nothing is paid. */
+export async function setPace(id: number, pace: Pace, say: Say) {
+  const v = load(id), r = one("SELECT profile_id p FROM reels WHERE id=?", id)!; if (!voiceOf(v)) throw new Error("Make the voice first.");
+  say("Setting the speed and the pauses"); await shape(id, v, r.p, pace); v.stale = !!v.at; store(id, v); await checkVoice(id, say);
+  if (v.items.some((x) => !x.off)) await finish(id, undefined, undefined, say);
+}
 export async function makeVoice(id: number, text: string, api: string, name: string, say: Say) {
   const p = one("SELECT p.* FROM profiles p JOIN reels r ON r.profile_id=p.id WHERE r.id=?", id), dir = dirOf(id), lines = voiceLines(text), raw = path.join(dir, "voice.wav"), file = `voice-${Date.now()}.mp4`;
   if (!lines.length) throw new Error("Write the words to speak first.");
@@ -378,8 +414,10 @@ export async function makeVoice(id: number, text: string, api: string, name: str
   const at = align(lines, await pauses(raw), m.duration), v = load(id), old = v.clips.find((x) => x.voice);
   // The new voice has other lines, so the plan made for the old one is gone.
   v.clips = [{ id: v.next++, name: "AI voice", file, ready: true, length: m.duration, voice: { api, name, text }, lines: at.map((x) => ({ ...x, words: [] })) }, ...v.clips.filter((x) => x !== old)];
-  v.items = []; v.scenes = []; v.stale = !!v.at; store(id, v); setSetting(`voice_${p.id}_${api}`, name); useService(api);
-  await rm(raw, { force: true }); if (old) await rm(path.join(dir, old.file), { force: true });
+  v.items = []; v.scenes = []; v.stale = !!v.at;
+  say("Setting the speed and the pauses"); await shape(id, v, p.id, old?.voice?.pace ?? "auto"); store(id, v); setSetting(`voice_${p.id}_${api}`, name); useService(api);
+  await rm(raw, { force: true }); for (const f of [old?.file, old?.voice?.from?.file]) if (f) await rm(path.join(dir, f), { force: true });
+  await checkVoice(id, say);
 }
 export const voiceStart = (r: any) => ({ text: spoken(r.script), api: currentService(), last: Object.fromEntries(Object.keys(SERVICES).map((x) => [x, setting(`voice_${r.profile_id}_${x}`)])) });
 export type Say = (t: string) => void;
@@ -420,7 +458,7 @@ export async function addMusic(id: number, file: string, name: string) { const v
 export async function dropMusic(id: number) { const v = load(id); if (v.music) await rm(path.join(dirOf(id), v.music.file), { force: true }); v.music = null; v.stale = !!v.at; store(id, v); }
 export async function dropClip(id: number, clip: number) {
   const v = load(id), c = v.clips.find((x) => x.id === clip); if (!c) return;
-  await rm(path.join(dirOf(id), c.file), { force: true });
+  for (const f of [c.file, c.voice?.from?.file]) if (f) await rm(path.join(dirOf(id), f), { force: true });
   v.clips = v.clips.filter((x) => x !== c); if (c.voice) v.items = []; v.items = v.items.filter((x) => find(v, x.id)).map((x) => (x.cover === clip ? { ...x, cover: null } : x)); v.stale = !!v.at; store(id, v);
 }
 export function change(id: number, b: { hook?: string; ask?: string; items?: { id: string; text?: string; off?: boolean }[]; scenes?: number[] }) {

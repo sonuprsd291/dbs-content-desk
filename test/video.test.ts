@@ -100,3 +100,14 @@ test("a voice never plays over an empty screen, and every style can draw every s
     }
   }
 });
+test("a voice flows evenly, in a speed a listener accepts, with pauses that follow the meaning", () => {
+  const text = "Is this really the cheap one?\nYes, it is the cheap one for every shop here, and it stays. Look? No. One more line follows after this.", L = A.voiceLines(text); let at = 0;
+  const lines = L.map((t: string, i: number) => { const d = t.length * (i % 2 ? 0.085 : 0.06), x = { s: at, e: at + d, text: t }; at += d + 0.57; return x; });
+  const f = A.flow(lines, text, 3.2); assert.ok(f.every((x: any) => x.speed >= 0.88 && x.speed <= 1.25)); assert.equal(f.at(-1)!.gap, 0);
+  assert.ok(f[0].gap > f[1].gap); assert.ok(new Set(f.map((x: any) => x.gap)).size >= 3); // a new thought gets more air than a comma
+  const len = (p: any) => A.flow(lines, text, 3.2, p).reduce((a: number, x: any) => a + (x.e - x.s) / x.speed + x.gap, 0); assert.ok(len("calm") > len("auto") && len("auto") > len("quick"));
+});
+test("a voice is listened to in short pieces of whole lines, and no line is left out", async () => {
+  const { pieces } = await import("../src/hear.ts"), L = [2, 3, 3, 3, 12, 1, 1, 1, 1, 1].reduce((a: any[], d) => { const s = a.at(-1)?.e ?? 0; return [...a, { s, e: s + d, text: "x" }]; }, []), g = pieces(L);
+  assert.deepEqual(g.flat(), L.map((_: any, i: number) => i)); assert.ok(g.every((x) => x.length === 1 || (x.length <= 4 && L[x.at(-1)!].e - L[x[0]].s <= 9))); assert.deepEqual(pieces([]), []);
+});

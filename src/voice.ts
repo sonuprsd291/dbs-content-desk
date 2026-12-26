@@ -162,6 +162,24 @@ export function align(lines: string[], gaps: Gap[], length: number) {
   const cut = [n - 1]; for (let k = lines.length - 1; k >= 0; k--) cut.unshift(back[k][cut[0]]);
   return lines.map((text, k) => ({ s: at[cut[k]].e, e: at[cut[k + 1]].s, text }));
 }
+/** Beats a second, counted by vowel sounds, because words differ a lot in length. */
+const beats = (t: string) => Math.max(1, (t.toLowerCase().match(/[aeiouy]+|[\u0904-\u0914\u093e-\u094c]|[\u0915-\u0939](?![\u093e-\u094d])|\d/g) ?? []).length);
+export const PACES = { calm: 0.92, auto: 1, quick: 1.08 } as const;
+export type Pace = keyof typeof PACES;
+export type Beat = { s: number; e: number; speed: number; gap: number };
+/** How a voice should flow: as fast as the livelier references, even from line to line, and with pauses that follow the meaning.
+ *  want is words a second with the pauses in it. No line is changed by more than a listener would accept. */
+export function flow(lines: { s: number; e: number; text: string }[], text: string, want: number, pace: Pace = "auto"): Beat[] {
+  const ends = new Set(text.split(/\n+/).map((x) => voiceLines(x).at(-1)).filter(Boolean)), count = lines.map((x) => x.text.split(/\s+/).length), short = (i: number) => count[i] <= 3;
+  const gap = lines.map((x, i): number => { if (i === lines.length - 1) return 0; const t = x.text.replace(/["'”’]+$/, "");
+    if (!/[.!?।]$/.test(t)) return /[,;:]$/.test(t) ? 0.14 : 0.05; // the same sentence goes on
+    if (ends.has(x.text)) return 0.42; if (t.endsWith("?")) return short(i) ? 0.3 : 0.36; return short(i + 1) ? 0.32 : 0.2; });
+  const own = lines.map((x) => Math.max(0.15, x.e - x.s)), rate = lines.map((x, i) => beats(x.text) / own[i]), mid = [...rate].sort((a, b) => a - b)[Math.floor(rate.length / 2)] || 1;
+  // Long lines are pulled halfway to the middle speed. A short line keeps its own feeling.
+  const even = lines.map((_, i) => (count[i] >= 5 ? Math.min(1.1, Math.max(0.92, Math.sqrt(mid / rate[i]))) : 1));
+  const talk = own.reduce((a, x, i) => a + x / even[i], 0), room = count.reduce((a, x) => a + x, 0) / want - gap.reduce((a: number, x) => a + x, 0), all = Math.min(1.14, Math.max(1, talk / Math.max(1, room))) * PACES[pace];
+  return lines.map((x, i) => ({ s: x.s, e: x.e, speed: Math.min(1.2, Math.max(0.88, Math.round(all * even[i] * 1000) / 1000)), gap: Math.round((gap[i] / (pace === "quick" ? 1.15 : pace === "calm" ? 0.85 : 1)) * 1000) / 1000 }));
+}
 export async function pauses(file: string): Promise<Gap[]> {
   const t = await sh("ffmpeg", ["-hide_banner", "-v", "error", "-i", file, "-af", "silencedetect=n=-38dB:d=0.12,ametadata=print:file=-", "-f", "null", "-"]);
   const s = [...t.matchAll(/silence_start=([\d.]+)/g)].map((m) => +m[1]), e = [...t.matchAll(/silence_end=([\d.]+)/g)].map((m) => +m[1]);
