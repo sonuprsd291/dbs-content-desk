@@ -510,7 +510,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (what === "posts") {
     const post = need("posts", id);
     if (action === "redo") {
-      if (!post.answer_id) throw new Bad("Archive this post and make it again from the Plan page.");
+      if (!post.answer_id) throw new Bad("Archive this post and make it again from the Calendar.");
       if (post.status !== "check") throw new Bad("Only a post you have not kept can be made again.");
       patch("answers", post.answer_id, { status: "queued" }); void work();
     } else if (action === "render") { patch("posts", id, { render: "queued" }); void work(); }

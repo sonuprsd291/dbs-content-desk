@@ -36,11 +36,11 @@ Settings has a model for each job; every job starts on Claude Opus 5.6. If a req
 
 ## The way through
 
-The menu follows the work. Every page lists what is waiting there, with the open item beside it (on a phone it opens on its own), and an item moves to the next page by itself.
+Home shows one thing to do next, the coming 7 days and what follows. Everything being made is on one page, Content, in stages. The open item is beside the list (on a phone it opens on its own), and it moves to the next stage by itself.
 
-- **Create:** Today, Calendar, Ideas (from references, hooks, questions), Writing.
-- **Produce:** Pre-production (shots, for Reels you film), Editing (voice, clips, video), Check, Publish.
-- **Learn:** References, Playbook, Results. **Set up:** Brand.
+- **Menu:** Home, Ideas (topics, hooks, questions), Content, Calendar (month, festivals), Results.
+- **Stages in Content:** Write, Film (for Reels you film), Edit (voice, clips, video), Check, Post, Archive.
+- **Set up:** Learn (references, playbook, video style), Brand, Settings.
 
 Code: `public/desk.js`. Old links still open the right page.
 
@@ -61,7 +61,7 @@ Reels, carousels, pictures, stories, text posts and long videos on one calendar,
 
 - **New** picks the kind, the topic and the day. **Plan ahead** suggests a mix for the coming weeks. Nothing is written until you ask for it.
 - Carousels, pictures and stories are drawn in the brand's design, so they need the finished Brand page. Text posts and long videos (title, description, script) need everything except the photo folder.
-- A written post waits in Check. After it is kept, **Schedule and post** sends it to Marketing Hub.
+- A written post waits in Content, Check. After it is kept, **Schedule and post** sends it to Marketing Hub.
 
 ## Marketing Hub
 
@@ -88,7 +88,7 @@ The loop: a reference is studied, the studies become the playbook, every script,
 
 - **Learn, References:** add a video, up to 6 screenshots, or a link with a note. New videos in the chosen folder are picked up within a minute; the folder is only read. Cuts, first cut, shot length and loudness are measured on this Mac. The study has five parts: opening, storytelling, visuals, music and sound, editing.
 - **Learn, Playbook:** rules by part with the references that show them, formats, what makes people share, voice and edit style. Your own rules come before all others. "Update" reads every study again and keeps the old version in the database.
-- **Film:** (Pre-production) tick the Reels to film in one sitting. You get one shoot order for all of them, one list of what to bring, and see which Reels still need a shot plan.
+- **Film:** (Content, Film) tick the Reels to film in one sitting. You get one shoot order for all of them, one list of what to bring, and see which Reels still need a shot plan.
 - **Reels:** five named steps. After the script is approved you choose: **film it** (Script, Film, Video, Post, Results) or **AI voice** (Script, Voice, Video, Post, Results). The step moves on by itself when the voice or the video is ready, and goes back when a change makes the video old. The script gets a score out of 100. A script with an `[ADD: ...]` mark cannot be approved.
 - **Without Claude:** everything stored can be read and used, ideas come from the studies, and scripts, shots and edit plans start as outlines to fill in. New studies, hooks and full scripts need Claude.
 - **Video:** add everything filmed and press "Make my video". Speech is read on this Mac. Claude picks the takes, order, zooms, hook and cards from the words only; it never gets the picture or sound. ffmpeg cuts and mixes, HyperFrames draws the words and the closing card. Result: 1080 x 1920, 30 fps, -14 LUFS. Without Claude every line stays, pauses are cut and captions are added.

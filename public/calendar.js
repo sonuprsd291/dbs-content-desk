@@ -1,4 +1,4 @@
-import { act, call, h, toast, working } from "./common.js";
+import { act, call, h, tabline, toast, working } from "./common.js";
 import { planView } from "./plan.js";
 import { nameOf, newReel, today } from "./reels.js";
 
@@ -58,8 +58,7 @@ function items(c) {
 export function calendarView(c) {
   if (c.route[1] === "clients") return clientsView(c);
   const { s } = c, days = c.route[1] === "days", now = today(), n = s.plan.items.filter((x) => x.on).length;
-  const head = [h("div", { className: "row" }, h("h1", { className: "grow" }, "Calendar"), h("button", { className: "btn", onclick: () => fill(c) }, "Plan ahead"), h("button", { className: "btn main", onclick: () => newItem(c) }, "New")),
-    h("div", { className: "seg" }, [["", "All content"], ["days", `Festivals (${n})`]].map(([k, t]) => h("label", null, h("input", { type: "radio", name: "cal", checked: days === !!k, onchange: () => c.go(k ? "plan/days" : "plan") }), h("span", null, t))))];
+  const head = [h("div", { className: "head" }, h("h1", { className: "grow" }, "Calendar"), h("button", { className: "btn main", onclick: () => fill(c) }, "Plan ahead")), tabline("Calendar", [["plan", "Month"], ["plan/days", "Festivals", n]], days ? "plan/days" : "plan", (k) => c.go(k))];
   if (days) return [...head, ...planView(c)];
   const all = items(c), by = Map.groupBy(all.filter((x) => x.date), (x) => x.date), loose = all.filter((x) => !x.date && !x.done);
   const fest = Map.groupBy(s.plan.items.filter((x) => x.on), (x) => x.date);
@@ -78,9 +77,9 @@ export function calendarView(c) {
   return [...head,
     !s.hub.on ? h("section", { className: "card row" }, h("span", { className: "grow" }, h("b", null, "Schedule and post by itself"), h("span", { className: "soft small block" }, "Connect Marketing Hub once. It posts to Facebook and Instagram.")), h("button", { className: "btn", onclick: act(connect) }, "Connect")) : !s.hub.linked ? h("section", { className: "card row" }, h("span", { className: "grow" }, `${s.profile.name} is not linked to a Marketing Hub client.`), h("button", { className: "btn", onclick: () => c.go("plan/clients") }, "Choose the client")) : s.hub.error ? h("p", { className: "warn" }, s.hub.error) : null,
     ...jobs.map((p) => h("section", { className: "card" }, h("b", null, p.title), working(c, `post:${p.id}`))),
-    h("section", { className: "card" }, h("div", { className: "row" }, h("h2", { className: "grow" }, new Date(start + "T00:00").toLocaleDateString("en-IN", { month: "long", year: "numeric" })), month !== now.slice(0, 7) ? h("button", { className: "btn link", onclick: () => { month = now.slice(0, 7); c.draw(); } }, "Today") : null, h("button", { className: "btn", ariaLabel: "Month before", onclick: () => { move(-1); c.draw(); } }, "‹"), h("button", { className: "btn", ariaLabel: "Next month", onclick: () => { move(1); c.draw(); } }, "›")),
+    h("section", { className: "card cal" }, h("div", { className: "row" }, h("h2", { className: "grow" }, new Date(start + "T00:00").toLocaleDateString("en-IN", { month: "long", year: "numeric" })), month !== now.slice(0, 7) ? h("button", { className: "btn link", onclick: () => { month = now.slice(0, 7); c.draw(); } }, "Today") : null, h("button", { className: "btn", ariaLabel: "Month before", onclick: () => { move(-1); c.draw(); } }, "‹"), h("button", { className: "btn", ariaLabel: "Next month", onclick: () => { move(1); c.draw(); } }, "›")),
       h("div", { className: "month" }, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => h("span", { className: "wd" }, d)), cells.map(cell)),
-      h("div", { className: "list" }, list.length ? list.map((d) => h("div", { className: "field" }, h("h3", { className: d === now ? "accent" : "" }, d === now ? `Today, ${long(d)}` : long(d)), fest.get(d)?.map((x) => h("button", { className: "fest", onclick: () => c.go("plan/days") }, x.name)), (by.get(d) ?? []).map(line))) : h("p", { className: "soft" }, "Nothing planned this month."))),
+      h("div", { className: "days" }, list.length ? list.map((d) => h("div", { className: "field" }, h("h3", { className: d === now ? "accent" : "" }, d === now ? `Today, ${long(d)}` : long(d)), fest.get(d)?.map((x) => h("button", { className: "fest", onclick: () => c.go("plan/days") }, x.name)), (by.get(d) ?? []).map(line))) : h("p", { className: "soft" }, "Nothing planned this month."))),
     loose.length ? h("section", { className: "card" }, h("h2", null, `No date yet (${loose.length})`), loose.slice(0, 12).map(line), loose.length > 12 ? h("p", { className: "soft small" }, `And ${loose.length - 12} more.`) : null) : null];
 }
 let held = null;

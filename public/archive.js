@@ -35,7 +35,7 @@ export function archiveView(c) {
     h("button", { className: "btn", onclick: back(() => send("archive", x.kind, [x.id], { back: true })) }, "Put back"), h("button", { className: "btn link", onclick: () => erase(c, [x]) }, "Delete"));
   const card = (t, a) => (a.length ? h("section", { className: "card" }, h("h2", null, `${t} (${a.length})`), a.map(row)) : null);
   const none = !items.length && !ideas.length && !profiles.length;
-  return [h("h1", null, "Archive"), h("p", { className: "soft" }, "Hidden from every page, with all the work kept."),
+  return [h("p", { className: "soft" }, "Hidden from every page, with all the work kept."),
     none ? h("section", { className: "card empty" }, h("h2", null, "Nothing is archived"), h("p", { className: "soft" }, "Open a Reel, post or reference and press Archive.")) : null,
     card("Content", items.filter((x) => x.kind !== "ref")), card("References", items.filter((x) => x.kind === "ref")),
     ideas.length ? h("section", { className: "card" }, h("h2", null, `Ideas (${ideas.length})`), ideas.map((topic) => h("div", { className: "row off away" }, h("span", { className: "grow" }, topic), h("button", { className: "btn", onclick: back(() => call("/api/archive", { kind: "idea", profile: id, topic, back: true })) }, "Put back")))) : null,

@@ -39,7 +39,7 @@ export function brandView(c) {
   const refs = s.refs;
   const go = h("section", { className: "card" }, h("h2", null, "The brand is ready"), h("p", { className: "soft" }, "Your customers' questions are waiting in Ideas, under Questions."), h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => c.go("answer") }, "Answer a question")));
 
-  const out = [h("h1", null, `${p.name}: the brand`), h("section", { className: "card" }, h("p", null, "Every post is made from what is on this page. No post is made until all five are done."), steps), go,
+  const out = [h("h1", null, "Brand"), h("section", { className: "card" }, h("p", null, "Every post is made from what is on this page. No post is made until all five are done."), steps), go,
     card("look", NAMES.look, "Used on every slide and reel.",
       h("div", { className: "row" }, pic(p.logo), pickUp("logo", p.logo ? "Change logo" : "Add logo", ".png,.svg,.jpg,.jpeg,.webp,.pdf"), p.logo ? null : h("label", { className: "row" }, h("input", { type: "checkbox", checked: !!p.nologo, onchange: act(async (e) => { await save({ nologo: e.target.checked }, true); }), style: { width: "22px", height: "22px" } }), h("span", null, "No logo, use the name"))),
       p.logo ? h("div", { className: "row" }, pic(p.logo_dark, true), pickUp("logo_dark", p.logo_dark ? "Change light logo" : "Add light logo for dark backgrounds", ".png,.svg,.webp")) : null,

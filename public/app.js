@@ -1,10 +1,10 @@
 import { archiveView, putAway } from "./archive.js";
 import { brandView, brandSteps, pickFile, thumbUrl } from "./brand.js";
-import { TYPE, calendarView, hubCard, schedule, sentLine } from "./calendar.js";
-import { BAR, MENU, counts, follow, ideasView, isKey, isList, land, listPage, pages, partFor, things, todayView } from "./desk.js";
+import { TYPE, calendarView, hubCard, newItem, schedule, sentLine } from "./calendar.js";
+import { BAR, MENU, SETUP, contentHead, counts, follow, ideasView, isKey, isList, land, listPage, pages, partFor, sectionOf, things, homeView } from "./desk.js";
 import { learnView } from "./learn.js";
 import { NOTE, newReel, next, setPart, toNext } from "./reels.js";
-import { act, call, calm, h, icon, mmss, recorder, send, toast, working as working1 } from "./common.js";
+import { act, call, calm, h, icon, mmss, recorder, send, tabline, toast, working as working1 } from "./common.js";
 const app = document.getElementById("app");
 const enc = encodeURIComponent;
 const read = () => { const r = location.hash.slice(1).split("/"); return r[0] ? r : ["today"]; };
@@ -61,24 +61,23 @@ const isDark = () => document.documentElement.dataset.theme === "dark";
 function draw() {
   rec?.stop(); rec = null;
   if (!s.profile) return app.replaceChildren(h("main", { className: "first" }, brand(), h("section", { className: "card" }, h("div", null, h("h1", null, "Who are the posts for?"), h("p", { className: "soft" }, "You answer a few questions. Content Desk turns your answers into posts for you to check.")), profileForm(null, saved))));
-  const n = counts(s), link = ([k, t], after) => h("button", { ariaCurrent: tab === k ? "page" : null, onclick: () => { after?.(); void go(k); } }, icon(k), h("span", null, t), n[k] == null ? null : (() => { const e = h("span", { className: "n", hidden: !n[k] }, n[k]); e.dataset.n = k; return e; })());
-  const groups = (after) => MENU.map(([t, a]) => h("div", { className: "grp", role: "group", ariaLabel: t }, h("p", null, t), a.map((x) => link(x, after))));
-  const all = Object.fromEntries(MENU.flatMap(([, a]) => a));
-  const nav = h("nav", { className: "full", ariaLabel: "Main" }, groups());
-  const bar = h("nav", { className: "tabs", ariaLabel: "Main" }, BAR.map((k) => link([k, all[k]])), h("button", { ariaCurrent: BAR.includes(tab) ? null : "page", ariaHasPopup: "dialog", onclick: () => openDialog(h("nav", { className: "sheet", ariaLabel: "All pages" }, groups(() => dlg.close())), h("div", { className: "row" }, closer())) }, icon("menu"), h("span", null, "Menu")));
-  const who = () => h("button", { className: "who", onclick: chooseProfile, title: "Change profile" }, dot(s.profile), h("span", { className: "nm" }, s.profile.name), icon("down"));
-  const gear = () => h("button", { className: `iconbtn${s.tips ? " new" : ""}`, onclick: act(settings), title: s.tips ? "Settings, new suggestion" : "Settings", ariaLabel: "Settings" }, icon("settings"));
+  const n = counts(s), here = sectionOf(tab), link = ([k, t], after) => h("button", { className: k === "settings" && s.tips ? "new" : "", ariaCurrent: here === k ? "page" : null, onclick: () => { after?.(); if (k === "settings") void act(settings)(); else void go(k); } }, icon(k === "today" ? "home" : k), h("span", null, t), n[k] == null || k === "ideas" ? null : (() => { const e = h("span", { className: "n", hidden: !n[k] }, n[k]); e.dataset.n = k; return e; })());
+  const menus = (after) => [MENU, SETUP].map((a) => h("div", { className: "navs" }, a.map((x) => link(x, after))));
+  const nav = h("nav", { ariaLabel: "Main" }, menus());
+  const bar = h("nav", { className: "tabs", ariaLabel: "Main" }, MENU.filter(([k]) => BAR.includes(k)).map((x) => link(x)), h("button", { ariaCurrent: BAR.includes(here) ? null : "page", ariaHasPopup: "dialog", onclick: () => openDialog(h("h2", null, "More"), h("nav", { ariaLabel: "More pages" }, h("div", { className: "navs" }, [...MENU, ...SETUP].filter(([k]) => !BAR.includes(k)).map((x) => link(x, () => dlg.close())))), h("div", { className: "row" }, closer())) }, icon("more"), h("span", null, "More")));
+  const who = () => h("button", { className: "who", onclick: chooseProfile, title: "Change profile" }, dot(s.profile), h("span", { className: "nm" }, s.profile.name), icon("down")), fresh2 = () => newItem(ctx());
   // Only colours change, so nothing is redrawn and a recording or a half-written text is safe.
   const mode = () => h("button", { className: "iconbtn mode", title: "Light or dark", ariaLabel: "Dark mode", ariaPressed: String(isDark()), onclick: () => { const t = isDark() ? "light" : "dark"; document.documentElement.dataset.theme = localStorage.theme = t; for (const b of document.querySelectorAll(".mode")) b.ariaPressed = String(t === "dark"); } }, ["moon", "sun"].map((k) => h("span", { className: k }, icon(k))));
-  const done = s.weeks.at(-1).count, goal = s.profile.weekly;
+  const done = s.weeks.at(-1).count;
   // Movement only when the person gets something new to look at, not on every background update.
   const key = [s.profile.id, route.join("/"), editing, route[1] === "questions" ? s.questions[0]?.id : done].join(), fresh = key !== seen; seen = key;
   const scroll = document.querySelector(".desk-list")?.scrollTop, had = app.dataset.tab === tab; app.dataset.tab = tab;
   app.replaceChildren(
-    h("header", { className: "top phone" }, h("div", null, who(), h("span", { className: "spacer" }), mode(), gear())),
-    h("aside", { className: "side" }, brand(), nav, bar, h("div", { className: "week" }, h("span", null, h("b", null, `${done} of ${goal}`), " posted this week"), goalBar(done, goal), pages(s).length ? h("span", { className: "pageline" }, `Reels live: ${pages(s).map((p) => `${p.name} ${p.posted}/${p.all}`).join(", ")}`) : null), h("div", { className: "foot" }, who(), mode(), gear())),
-    h("main", { className: fresh && !document.hidden ? "enter" : "" }, tab === "brand" ? brandView(ctx()) : tab === "plan" ? calendarView(ctx()) : tab === "ideas" ? ideasView(ctx(), answerView) : isList(tab) ? listPage(ctx(), postView, tab === "check" ? working() : null) : tab === "archive" ? archiveView(ctx()) : tab === "today" ? todayView(ctx()) : learnView(ctx())));
+    h("header", { className: "top phone" }, h("div", null, who(), h("span", { className: "spacer" }), mode(), h("button", { className: "iconbtn plus", ariaLabel: "New content", onclick: fresh2 }, icon("plus")))),
+    h("aside", { className: "side" }, who(), h("button", { className: "btn", onclick: fresh2 }, icon("plus"), "New content"), nav, bar, h("div", { className: "foot" }, brand(), mode())),
+    h("main", { className: fresh && !document.hidden ? "enter" : "" }, tab === "brand" ? brandView(ctx()) : tab === "plan" ? calendarView(ctx()) : tab === "ideas" ? ideasView(ctx(), answerView) : isList(tab) ? listPage(ctx(), postView, tab === "check" ? working() : null) : tab === "archive" ? [contentHead(ctx()), archiveView(ctx())].flat() : tab === "results" ? [h("h1", null, "Results"), ...resultsView()] : tab === "today" ? homeView(ctx()) : learnView(ctx())));
   const list = document.querySelector(".desk-list"); if (list && had) list.scrollTop = scroll ?? 0;
+  const on = document.querySelector("main .tabline [aria-current=page]"); if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.clientWidth / 2 + on.offsetWidth / 2;
   const at = list?.querySelector("[aria-current=true]"); // the open item stays in sight
   if (at && list.scrollHeight > list.clientHeight) { const a = at.getBoundingClientRect(), b = list.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) list.scrollTop += a.top - b.top - 60; }
 }
@@ -88,7 +87,7 @@ const goalBar = (n, goal) => h("div", { className: "goal" + (n >= goal ? " full"
 const leave = (el, x, y) => (calm() ? null : Promise.race([el.animate([{}, { opacity: 0, transform: `translate(${x}px, ${y}px) scale(.96)` }], { duration: 220, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" }).finished, new Promise((r) => setTimeout(r, 300))]));
 
 // ---------- Answer ----------
-const ctx = () => ({ s, route, refresh, go, draw, openDialog, closer, dlg: () => dlg, results: resultsView, settings: () => settings(), newReel: (x) => newReel(ctx(), x),
+const ctx = () => ({ s, route, refresh, go, draw, openDialog, closer, dlg: () => dlg, results: resultsView, settings: () => settings(), newReel: (x) => newReel(ctx(), x), goalBar,
   sure: (title, text, yes, fn) => openDialog(h("h2", null, title), h("p", null, text), h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(async () => { await fn(); dlg?.close(); }) }, yes), h("button", { className: "btn", onclick: () => dlg.close() }, "Cancel"))),
   needClaude: (what) => openDialog(h("h2", null, `${what} needs Claude`), h("p", null, "Everything already learned still works without it. Turn Claude on in Settings when you want new writing."), h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(settings) }, "Open Settings"), closer())) });
 function answerView() {
@@ -182,7 +181,7 @@ function editView(p) {
   const rows = lines.map((l, i) => {
     const input = h("input", { type: "text", value: l.text, ariaLabel: `Line ${i + 1}`, oninput: () => { l.text = input.value; } });
     const b = h("button", { className: "btn", type: "button", onclick: () => { l.off = !l.off; paint(); } });
-    const row = h("div", { className: "line" }, input, b);
+    const row = h("div", { className: "editline" }, input, b);
     const paint = () => { row.classList.toggle("off", !!l.off); b.textContent = l.off ? "Put back" : "Cut"; };
     paint(); return row;
   });
@@ -209,7 +208,7 @@ function resultsView() {
   const w = s.weeks, now = w.at(-1).count, goal = s.profile.weekly, max = Math.max(goal, ...w.map((x) => x.count)), posted = s.posts.filter((x) => x.status === "posted").sort((a, b) => (b.posted_at > a.posted_at ? 1 : b.posted_at < a.posted_at ? -1 : b.id - a.id));
   const withViews = posted.filter((x) => x.views != null).length;
   return [
-    h("section", { className: "card" }, h("p", { className: "soft" }, "Posted this week"), h("p", null, h("span", { className: "big" }, now), h("span", { className: "soft" }, ` of ${goal}`), now >= goal ? h("span", { className: "ok" }, "  Goal reached") : null), goalBar(now, goal),
+    h("section", { className: "card" }, h("p", { className: "soft" }, "Posted this week"), h("p", null, h("span", { className: "big" }, now), h("span", { className: "soft" }, ` of ${goal}`), now >= goal ? h("span", { className: "ok" }, "  Goal reached") : null), goalBar(now, goal), pages(s).length ? h("p", { className: "soft small" }, `Reels live: ${pages(s).map((p) => `${p.name} ${p.posted}/${p.all}`).join(", ")}`) : null,
       h("div", { className: "weeks", role: "img", ariaLabel: "Posts in each of the last 8 weeks: " + w.map((x) => x.count).join(", ") }, w.map((x, i) => h("div", { className: i === 7 ? "now" : "" }, h("span", null, x.count), h("i", { style: { height: `${(x.count / max) * 72}px` } })))), h("p", { className: "soft small" }, "Last 8 weeks. This week is on the right.")),
     h("section", { className: "card" }, h("h2", null, "What to do more of"), s.themes.length ? [s.themes.slice(0, 3).map((t) => h("p", null, h("strong", null, THEME[t.theme] ?? t.theme), ` get ${t.times.toFixed(1)}x your usual views (${t.count} ${t.count === 1 ? "post" : "posts"}).`)), h("p", { className: "soft" }, "Your next questions will ask more about these. Small numbers can change quickly.")]
       : h("p", { className: "soft" }, withViews < 4 ? `Add views for ${4 - withViews} more ${4 - withViews === 1 ? "post" : "posts"} and this will show which questions work best for you.` : "No kind of question stands out yet.")),
@@ -314,13 +313,14 @@ async function settings() {
   const c = await call("/api/settings");
   const redo = act(settings), has = (x) => c.locales.installed.includes(x);
   const speech = (id, name) => h("div", { className: "row" }, h("span", { className: "grow" }, name), has(id) ? h("span", { className: "ok" }, "Ready") : c.locales.supported.includes(id) ? h("button", { className: "btn", onclick: act(async (e) => { e.currentTarget.textContent = "Getting it from Apple..."; try { await call("/api/settings/speech", { locale: id }); } finally { await settings(); } }) }, "Add") : h("span", { className: "soft" }, "Not on this Mac"));
-  openDialog(h("h2", null, "Settings"),
-    hubCard(ctx(), () => dlg.close()), claudeCard(c, redo), modelCard(c, redo), voiceCard(c, redo), usageCard(c.usage),
-    h("section", { className: "card" }, h("h2", null, "Captions"), h("p", { className: "soft" }, "Speech is turned into words on this Mac, free. Adding a language gets it from Apple."), speech("en_IN", "English (India)"), speech("hi_IN", "Hindi"), speech("mul_IN", "Hinglish (mixed Indian languages)")),
-    h("section", { className: "card" }, h("h2", null, "Phone links"), h("p", { className: "soft" }, "Lets phones on the same Wi-Fi open a profile's private link to answer and approve. Anyone who has a link can use it. Use only on Wi-Fi you trust."),
-      h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { await call("/api/settings/share", { on: !c.share }); await refresh(); await redo(); }) }, c.share ? "Turn off" : "Turn on"), c.share && s.profile ? h("button", { className: "btn link", onclick: act(async () => { await call(`/api/profiles/${s.profile.id}/newlink`, {}); await refresh(); toast(`${s.profile.name} has a new link. The old one stopped working.`); }) }, `New link for ${s.profile.name}`) : null)),
-    h("div", { className: "row" }, closer()));
+  const show = { claude: () => [claudeCard(c, redo), modelCard(c, redo)], voice: () => [voiceCard(c, redo)], cost: () => [usageCard(c.usage)], posting: () => [hubCard(ctx(), () => dlg.close())],
+    more: () => [h("section", { className: "card" }, h("h2", null, "Captions"), h("p", { className: "soft" }, "Speech is turned into words on this Mac, free. Adding a language gets it from Apple."), speech("en_IN", "English (India)"), speech("hi_IN", "Hindi"), speech("mul_IN", "Hinglish (mixed Indian languages)")),
+      h("section", { className: "card" }, h("h2", null, "Phone links"), h("p", { className: "soft" }, "Lets phones on the same Wi-Fi open a profile's private link to answer and approve. Anyone who has a link can use it. Use only on Wi-Fi you trust."),
+        h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { await call("/api/settings/share", { on: !c.share }); await refresh(); await redo(); }) }, c.share ? "Turn off" : "Turn on"), c.share && s.profile ? h("button", { className: "btn link", onclick: act(async () => { await call(`/api/profiles/${s.profile.id}/newlink`, {}); await refresh(); toast(`${s.profile.name} has a new link. The old one stopped working.`); }) }, `New link for ${s.profile.name}`) : null))] };
+  const paint = () => openDialog(h("div", { className: "row" }, h("h2", { className: "grow" }, "Settings"), closer()), tabline("Settings", [["claude", "Claude"], ["voice", "Voice"], ["cost", "Cost"], ["posting", "Posting"], ["more", "Phones"]], setAt, (k) => { setAt = k; paint(); }), ...show[setAt]());
+  paint();
 }
+let setAt = "claude";
 
 addEventListener("beforeunload", (e) => { if (rec?.busy()) e.preventDefault(); });
 addEventListener("hashchange", () => { if (s?.profile && read().join("/") !== route.join("/")) void go(read().join("/")); });

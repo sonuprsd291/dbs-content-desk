@@ -16,9 +16,9 @@ export const total = (v) => (v?.gates?.length ? { score: v.total ?? v.gates.redu
 const strong = (v) => { const t = total(v); return t && !v.stale && t.score / t.max >= 0.8; };
 const page = (x) => (x ? x[0].toUpperCase() + x.slice(1) : "");
 
-/** The card on top of every open item: which step this is, what to do, and the button for it. `open(i)` shows an earlier or later step. */
-export const guide = (steps, at, open, ...kids) => h("section", { className: "card guide" }, h("ol", { className: "stages", ariaLabel: "Steps" }, steps.map((k, i) => { const go = open?.(i); return h("li", { className: i < at ? "done" : i === at ? "now" : "", ariaCurrent: i === at ? "step" : null }, go ? h("button", { onclick: go }, k) : h("span", null, k)); })),
-  h("h2", null, at < steps.length ? `Step ${at + 1} of ${steps.length}: ${steps[at]}` : "All steps are done"), ...kids);
+/** The card on top of every open item: which step this is, what to do, and the button for it. `open(i)` shows an earlier or later step, `seen` is the one on the screen. */
+export const guide = (steps, at, open, seen, ...kids) => [h("ol", { className: "stages", ariaLabel: "Steps" }, steps.map((k, i) => { const go = open?.(i); return h("li", { className: `${i < at ? "done" : i === at ? "now" : ""}${i === seen ? " seen" : ""}`, ariaCurrent: i === at ? "step" : null }, go ? h("button", { onclick: go, ariaPressed: String(i === seen) }, k) : h("span", null, k)); })),
+  h("section", { className: "card guide" }, ...kids)];
 /** The one thing to do next. r can be a list row or the open Reel. */
 export function next(c, r) {
   const set = (b, text) => async () => { await call(`/api/reels/${r.id}`, b); await c.refresh(true); if (text) toast(text); };
@@ -39,28 +39,20 @@ export function next(c, r) {
     return bad && !(r.video && part === "voice") ? { text: bad === 1 ? "Listen to the unclear line" : `Listen to ${bad} unclear lines`, hint: "Play it below. If it sounds right, make the video.", tab: "voice", run: at("voice", "#voice"), also: video } : video;
   }
   if (r.stage === "edited" || r.stage === "scheduled") {
-    const posted = { text: "I posted it", hint: "Press this when it is live.", tab: "details", run: async () => { part = "details"; await set({ stage: "posted" }, "Posted. Add the views in a few days, so we learn from it.")(); } };
+    const posted = { text: "I posted it", hint: "Press this when it is live.", tab: "post", run: async () => { part = "results"; await set({ stage: "posted" }, "Posted. Add the views in a few days, so we learn from it.")(); } };
     if (!made) return posted;
-    const plan = { text: r.sent ? "Send again" : "Schedule and post", hint: "Watch the video first. Then choose the day and the time.", tab: "edit", run: () => schedule(c, `/api/reels/${r.id}/hub`, { date: r.date, time: r.at_time, sent: r.sent }) };
+    const plan = { text: r.sent ? "Send again" : "Schedule and post", hint: "Watch the video first. Then choose the day and the time.", tab: "post", run: () => schedule(c, `/api/reels/${r.id}/hub`, { date: r.date, time: r.at_time, sent: r.sent }) };
     if (r.video && c.s.hub.on && !stale) return r.sent && !r.sent.full ? posted : r.sent ? { ...posted, also: plan } : { ...plan, also: posted };
-    return r.video ? { text: "Download the video", hint: "Watch it first. Then download it and post it.", tab: "edit", run: async () => { location.href = `/cut/${r.id}/video?dl`; }, also: posted } : { text: "Watch and post it", tab: "edit", run: at("edit") };
+    return r.video ? { text: "Download the video", hint: "Watch it first. Then download it and post it.", tab: "post", run: async () => { location.href = `/cut/${r.id}/video?dl`; }, also: posted } : { text: "Watch and post it", tab: "post", run: at("post") };
   }
-  return r.views == null ? { text: "Add the views", hint: "Copy the numbers from Instagram after a few days. The next scripts learn from them.", tab: "details", run: at("details", ".nums input") } : null;
+  return r.views == null ? { text: "Add the views", hint: "Copy the numbers from Instagram after a few days. The next scripts learn from them.", tab: "results", run: at("results", ".nums input") } : null;
 }
 
 let part = "script", order = "film";
 export const setPart = (p) => { part = p; };
 /** When work ends, the open Reel shows the part its next step is about. The voice stays, so it can be listened to. */
 export const toNext = (c, r) => { const n = next(c, r); if (n?.tab && part !== "voice") part = n.tab; return n; };
-export function reelRow(c, r) {
-  const n = next(c, r), j = c.s.jobs[`reel:${r.id}`], late = r.date && r.date < today() && r.stage !== "posted";
-  const ref = c.s.refs.find((x) => x.id === r.ref_id);
-  return h("article", { className: "item reel" }, ref?.pic ? h("img", { src: `/ref/${ref.id}/cover`, alt: "", title: `Built like: ${ref.title}` }) : h("span", { className: "nopic" }, icon("clip")),
-    h("div", null, h("button", { className: "name", onclick: () => c.go(`reels/${r.id}`, n?.tab ?? "details") }, r.topic),
-      h("p", { className: "soft small" }, [nameOf(r), page(r.page), r.buffer ? "Spare Reel" : r.date ? day(r.date) : "No date"].filter(Boolean).join(", "), late ? h("span", { className: "err" }, "  Late") : null),
-      j ? working(c, `reel:${r.id}`) : n ? h("div", { className: "row" }, h("button", { className: "btn", onclick: act(n.run) }, n.text)) : null));
-}
-export const ideaRow = (c, x) => h("div", { className: "row off" }, h("span", { className: "grow" }, x.topic, h("span", { className: "soft small block" }, x.why)), h("button", { className: "btn", onclick: () => newItem(c, "", x) }, "Use it"), h("button", { className: "btn link", ariaLabel: `Archive the idea: ${x.topic}`, onclick: hideIdea(c, x.topic) }, "Archive"));
+export const ideaRow = (c, x) => h("div", { className: "row off away" }, h("span", { className: "grow" }, h("b", null, x.topic), h("span", { className: "soft small block" }, x.why)), h("button", { className: "btn", onclick: () => newItem(c, "", x) }, "Use it"), h("button", { className: "btn link", ariaLabel: `Archive the idea: ${x.topic}`, onclick: hideIdea(c, x.topic) }, "Archive"));
 // ---------- filming several in one sitting ----------
 /** Some shots have a part in another setup too. */
 const both = (a) => (a.length ? h("p", { className: "warn small" }, `Part of this shot is filmed in: ${a.map((x) => x.name).join(", ")}. Tick it when both are done.`) : null);
@@ -114,24 +106,25 @@ export function newReel(c, from = {}) {
 export function editor(c, id) {
   const { s } = c, r = s.reel; if (!r || r.id !== id) return h("p", { className: "busy", role: "status" }, "Opening the Reel");
   const n = next(c, r), j = s.jobs[`reel:${id}`], t = total(r.viral), save = (b) => call(`/api/reels/${id}`, b);
-  const V0 = r.video?.clips.some((x) => x.voice), T = [["script", "Script"], ["score", "Score"], r.script && r.way !== "voice" ? ["shots", "Shots"] : null, r.way === "voice" || V0 ? ["voice", "Voice"] : null, r.way || r.video ? ["edit", "Video"] : null, ["details", "Details"]].filter(Boolean), at = stepAt(r);
-  if (!T.some(([k]) => k === part)) part = "script";
-  return [h("h2", { className: "open-title" }, r.topic),
-    guide(stepsOf(r), at, (i) => { const k = ["script", r.way === "voice" ? "voice" : "shots", "edit", r.video?.at ? "edit" : "details", "details"][i]; return T.some(([x]) => x === k) ? () => { part = k; c.draw(); } : null; },
-      j ? working(c, `reel:${id}`) : null, j?.busy ? null : n?.choose ? [h("p", { className: "soft" }, "The script is approved. How will you make it?"), h("div", { className: "ways" }, n.choose.map((x) => h("button", { className: "btn", onclick: act(x.run) }, h("b", null, x.t), h("span", { className: "soft small block" }, x.why))))]
-        : n ? [n.hint ? h("p", { className: "soft" }, n.hint) : null, h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(n.run) }, n.text), n.also ? h("button", { className: "btn", onclick: act(n.also.run) }, n.also.text) : null, h("span", { className: "soft small" }, [page(r.page), r.buffer ? "Spare Reel" : r.date ? day(r.date) : "", t ? `${t.score} of ${t.max}${r.viral.stale ? " before the last change" : ""}` : ""].filter(Boolean).join(", ")))] : null,
+  const V0 = r.video?.clips.some((x) => x.voice), at = stepAt(r), made = !!r.video?.at, second = r.way === "voice" || (V0 && !r.way) ? "voice" : "shots", STEP = ["script", second, "edit", "post", "results"];
+  const can = [true, !!r.script, !!(r.way || r.video), made || KEYS.indexOf(r.stage) >= 4, r.stage === "posted"], named = { score: 0, script: 0, shots: 1, voice: 1, edit: 2, post: 3, details: 3, results: 4 }[part] ?? 0, seen = can[named] ? named : 0;
+  if (seen !== named) part = "script"; else if (seen === 1) part = second;
+  const score = scorePart(c, r, save, !!j?.busy), info = [page(r.page), r.buffer ? "Spare Reel" : r.date ? day(r.date) : "No date", r.script ? nameOf(r) : ""].filter(Boolean).join(", ");
+  return [h("div", { className: "titled" }, h("h2", { className: "open-title" }, r.topic), h("p", { className: "soft small" }, info)),
+    guide(stepsOf(r), at, (i) => (can[i] ? () => { part = STEP[i]; c.draw(); } : null), seen,
+      j ? working(c, `reel:${id}`) : null, j?.busy ? null : n?.choose ? [h("h2", null, "How will you make it?"), h("div", { className: "ways" }, n.choose.map((x) => h("button", { className: "btn", onclick: act(x.run) }, h("b", null, x.t), h("span", { className: "soft small block" }, x.why))))]
+        : n ? [n.hint ? h("p", null, n.hint) : null, h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(n.run) }, n.text), n.also ? h("button", { className: "btn", onclick: act(n.also.run) }, n.also.text) : null)] : h("p", null, "All steps are done. The next scripts learn from these numbers."),
       sentLine(r.sent), !s.ai && at < 1 ? h("p", { className: "soft small" }, "Claude is off. Turn it on in Settings to get full scripts, checks and plans written from everything learned.") : null),
-    h("div", { className: "seg" }, T.map(([k, x]) => h("label", null, h("input", { type: "radio", name: "part", checked: part === k, onchange: () => { part = k; c.draw(); } }), h("span", null, x)))),
-    ...({ script: scriptPart, score: scorePart, shots: shotsPart, voice: voicePart, edit: videoPart, details: detailsPart })[part](c, r, save, !!j?.busy),
-    n && !j?.busy && ["script", "score", "shots"].includes(part) ? h("div", { className: "row nextrow" }, h("span", { className: "soft grow" }, "Next step"), h("button", { className: "btn", onclick: n.choose ? () => scrollTo(0, 0) : act(n.run) }, n.text)) : null];
+    ...[() => [h("div", { className: `pair${part === "score" ? " score" : ""}` }, h("div", null, scriptPart(c, r, save, !!j?.busy)), h("div", null, score, built(c, r, save)))], () => (second === "voice" ? voicePart : shotsPart)(c, r, save, !!j?.busy), () => videoPart(c, r, save, !!j?.busy), () => postPart(c, r, save), () => resultsPart(c, r, save)][seen](),
+    h("section", { className: "card fold" }, h("details", null, h("summary", null, "Topic, date and notes"), h("div", { className: "field" }, detailsPart(c, r, save))))];
 }
 const copy = (text) => act(async () => { await navigator.clipboard.writeText(text()); toast("Copied."); });
 const maker = (c, r) => (step, more = {}) => async () => { await call(`/api/reels/${r.id}/make`, { step, ...more }); await c.refresh(true); };
 const built = (c, r, save) => {
   const ref = c.s.refs.find((x) => x.id === r.ref_id), k = c.s.skills.find((x) => x.id === r.skill_id), box = h("div", { className: "field" });
   const change = (key) => act2(async (v) => { await save({ [key]: v }); await c.refresh(true); });
-  return h("section", { className: "card" }, h("h2", null, "Built from"), formatPick(c, r.skill_id, change("skill_id")), k ? h("p", { className: "soft small" }, `Opening: ${k.hook}`) : null, refPick(c, r.ref_id, change("ref_id")),
-    ref ? h("details", { ontoggle: act(async (e) => { if (!e.target.open || box.firstChild) return; const x = (await call(`/api/state?profile=${c.s.profile.id}&ref=${ref.id}`)).ref; box.replaceChildren(...(x?.study ? five(x.study) : [])); }) }, h("summary", null, icon("clip"), "How the reference does it"), box) : null, ref ? h("div", null, h("button", { className: "btn", onclick: () => c.go("learn/ref/" + ref.id) }, "Watch the reference")) : null);
+  return h("section", { className: "card fold" }, h("details", null, h("summary", null, "Built from"), h("div", { className: "field" }, formatPick(c, r.skill_id, change("skill_id")), k ? h("p", { className: "soft small" }, `Opening: ${k.hook}`) : null, refPick(c, r.ref_id, change("ref_id")),
+    ref ? h("details", { ontoggle: act(async (e) => { if (!e.target.open || box.firstChild) return; const x = (await call(`/api/state?profile=${c.s.profile.id}&ref=${ref.id}`)).ref; box.replaceChildren(...(x?.study ? five(x.study) : [])); }) }, h("summary", null, icon("clip"), "How the reference does it"), box) : null, ref ? h("div", null, h("button", { className: "btn", onclick: () => c.go("learn/ref/" + ref.id) }, "Watch the reference")) : null)));
 };
 const act2 = (fn) => async (v) => { try { await fn(v); } catch (e) { toast(e.message); } };
 
@@ -139,15 +132,15 @@ function scriptPart(c, r, save, busy) {
   const area = h("textarea", { className: "script", value: r.script, ariaLabel: "Script", disabled: busy, placeholder: "The script will be here. You can also write it yourself.", onchange: act2(async () => { await save({ script: area.value }); await c.refresh(); }) });
   const how = h("input", { type: "text", maxLength: 1000, placeholder: "Example: make the opening shorter", ariaLabel: "What should change?" }), keep = h("input", { type: "checkbox" });
   return [h("section", { className: "card" }, area, h("div", { className: "row" }, r.script ? h("button", { className: "btn", onclick: copy(() => area.value) }, "Copy") : null, r.script && c.s.ai ? h("button", { className: "btn link", disabled: busy, onclick: () => c.sure("Write it again?", "The script you see now is replaced.", "Write it again", maker(c, r)("script")) }, "Write it again") : null),
-    r.script && c.s.ai ? [h("hr"), h("label", { className: "field" }, h("span", null, "Ask for a change"), how), h("label", { className: "row tick" }, keep, h("span", { className: "grow" }, "Remember this for every script")), h("div", { className: "row" }, h("button", { className: "btn", disabled: busy, onclick: act(async () => { if (!how.value.trim()) return how.focus(); how.blur(); await maker(c, r)("change", { how: how.value, remember: keep.checked, script: area.value })(); }) }, "Change it"))] : null), built(c, r, save)];
+    r.script && c.s.ai ? [h("hr"), h("label", { className: "field" }, h("span", null, "Ask for a change"), how), h("label", { className: "row tick" }, keep, h("span", { className: "grow" }, "Remember this for every script")), h("div", { className: "row" }, h("button", { className: "btn", disabled: busy, onclick: act(async () => { if (!how.value.trim()) return how.focus(); how.blur(); await maker(c, r)("change", { how: how.value, remember: keep.checked, script: area.value })(); }) }, "Change it"))] : null)];
 }
 function scorePart(c, r, save, busy) {
   const v = r.viral, t = total(v), gates = c.s.book?.viral.gates ?? [], make = maker(c, r), yes = new Set(v?.by === "you" ? v.gates.filter((g) => g.score).map((g) => g.name) : []);
   const own = gates.length ? h("details", { open: !c.s.ai && !v }, h("summary", null, icon("check"), "Score it yourself"), h("div", { className: "field" }, h("p", { className: "soft small" }, "Tick only what is really true."), gates.map((g) => h("label", { className: "row off tick" }, h("input", { type: "checkbox", checked: yes.has(g.name), onchange: (e) => { e.target.checked ? yes.add(g.name) : yes.delete(g.name); } }), h("span", { className: "grow" }, h("b", null, `${g.name} (${g.max})`), h("span", { className: "soft small block" }, g.test)))), h("div", { className: "row" }, h("button", { className: "btn", disabled: !r.script, onclick: act(async () => { await call(`/api/reels/${r.id}/scores`, { yes: [...yes] }); await c.refresh(true); }) }, "Save my score")))) : null;
-  return [h("section", { className: "card" }, t ? [h("p", null, h("span", { className: "big" }, t.score), h("span", { className: "soft" }, ` of ${t.max}. ${t.score / t.max >= 0.8 ? "Ready to make." : "Make it at 80 or more."}`)), v.stale ? h("p", { className: "warn" }, "The script changed after this score. Score it again.") : null,
+  return [h("section", { className: "card" }, h("h2", null, "Score"), t ? [h("p", null, h("span", { className: "big" }, t.score), h("span", { className: "soft" }, ` of ${t.max}. ${t.score / t.max >= 0.8 ? "Ready to make." : "Make it at 80 or more."}`)), v.stale ? h("p", { className: "warn" }, "The script changed after this score. Score it again.") : null,
     v.gates.map((g) => h("div", { className: "gate" }, h("div", { className: "row" }, h("b", { className: "grow" }, g.name), h("span", { className: "soft small" }, `${g.score} of ${g.max}`)), h("div", { className: "bar" }, h("i", { style: { width: `${(g.score / g.max) * 100}%` } })), g.fix ? h("p", { className: "small" }, g.fix) : null)),
     v.total && v.gates.length < 8 ? h("p", { className: "soft small" }, "Checks with full points were not saved in the old Content Desk.") : null, h("p", { className: "soft small" }, v.by === "you" ? "Your own score." : "This is Claude's judgement, not a promise of views.")] : h("p", { className: "soft" }, r.script ? "No score yet. It takes a minute and saves wasted work." : "Write the script first."),
-    c.s.ai && r.script ? h("div", { className: "row" }, t && !v.stale && v.gates.some((g) => g.fix) ? h("button", { className: "btn", disabled: busy, onclick: act(make("fix")) }, "Fix the weak parts") : null, h("button", { className: "btn", disabled: busy, onclick: act(make("check")) }, t ? "Score again" : "Score the script")) : null), own ? h("section", { className: "card" }, own) : null];
+    c.s.ai && r.script ? h("div", { className: "row" }, t && !v.stale && v.gates.some((g) => g.fix) ? h("button", { className: "btn", disabled: busy, onclick: act(make("fix")) }, "Fix the weak parts") : null, h("button", { className: "btn", disabled: busy, onclick: act(make("check")) }, t ? "Score again" : "Score the script")) : null), own ? h("section", { className: "card fold" }, own) : null];
 }
 
 /** A simple drawing of one shot: how big the person is, from where the light comes, where the words go. */
@@ -232,9 +225,9 @@ function videoPart(c, r, save, busy) {
     v?.music ? file(v.music.name, "Music, quieter while you speak", { dropMusic: true }) : null,
     h("div", { className: "row" }, pick(v?.clips.length ? "Add more clips" : "Choose clips", "clip"), v?.clips.length && !v.music ? pick("Add music", "music", "link") : null),
     v?.clips.length && !v.at && !V0 ? h("p", { className: "soft small" }, c.s.ai ? "The app keeps your best takes, cuts pauses, and adds the hook, captions, zooms and your closing card." : "Claude is off, so every line you said stays in. Pauses are cut and captions are added.") : null);
-  const more = (...kids) => h("section", { className: "card" }, h("details", null, h("summary", null, icon("clip"), "More"), h("div", { className: "field" }, kids)));
-  const inside = (title, ...kids) => h("details", null, h("summary", null, title), h("div", { className: "field" }, kids));
-  if (!v?.at) return V0 ? [h("section", { className: "card" }, h("p", null, "The voice is ready. Press Make my video above. It takes about a minute.")), more(clips, inside("Edit plan (optional)", planPart(c, r, save, busy)))]
+  const more = (...kids) => h("section", { className: "card fold" }, h("div", null, kids));
+  const inside = (title, ...kids) => h("details", { className: "ref" }, h("summary", null, title), h("div", { className: "field" }, kids));
+  if (!v?.at) return V0 ? [h("section", { className: "card" }, h("p", null, "The voice is ready. Press Make my video above. It takes about a minute.")), more(inside("Your clips (optional)", clips), inside("Edit plan (optional)", planPart(c, r, save, busy)))]
     : [h("section", { className: "card" }, r.way === "voice" ? h("p", null, "Make the voice first. Then the video is made from it.") : clips), more(inside("Edit plan (optional)", planPart(c, r, save, busy)))];
   const hook = h("input", { type: "text", value: v.hook, maxLength: 90 }), ask = h("input", { type: "text", value: v.ask, maxLength: 120 }), scenes = new Set(v.scenes.flatMap((x, i) => (x.off ? [] : [i])));
   const rows = v.items.map((x) => { const on = h("input", { type: "checkbox", checked: !x.off, ariaLabel: `Keep: ${x.text || x.from}` }), t = x.text ? h("input", { type: "text", value: x.text, maxLength: 300, ariaLabel: "Caption" }) : h("span", { className: "grow soft" }, `${x.from}, no speech`); return { x, on, t, el: h("div", { className: "cutline" }, on, t, h("span", { className: "soft small" }, `${x.secs.toFixed(1)}s`)) }; });
@@ -248,7 +241,7 @@ function videoPart(c, r, save, busy) {
       h("div", { className: "field" }, h("h2", null, `Your video, ${mmss(v.length)}`), v.note ? h("p", null, v.note) : null, v.warn ? h("p", { className: "warn" }, v.warn) : null, v.stale ? h("p", { className: "warn" }, "The voice, clips or music changed after this video was made. Make it again.") : null,
         c.s.ai ? [h("label", { className: "field" }, h("span", null, "Ask for a change"), how), h("label", { className: "row tick" }, keep, h("span", { className: "grow" }, "Remember this for every video")), h("div", { className: "row" }, h("button", { className: "btn", disabled: busy || v.stale, onclick: act(async () => { if (!how.value.trim()) return how.focus(); how.blur(); await to({ how: how.value, remember: keep.checked })(); }) }, "Change it"))] : null)),
     more(v.items.length ? inside("Lines, captions and scenes", lines) : null, inside(V0 ? "Your clips and music" : "Clips and music", clips), inside("Edit plan", planPart(c, r, save, busy)), inside("Edit by hand", hand),
-      h("div", { className: "row" }, (r.stage === "edited" || r.stage === "scheduled") && !c.s.hub.on ? null : h("a", { className: "btn", href: `/cut/${r.id}/video?dl` }, "Download"), h("button", { className: "btn link", disabled: busy, onclick: () => c.sure("Start the edit again?", "Your changes to the lines and any work in the full editor are replaced.", "Start again", to({})) }, "Start the edit again")))];
+      h("div", { className: "row off" }, h("a", { className: "btn", href: `/cut/${r.id}/video?dl` }, "Download"), h("button", { className: "btn link", disabled: busy, style: { marginBlock: "8px" }, onclick: () => c.sure("Start the edit again?", "Your changes to the lines and any work in the full editor are replaced.", "Start again", to({})) }, "Start the edit again")))];
 }
 function planPart(c, r, save, busy) {
   const make = maker(c, r);
@@ -257,12 +250,22 @@ function planPart(c, r, save, busy) {
   const kids = r.edit.split("\n").map((l) => { const x = l.split("|").map((y) => y.trim()); if (x.length >= 3) return h("div", { className: "beat" }, h("b", null, x[0]), h("div", null, h("strong", null, x[1]), x.slice(2).filter(Boolean).map((y) => h("p", { className: "small" }, y)))); const m = /^([A-Z][A-Z ]+?)(?::\s*(.*))?$/.exec(l); return m ? h("div", { className: "part" }, h("h3", null, m[1][0] + m[1].slice(1).toLowerCase()), m[2] ? h("p", null, m[2]) : null) : l.trim() ? h("p", null, l) : null; });
   return [h("div", { className: "field" }, kids, h("details", null, h("summary", null, "Change the plan"), area), h("div", { className: "row" }, h("button", { className: "btn", onclick: copy(() => area.value) }, "Copy"), h("button", { className: "btn link", disabled: busy, onclick: () => c.sure("Plan the edit again?", "The plan you see now is replaced.", "Plan again", make("edit")) }, "Plan it again")))];
 }
+const saver = (c, r, save) => (k, label, props, fix = (x) => x) => h("label", { className: "field" }, h("span", null, label), h(props.rows ? "textarea" : "input", { value: r[k] ?? "", ...props, onchange: act2(async (e) => { await save({ [k]: fix(e.target.value) }); await c.refresh(); toast("Saved."); }) }));
+/** Watch it once more, and say when it goes out. */
+function postPart(c, r, save) {
+  const v = r.video, f = saver(c, r, save);
+  return [h("section", { className: "card two" }, v?.at ? h("video", { className: "player", src: `/cut/${r.id}/video?${v.at}`, poster: `/cut/${r.id}/cover?${v.at}`, controls: true, playsInline: true, preload: "metadata" }) : null,
+    h("div", { className: "field" }, h("h2", null, v?.at ? `Watch it, ${mmss(v.length)}` : "Post it"), v?.stale ? h("p", { className: "warn" }, "Something changed after this video was made. Make it again.") : null, v?.clips.some((x) => x.voice) ? h("p", { className: "soft" }, "Turn on Instagram's AI label when you post.") : null, r.stage === "posted" ? f("url", "Link to the post", { type: "text" }) : f("date", "Post it on", { type: "date" }),
+      h("div", { className: "row" }, v?.at ? h("a", { className: "btn", href: `/cut/${r.id}/video?dl` }, "Download") : null, v?.at ? h("button", { className: "btn link", onclick: () => { part = "edit"; c.draw(); } }, "Change the video") : null)))];
+}
+function resultsPart(c, r, save) {
+  const f = saver(c, r, save), n = (k, t) => f(k, t, { type: "text", inputMode: "numeric" }, (x) => x.replace(/[,\s]/g, ""));
+  return [h("section", { className: "card" }, h("h2", null, "How did it do?"), h("p", { className: "soft" }, "Next scripts and the playbook learn from these numbers."), h("div", { className: "nums" }, n("views", "Views"), n("saves", "Saves"), n("leads", "Enquiries")), f("url", "Link to the post", { type: "text" }))];
+}
 function detailsPart(c, r, save) {
-  const f = (k, label, props, fix = (x) => x) => h("label", { className: "field" }, h("span", null, label), h(props.rows ? "textarea" : "input", { value: r[k] ?? "", ...props, onchange: act2(async (e) => { await save({ [k]: fix(e.target.value) }); await c.refresh(); toast("Saved."); }) }));
-  const n = (k, t) => f(k, t, { type: "text", inputMode: "numeric" }, (x) => x.replace(/[,\s]/g, ""));
-  return [h("section", { className: "card" }, f("topic", "What is it about?", { rows: 2 }), f("date", "Post it on", { type: "date" }), pagePick(c, r.page, act2(async (v) => { await save({ page: v }); await c.refresh(true); })),
+  const f = saver(c, r, save);
+  return [f("topic", "What is it about?", { rows: 2 }), f("date", "Post it on", { type: "date" }), pagePick(c, r.page, act2(async (v) => { await save({ page: v }); await c.refresh(true); })),
     h("label", { className: "field" }, h("span", null, "Where it is"), h("select", { onchange: act2(async (e) => { try { await save({ stage: e.target.value }); } finally { await c.refresh(true); } }) }, KEYS.map((k) => h("option", { value: k, selected: k === r.stage }, nameOf(r, k))))),
     r.way ? h("label", { className: "field" }, h("span", null, "How it is made"), h("select", { onchange: act2(async (e) => { try { await save({ way: e.target.value }); } finally { await c.refresh(true); } }) }, [["film", "I film it"], ["voice", "AI voice"]].map(([k, t]) => h("option", { value: k, selected: k === r.way }, t)))) : null,
-    f("notes", "Notes", { rows: 3 }), h("label", { className: "row tick" }, h("input", { type: "checkbox", checked: !!r.buffer, onchange: act(async (e) => { await save({ buffer: e.target.checked }); await c.refresh(true); }) }), h("span", { className: "grow" }, "Spare Reel, for a day when nothing is ready"))),
-    r.stage === "posted" ? h("section", { className: "card" }, h("h2", null, "How did it do?"), h("p", { className: "soft" }, "Next scripts and the playbook learn from these numbers."), f("url", "Link to the post", { type: "text" }), h("div", { className: "nums" }, n("views", "Views"), n("saves", "Saves"), n("leads", "Enquiries"))) : null];
+    f("notes", "Notes", { rows: 3 }), h("label", { className: "row tick" }, h("input", { type: "checkbox", checked: !!r.buffer, onchange: act(async (e) => { await save({ buffer: e.target.checked }); await c.refresh(true); }) }), h("span", { className: "grow" }, "Spare Reel, for a day when nothing is ready"))];
 }

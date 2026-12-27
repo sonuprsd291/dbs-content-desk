@@ -11,7 +11,10 @@ export function h(tag, props, ...kids) {
   e.append(...kids.flat(9).filter((x) => x != null && x !== false));
   return e;
 }
+/** Tabs under a page title. items: [key, text, number]. `live` keeps the numbers up to date. */
+export const tabline = (label, items, on, go, live) => h("nav", { className: "tabline", ariaLabel: label }, items.map(([k, t, n]) => h("button", { type: "button", ariaCurrent: on === k ? "page" : null, onclick: () => go(k) }, t, n == null ? null : (() => { const e = h("span", { className: "n", hidden: !n }, n); if (live) e.dataset.n = k; return e; })())));
 const ICONS = {
+  home: "M4 11l8-7 8 7v9h-5.500v-5.500h-5V20H4z", content: "M7 7h10v13H7zM10 3.500h10V17M4 9v11", plus: "M12 5v14M5 12h14", more: "M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z", reel: "M7 3h10v18H7zM10.500 9.500v5l4-2.500z", carousel: "M4 6h11v12H4zM18 7.500v9M21 9v6", picture: "M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9h.01", story: "M7 3h10v18H7zM10 6h4", text: "M5 6h14M5 10.500h14M5 15h9", video: "M3 6h18v12H3zM10 9.500v5l4.500-2.500z",
   today: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400", ideas: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900c.6.500 1 1.200 1 2.100h5c0-.9.4-1.600 1-2.100A6 6 0 0 0 12 3z", write: "M4 20l1-4L16.500 4.500l3 3L8 19zM14 7l3 3", shots: "M4 9h16v11H4zM4 9l15.500-4M8 8l2 -2.500M13 6.700l2-2.500",
   edit: "M6.500 5a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM6.500 14a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM8.700 8.700L20 17M8.700 15.300L20 7", publish: "M4 12l16-8-5 16-3.500-6.500zM11.500 13.500L20 4", book: "M5 4h14v16H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12M9 8h6", menu: "M4 7h16M4 12h16M4 17h16",
   reels: "M4 5h16v14H4zM4 9h16M9 5l-2 4M15 5l-2 4M10.500 12v4.500l4-2.250z", learn: "M4 5.500c3-1.500 5.500-1 8 1 2.500-2 5-2.500 8-1V19c-3-1.500-5.500-1-8 1-2.500-2-5-2.500-8-1zM12 6.500V20",
