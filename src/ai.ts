@@ -79,7 +79,7 @@ Goal: ${GOAL[p.goal]}
 The one ask to use: ${p.cta || "not given; write one that fits the goal"}
 Brand rules: ${p.rules || "not given"}
 </profile>${p.guide_text ? `\n<brand_guide>\n${p.guide_text.slice(0, 6000)}\n</brand_guide>` : ""}${p.playbook ? `\n<playbook learned_from="references and own results">\n${p.playbook}\n</playbook>` : ""}`;
-const liked = (refs: any[]) => refs.length ? `\n<references>\n${refs.map((r) => `- ${r.title}${r.hook ? ` (opening: ${r.hook})` : ""}: ${r.learn}`).join("\n")}\n</references>` : "";
+export const liked = (refs: any[]) => refs.length ? `\n<references>\n${refs.map((r) => `- ${r.title}${r.hook ? ` (opening: ${r.hook})` : ""}: ${r.learn}`).join("\n")}\n</references>` : "";
 
 export const HONEST = `Never generic. Every title, slide and question must name something that belongs to this niche and this audience: their product, their situation, their worry, their words. Test each line: if any other business could post it unchanged, rewrite it.
 The references are posts this person likes. Learn how they open and how they are built. Never copy their sentences or claims.

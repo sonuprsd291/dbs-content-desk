@@ -29,8 +29,8 @@ function card(p) {
   const [a, b] = p.files;
   return h("article", { className: "card" },
     p.type === "reel" ? h("video", { className: "player", src: `${base}/media/${a}`, poster: `${base}/media/${b}`, controls: true, playsInline: true, preload: "metadata" })
-      : h("div", { className: "slides" }, p.files.filter((f) => f.endsWith(".png")).map((f, i) => h("img", { src: `${base}/media/${f}`, alt: `Slide ${i + 1}` }))),
-    h("p", { className: "caption" }, p.caption),
+      : !a ? null : h("div", { className: "slides" }, p.files.filter((f) => f.endsWith(".png")).map((f, i) => h("img", { src: `${base}/media/${f}`, alt: `Slide ${i + 1}` }))),
+    p.type === "video" ? h("strong", null, p.title) : null, h("p", { className: "caption" }, p.caption), p.body ? h("details", null, h("summary", null, "Script"), h("p", { className: "caption" }, p.body)) : null,
     h("div", { className: "row" }, h("button", { className: "btn main grow", onclick: act(async () => { await call(`${base}/posts/${p.id}`, { state: "approved" }); toast("Approved."); load(); }) }, "Approve"), h("button", { className: "btn", onclick: () => { form.hidden = false; note.focus(); } }, "Ask for a change")), form);
 }
 load();

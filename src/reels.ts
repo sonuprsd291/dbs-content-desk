@@ -8,8 +8,8 @@ import type { Shots, Viral } from "./write.ts";
 export const STAGES = ["idea", "scripted", "approved", "shot", "edited", "scheduled", "posted"] as const;
 const J = (v: string, d: any) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
 const day = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-export type Reel = { id: number; profile_id: number; topic: string; script: string; notes: string; stage: string; way: string; page: string; date: string; skill_id: number | null; ref_id: number | null; edit: string; buffer: number; url: string; posted_at: string | null; views: number | null; saves: number | null; leads: number | null; viral: Viral | null; shots: Shots | null; video: ReturnType<typeof forScreen>; voiceStart: ReturnType<typeof voiceStart> };
-export const reelFull = (r: any): Reel => ({ ...r, viral: J(r.viral, null) as Viral | null, shots: J(r.shots, null) as Shots | null, video: forScreen(videoOf(r)), voiceStart: voiceStart(r) });
+export type Reel = { id: number; profile_id: number; topic: string; script: string; notes: string; stage: string; way: string; page: string; date: string; skill_id: number | null; ref_id: number | null; edit: string; at_time: string; sent: any; buffer: number; url: string; posted_at: string | null; views: number | null; saves: number | null; leads: number | null; viral: Viral | null; shots: Shots | null; video: ReturnType<typeof forScreen>; voiceStart: ReturnType<typeof voiceStart> };
+export const reelFull = (r: any): Reel => ({ ...r, sent: J(r.hub_sent, null), viral: J(r.viral, null) as Viral | null, shots: J(r.shots, null) as Shots | null, video: forScreen(videoOf(r)), voiceStart: voiceStart(r) });
 
 /** Where a Reel stands after its voice, clips or video changed. A finished video is ready to post; a changed one has to be made again. */
 export function settled(stage: string, x: { voice: boolean; clips: number; made: boolean }): string {
@@ -32,7 +32,7 @@ export function settleOld() {
 export function reelCards(profileId: number) {
   return all("SELECT * FROM reels WHERE profile_id=? ORDER BY date='', date, id", profileId).map((r) => {
     const f = reelFull(r), n = f.shots?.shots ?? [];
-    return { id: r.id, topic: r.topic, page: r.page, date: r.date, stage: r.stage, way: r.way, buffer: r.buffer, skill_id: r.skill_id, ref_id: r.ref_id, script: !!r.script, blank: /\[ADD/i.test(r.script), edit: !!r.edit, clips: f.video?.clips.length ?? 0, made: !!f.video?.at, stale: !!f.video?.stale, unclear: f.video?.clips.find((c) => c.voice)?.voice?.check?.unclear.length ?? 0, viral: f.viral, shots: n.length, done: n.filter((x) => x.done).length, url: r.url, posted_at: r.posted_at, views: r.views, saves: r.saves, leads: r.leads };
+    return { id: r.id, topic: r.topic, page: r.page, date: r.date, stage: r.stage, way: r.way, sent: J(r.hub_sent, null), at_time: r.at_time, buffer: r.buffer, skill_id: r.skill_id, ref_id: r.ref_id, script: !!r.script, blank: /\[ADD/i.test(r.script), edit: !!r.edit, clips: f.video?.clips.length ?? 0, made: !!f.video?.at, stale: !!f.video?.stale, unclear: f.video?.clips.find((c) => c.voice)?.voice?.check?.unclear.length ?? 0, viral: f.viral, shots: n.length, done: n.filter((x) => x.done).length, url: r.url, posted_at: r.posted_at, views: r.views, saves: r.saves, leads: r.leads };
   });
 }
 export function addReel(p: any, b: { topic: string; skill_id?: number | null; ref_id?: number | null; page?: string; date?: string; notes?: string; script?: string; stage?: string }) {
@@ -110,7 +110,7 @@ export async function makeHooks(p: any, topic: string, pattern: string) {
 export type Pick = { topic: string; skill_id: number | null; ref_id: number | null; why: string };
 /** Ideas already waiting in the studies, best liked references first, that no Reel uses yet. */
 export function storedIdeas(p: any, n = 60): Pick[] {
-  const used = all("SELECT topic, ref_id FROM reels WHERE profile_id=?", p.id), have = new Set(used.map((x) => x.topic.toLowerCase())), skills = skillsOf(p.id);
+  const used = all("SELECT topic, ref_id FROM reels WHERE profile_id=?", p.id), have = new Set([...used, ...all("SELECT topic FROM posts WHERE profile_id=? AND topic!=''", p.id)].map((x) => x.topic.toLowerCase())), skills = skillsOf(p.id);
   const lists = all("SELECT * FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' ORDER BY COALESCE(likes,0) DESC", p.id).map((r) => ((J(r.study, {}).ideas ?? []) as string[]).filter((t) => !have.has(t.toLowerCase())).map((topic) => ({ topic, skill_id: skills.find((s) => s.refs.includes(r.id))?.id ?? null, ref_id: r.id, why: `Built like: ${r.title}` })));
   const out: Pick[] = [];
   for (let i = 0; out.length < n && lists.some((l) => l[i]); i++) for (const l of lists) if (l[i] && out.length < n) out.push(l[i]);

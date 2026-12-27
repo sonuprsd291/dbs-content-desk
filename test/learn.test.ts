@@ -56,3 +56,22 @@ test("a Reel always stands at its real step", () => {
   assert.equal(at("approved", false, 2, false), "approved"); assert.equal(at("edited", false, 2, false), "shot"); assert.equal(at("edited", false, 0, false), "approved");
   assert.equal(at("posted", true, 1, false), "posted");
 });
+test("every kind of content has a place in the mix, and an honest outline", async () => {
+  const C = await import("../src/content.ts");
+  assert.deepEqual(C.mixOf(["reel", "story"], 4), ["reel", "story", "reel", "reel"]); assert.deepEqual(C.mixOf([], 3), []);
+  for (const t of ["carousel", "story", "text", "video"]) assert.match(JSON.stringify(C.outline(t, "Topic", "Call us")), /\[ADD/);
+  assert.equal(C.captionOf("HOOK\nHello\n\nCAPTION\nLine one\nLine two\n\nHASHTAGS\n#a #b"), "Line one\nLine two\n\n#a #b"); assert.equal(C.captionOf("HOOK\nHello"), "");
+  assert.equal(C.captionOf("CAPTION\nOne\n\nCTA\nCall us\n\nHASHTAGS\n#a"), "One\n\n#a");
+});
+test("Marketing Hub answers are read safely", async () => {
+  const H = await import("../src/hub.ts");
+  assert.deepEqual(H.answerOf('event: message\ndata: {"id":2,"result":1}\n\n', 2), { id: 2, result: 1 }); assert.equal(H.answerOf("<html>", 1), null);
+  assert.equal(H.hubPost({ id: 1, scheduledAt: "2026-12-30T20:00:00Z", text: "x" }).date, "2026-12-31"); assert.equal(H.hubPost({ date: "2026-12-30" }).date, "2026-12-30");
+  const { profile, brand } = H.fromClient({ name: "A", businessType: "ecommerce", profile: { painPoints: "Hair fall", languages: "English" } });
+  assert.deepEqual([profile.kind, profile.goal, profile.language, brand.pains], ["shop", "sales", "english", "Hair fall"]);
+});
+test("a story frame fills the phone and keeps the design", async () => {
+  const { frame, slide } = await import("../src/design.ts");
+  const b: any = { name: "A", handle: "", website: "", main: "#1746FF", dark: "", accent: "", look: "photo", logo: null, logoDark: null, font: "" };
+  const f: any = frame(slide(b, "Hello", 0, 3, "", "/x.jpg")); assert.equal(f.h, 1920); assert.equal(f.layers[0].h, 1920); assert.ok(f.layers.filter((l: any) => l.type === "text").every((l: any) => l.y >= 250 && l.y + l.h <= 1670));
+});

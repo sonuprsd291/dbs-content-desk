@@ -1,12 +1,12 @@
 import { brandView, brandSteps, pickFile, thumbUrl } from "./brand.js";
-import { planView } from "./plan.js";
+import { TYPE, calendarView, hubCard, schedule, sentLine } from "./calendar.js";
 import { learnView } from "./learn.js";
 import { NOTE, newReel, reelsView } from "./reels.js";
-import { act, call, calm, h, icon, mmss, recorder, send, toast } from "./common.js";
+import { act, call, calm, h, icon, mmss, recorder, send, toast, working as working1 } from "./common.js";
 const app = document.getElementById("app");
 const enc = encodeURIComponent;
-const TABS = { reels: "Reels", plan: "Plan", answer: "Answer", check: "Check", learn: "Learn", brand: "Brand" };
-const read = () => { const r = location.hash.slice(1).split("/"); return r[0] === "results" ? ["learn", "results"] : r[0] in TABS ? r : ["reels"]; };
+const TABS = { plan: "Calendar", reels: "Reels", answer: "Answer", check: "Check", learn: "Learn", brand: "Brand" };
+const read = () => { const r = location.hash.slice(1).split("/"); return r[0] === "results" ? ["learn", "results"] : r[0] in TABS ? r : ["plan"]; };
 let s = null, route = read(), tab = route[0];
 let rec = null, editing = null, dlg = null, drawn = "", seen = "";
 
@@ -45,7 +45,7 @@ function draw() {
   app.replaceChildren(
     h("header", { className: "top phone" }, h("div", null, who(), h("span", { className: "spacer" }), gear())),
     h("aside", { className: "side" }, brand(), nav, h("div", { className: "week" }, h("span", null, h("b", null, `${done} of ${goal}`), " posted this week"), goalBar(done, goal)), h("div", { className: "foot" }, who(), gear())),
-    h("main", { className: fresh && !document.hidden ? "enter" : "" }, tab === "brand" ? brandView(ctx()) : tab === "plan" ? planView(ctx()) : tab === "answer" ? answerView() : tab === "check" ? checkView() : tab === "learn" ? learnView(ctx()) : reelsView(ctx())));
+    h("main", { className: fresh && !document.hidden ? "enter" : "" }, tab === "brand" ? brandView(ctx()) : tab === "plan" ? calendarView(ctx()) : tab === "answer" ? answerView() : tab === "check" ? checkView() : tab === "learn" ? learnView(ctx()) : reelsView(ctx())));
 }
 const brand = () => h("div", { className: "brand" }, h("span", { className: "mark" }, h("img", { src: "/dbs-mark.svg", alt: "DBS" })), h("span", null, h("b", null, "Content Hub"), h("small", null, "Marketing With DBS")));
 const goalBar = (n, goal) => h("div", { className: "goal" + (n >= goal ? " full" : ""), ariaHidden: "true" }, Array.from({ length: goal }, (_, i) => h("i", { className: i < n ? "on" : "" })));
@@ -109,6 +109,8 @@ function clientCard() {
 const dayText = (d) => new Date(d + "T00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 const media = (p) => {
   if (p.render === "failed") return h("div", { className: "field" }, h("p", { className: "err" }, `This post could not be made. ${p.error}`), h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { await call(`/api/posts/${p.id}/render`, {}); await refresh(true); }) }, "Try again")));
+  if (p.type === "text") return null;
+  if (p.type === "video") return h("details", { open: true }, h("summary", null, "Script"), h("p", { className: "caption" }, p.body));
   if (p.render !== "ready") return h("p", { className: "busy", role: "status" }, p.files.length ? "Making it again with your changes" : "Making the post");
   return p.type === "reel" ? h("video", { className: "player", src: "/media/" + p.files[0], poster: "/media/" + p.files[1], controls: true, playsInline: true, preload: "metadata" })
     : h("div", { className: "slides", tabIndex: 0, role: "group", ariaLabel: "Slides" }, p.files.filter((f) => f.endsWith(".png")).map((f, i) => h("img", { src: "/media/" + f, alt: `Slide ${i + 1}: ${p.slides[i] ?? ""}` })));
@@ -120,32 +122,35 @@ function checkView() {
   const list = queue(), p = shown(), kept = s.posts.filter((x) => x.status === "kept").sort((a, b) => (a.due || "0").localeCompare(b.due || "0"));
   if (editing && p) return editView(p);
   const busyNow = s.answers.some((x) => x.status !== "failed"), out = busyNow ? [working()] : [];
+  for (const x of s.posts) if (x.status === "check" && s.jobs[`post:${x.id}`]) out.push(h("section", { className: "card" }, h("b", null, x.title), working2(x)));
   if (p) {
     const decide = (status, text, x, y) => act(async () => { await call(`/api/posts/${p.id}`, { status }); await leave(card, x, y); await refresh(true); toast(text, "Undo", () => post(p.id, { status: "check" })); });
     const card = h("article", { className: "card review" + (list.length > 1 ? " more" : "") + (list.length === 2 ? " two" : "") + (p.type === "reel" && p.render === "ready" ? "" : " wide") }, media(p),
-      h("div", { className: "body" }, h("span", { className: "tag" }, `${p.type === "reel" ? "Reel" : "Carousel"}${p.length ? `, ${mmss(p.length)}` : ""}`), p.day_name ? h("p", { className: "soft" }, `For ${p.day_name}. Post it on ${dayText(p.due)}.`) : null, p.warn.map((w) => h("p", { className: "warn" }, w)), h("p", { className: "caption" }, p.caption),
+      h("div", { className: "body" }, h("span", { className: "tag" }, `${TYPE[p.type]}${p.length ? `, ${mmss(p.length)}` : ""}`), p.due ? h("p", { className: "soft" }, `${p.day_name ? `For ${p.day_name}. ` : ""}Post it on ${dayText(p.due)}.`) : null, p.type === "video" ? h("h2", null, p.title) : null, p.warn.map((w) => h("p", { className: "warn" }, w)), h("p", { className: "caption" }, p.caption), p.type === "story" && p.body ? h("p", { className: "soft caption" }, `Stickers\n${p.body}`) : null,
         h("div", { className: "row actions" }, h("button", { className: "btn main grow", disabled: p.render !== "ready", onclick: decide("kept", "Kept. It is ready to post.", 0, 60) }, "Keep"),
           h("button", { className: "btn", onclick: () => { editing = p.id; draw(); scrollTo(0, 0); } }, "Change"),
           h("button", { className: "btn link", onclick: decide("dropped", "Dropped.", -80, 0) }, "Drop"))));
     out.push(h("h1", null, list.length === 1 ? "1 post to check" : `${list.length} posts to check`), card);
   }
-  else out.push(h("section", { className: kept.length ? "" : "card empty" }, kept.length ? null : h("span", { className: "glyph" }, icon("check")), h("h1", null, "Nothing to check"), h("p", { className: "soft" }, s.answers.length ? "Your posts will show here when they are made." : "Answer a question and your posts will show here."), !s.answers.length && !kept.length ? h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => go("answer") }, "Answer a question")) : null));
+  else out.push(h("section", { className: kept.length ? "" : "card empty" }, kept.length ? null : h("span", { className: "glyph" }, icon("check")), h("h1", null, "Nothing to check"), h("p", { className: "soft" }, s.answers.length ? "Your posts will show here when they are made." : "New posts show here as soon as they are written."), !s.answers.length && !kept.length ? h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => go("answer") }, "Answer a question")) : null));
   if (kept.length) out.push(h("section", { className: "card" }, h("h2", null, `Ready to post (${kept.length})`), kept.flatMap((x, i) => [i ? h("hr") : null, ready(x, !p && i === 0)])));
   if (!busyNow) out.push(working());
   return out;
 }
+const working2 = (p) => (s.jobs[`post:${p.id}`] ? working1(ctx(), `post:${p.id}`) : null);
 function ready(p, main) {
-  const thumb = p.type === "reel" ? p.files[1] : p.files[0], dl = p.type === "reel" ? p.files[0] : p.files.at(-1);
-  return h("div", { className: "item" }, h("img", { src: "/media/" + thumb, alt: "" }), h("div", null, h("div", null, h("strong", null, p.title), h("p", { className: "soft small" }, `${p.type === "reel" ? "Reel" : "Carousel"}${p.day_name ? ` for ${p.day_name}. Post it on ${dayText(p.due)}` : ""}`)),
-    p.render !== "ready" ? h("p", { className: "busy small" }, "Making it again") : null,
+  const thumb = p.type === "reel" ? p.files[1] : p.files[0], dl = p.type === "reel" || p.type === "picture" ? p.files[0] : p.files.at(-1);
+  return h("div", { className: thumb ? "item" : "" }, thumb ? h("img", { src: "/media/" + thumb, alt: "" }) : null, h("div", null, h("div", null, h("strong", null, p.title), h("p", { className: "soft small" }, `${TYPE[p.type]}${p.day_name ? ` for ${p.day_name}` : ""}${p.due ? `. Post it on ${dayText(p.due)}` : ""}`)),
+    p.render !== "ready" ? h("p", { className: "busy small" }, "Making it again") : null, sentLine(p.sent), working2(p),
     s.profile.is_client ? h("p", { className: p.client_state === "approved" ? "ok small" : p.client_state === "change" ? "warn" : "soft small" }, p.client_state === "approved" ? "Client approved" : p.client_state === "change" ? `Client asked: ${p.client_note}` : "Waiting for the client") : null,
-    h("div", { className: "row" }, h("a", { className: "btn" + (main ? " main" : ""), href: `/media/${dl}?dl`, download: "" }, p.type === "reel" ? "Download video" : "Download slides"),
+    h("div", { className: "row" }, p.type !== "video" && (!p.sent || p.sent.full) ? h("button", { className: "btn" + (main ? " main" : ""), disabled: p.render !== "ready" || !!s.jobs[`post:${p.id}`]?.busy, onclick: () => schedule(ctx(), `/api/posts/${p.id}/hub`, { date: p.due, time: p.at_time, sent: p.sent }) }, p.sent ? "Send again" : "Schedule and post") : null, dl ? h("a", { className: "btn", href: `/media/${dl}?dl`, download: "" }, p.type === "reel" ? "Download video" : p.type === "picture" ? "Download picture" : "Download slides") : null,
+      p.type === "video" ? h("button", { className: "btn", onclick: act(async () => { await navigator.clipboard.writeText(p.body); toast("Script copied."); }) }, "Copy script") : null,
       h("button", { className: "btn", onclick: act(async () => { await navigator.clipboard.writeText(p.caption); toast("Caption copied."); }) }, "Copy caption")),
     h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { await post(p.id, { status: "posted" }); toast("Marked as posted.", "Undo", () => post(p.id, { status: "kept" })); }) }, "I posted it"),
       h("button", { className: "btn link", onclick: () => { editing = p.id; draw(); scrollTo(0, 0); } }, "Change"))));
 }
 function editView(p) {
-  const title = h("input", { type: "text", value: p.title, maxLength: 120 }), caption = h("textarea", { value: p.caption, rows: 7, maxLength: 2200 });
+  const title = h("input", { type: "text", value: p.title, maxLength: 120 }), caption = h("textarea", { value: p.caption, rows: p.type === "text" ? 14 : 7, maxLength: p.type === "text" || p.type === "video" ? 5000 : 2200 }), words = h("textarea", { value: p.body, rows: 16, maxLength: 20000 }), how = h("input", { type: "text", maxLength: 1000, placeholder: "Example: make the first line sharper" });
   const lines = p.lines.map((l) => ({ ...l }));
   const rows = lines.map((l, i) => {
     const input = h("input", { type: "text", value: l.text, ariaLabel: `Line ${i + 1}`, oninput: () => { l.text = input.value; } });
@@ -163,11 +168,13 @@ function editView(p) {
   };
   return [h("h1", null, "Change this post"), p.client_note ? h("p", { className: "warn" }, `Client asked: ${p.client_note}`) : null,
     h("section", { className: "card" },
-      p.type === "reel" ? h("label", { className: "field" }, h("span", null, "Words at the start of the video"), title) : null,
-      h("label", { className: "field" }, h("span", null, "Caption"), caption),
+      s.ai && p.topic && p.status === "check" ? h("div", { className: "field" }, h("label", { className: "field" }, h("span", null, "Ask for a change"), how), h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { if (!how.value.trim()) return how.focus(); await call(`/api/posts/${p.id}/write`, { how: how.value }); editing = null; await refresh(true); }) }, "Change it"))) : null,
+      p.type === "reel" || p.type === "video" ? h("label", { className: "field" }, h("span", null, p.type === "video" ? "Title" : "Words at the start of the video"), title) : null,
+      h("label", { className: "field" }, h("span", null, p.type === "text" ? "The post" : p.type === "video" ? "Description" : "Caption"), caption),
+      p.type === "video" || p.type === "story" ? h("label", { className: "field" }, h("span", null, p.type === "video" ? "Script" : "Stickers"), words) : null,
       rows.length ? h("div", { className: "field" }, h("span", null, "What is said"), h("p", { className: "soft small" }, "Fix a wrong word, or press Cut to take that part out of the video."), rows) : null,
       slides.length ? h("div", { className: "field" }, h("span", null, "Slides"), h("p", { className: "soft small" }, "Empty a slide to remove it."), slides.map((x, i) => h("div", { className: "field" }, x, photoRow(i)))) : null,
-      h("div", { className: "row" }, h("button", { className: "btn main grow", onclick: act(async () => { await call(`/api/posts/${p.id}`, { ...(p.type === "reel" ? { title: title.value, lines } : { slides: slides.map((x) => x.value), photos, title: slides[0].value }), caption: caption.value }); editing = null; await refresh(true); toast("Saved."); }) }, "Save changes"), h("button", { className: "btn", onclick: () => { editing = null; draw(); } }, "Cancel")))];
+      h("div", { className: "row" }, h("button", { className: "btn main grow", onclick: act(async () => { await call(`/api/posts/${p.id}`, { ...(p.type === "reel" ? { title: title.value, lines } : p.type === "text" ? {} : p.type === "video" ? { title: title.value, body: words.value } : { ...(p.type === "story" ? { body: words.value } : {}), slides: slides.map((x) => x.value), photos, title: slides[0].value }), caption: caption.value }); editing = null; await refresh(true); toast("Saved."); }) }, "Save changes"), h("button", { className: "btn", onclick: () => { editing = null; draw(); } }, "Cancel")))];
 }
 
 // ---------- Results ----------
@@ -186,7 +193,8 @@ function resultsView() {
 const THEME = { day: "Festivals and special days", mistake: "Mistakes", faq: "Common questions", myth: "Myths", story: "Customer stories", howto: "How-to tips", opinion: "Your opinions", price: "Prices", behind: "Behind the scenes", choose: "How to choose", sign: "Warning signs", lesson: "Lessons", list: "Lists", start: "Starting out" };
 function resultRow(p) {
   const f = {}, field = (k, t) => h("label", { className: "field" }, h("span", null, t), f[k] = h("input", { type: "text", inputMode: "numeric", value: p[k] ?? "", onchange: async () => { try { await call(`/api/posts/${p.id}`, { [k]: f[k].value.replace(/[,\s]/g, "") }); toast("Saved."); await refresh(); } catch (e) { toast(e.message); } } }));
-  return h("div", { className: "item" }, h("img", { src: "/media/" + (p.type === "reel" ? p.files[1] : p.files[0]), alt: "" }), h("div", null, h("strong", null, p.title), h("p", { className: "soft small" }, `Posted ${new Date(p.posted_at + "T00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`), h("div", { className: "nums" }, field("views", "Views"), field("saves", "Saves"), field("leads", "Enquiries"))));
+  const pic = p.type === "reel" ? p.files[1] : p.files[0];
+  return h("div", { className: pic ? "item" : "" }, pic ? h("img", { src: "/media/" + pic, alt: "" }) : null, h("div", null, h("strong", null, p.title), h("p", { className: "soft small" }, `Posted ${new Date(p.posted_at + "T00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`), h("div", { className: "nums" }, field("views", "Views"), field("saves", "Saves"), field("leads", "Enquiries"))));
 }
 
 // ---------- Profiles and settings ----------
@@ -212,7 +220,7 @@ function profileForm(p, done) {
     h("label", { className: "row" }, h("input", { type: "checkbox", checked: !!v.is_client, onchange: (e) => { v.is_client = e.target.checked; }, style: { width: "22px", height: "22px" } }), h("span", { className: "grow" }, "This is a client who answers or approves on their phone")),
     err, h("button", { className: "btn main" }, "Save profile"));
 }
-const WORK = { study: "Studying references", playbook: "Updating the playbook", week: "Choosing topics", hooks: "Writing hooks", script: "Writing scripts", revise: "Changing scripts", check: "Scoring scripts", shots: "Planning shots", edit: "Planning edits", video: "Editing videos", voice: "Making AI voices", voicetext: "Hindi letters for AI voices", voicecheck: "Listening to AI voices", posts: "Making posts from answers", questions: "Writing questions", day: "Making festival posts" };
+const WORK = { study: "Studying references", playbook: "Updating the playbook", week: "Choosing topics", hooks: "Writing hooks", script: "Writing scripts", revise: "Changing scripts", check: "Scoring scripts", shots: "Planning shots", edit: "Planning edits", video: "Editing videos", voice: "Making AI voices", voicetext: "Hindi letters for AI voices", voicecheck: "Listening to AI voices", posts: "Making posts from answers", questions: "Writing questions", day: "Making festival posts", post: "Writing posts", mix: "Planning the calendar" };
 const usd = (n) => (n && n < 0.01 ? "under $0.01" : `$${n.toFixed(2)}`), uses = (n) => `${n} ${n === 1 ? "use" : "uses"}`;
 function claudeCard(c, redo) {
   const key = h("input", { type: "password", autocomplete: "off", spellcheck: false, placeholder: "sk-ant-...", ariaLabel: "API key" });
@@ -280,7 +288,7 @@ async function settings() {
   const redo = act(settings), has = (x) => c.locales.installed.includes(x);
   const speech = (id, name) => h("div", { className: "row" }, h("span", { className: "grow" }, name), has(id) ? h("span", { className: "ok" }, "Ready") : c.locales.supported.includes(id) ? h("button", { className: "btn", onclick: act(async (e) => { e.currentTarget.textContent = "Getting it from Apple..."; try { await call("/api/settings/speech", { locale: id }); } finally { await settings(); } }) }, "Add") : h("span", { className: "soft" }, "Not on this Mac"));
   openDialog(h("h2", null, "Settings"),
-    claudeCard(c, redo), modelCard(c, redo), voiceCard(c, redo), usageCard(c.usage),
+    hubCard(ctx(), () => dlg.close()), claudeCard(c, redo), modelCard(c, redo), voiceCard(c, redo), usageCard(c.usage),
     h("section", { className: "card" }, h("h2", null, "Captions"), h("p", { className: "soft" }, "Speech is turned into words on this Mac, free. Adding a language gets it from Apple."), speech("en_IN", "English (India)"), speech("hi_IN", "Hindi"), speech("mul_IN", "Hinglish (mixed Indian languages)")),
     h("section", { className: "card" }, h("h2", null, "Phone links"), h("p", { className: "soft" }, "Lets phones on the same Wi-Fi open a profile's private link to answer and approve. Anyone who has a link can use it. Use only on Wi-Fi you trust."),
       h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { await call("/api/settings/share", { on: !c.share }); await refresh(); await redo(); }) }, c.share ? "Turn off" : "Turn on"), c.share && s.profile ? h("button", { className: "btn link", onclick: act(async () => { await call(`/api/profiles/${s.profile.id}/newlink`, {}); await refresh(); toast(`${s.profile.name} has a new link. The old one stopped working.`); }) }, `New link for ${s.profile.name}`) : null)),

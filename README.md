@@ -44,9 +44,26 @@ No post is made for a profile until its Brand page has all five: logo and design
 - With Claude on, the Brand page, the first part of the guide text and the closest references are sent with each request. Your own photos and videos are not.
 - Reels are filmed new, so they need everything except the photo folder.
 
-## Plan: festivals and special days
+## Calendar: every kind of content
 
-The Plan page lists the Indian and world days of the next 12 months that fit a profile, each linked to one of its products (Brand page, "Products to promote").
+The first page. Reels, carousels, pictures, stories, text posts and long videos on one calendar, with festivals and what is already planned in Marketing Hub.
+
+- **New** picks the kind, the topic and the day. **Plan ahead** suggests a mix for the coming weeks. Nothing is written until you ask for it.
+- Carousels, pictures and stories are drawn in the brand's design, so they need the finished Brand page. Text posts and long videos (title, description, script) need everything except the photo folder.
+- A written post waits in Check. After it is kept, **Schedule and post** sends it to Marketing Hub.
+
+## Marketing Hub
+
+Settings, "Connect Marketing Hub". You sign in on the Hub's own page. This app keeps only the pass, in `~/.config/content-hub/marketing-hub.json`, readable by you alone.
+
+- Clients come in as profiles, or are linked to a profile that is already here.
+- A post is sent with its words, date, time (India) and files, and waits there for approval. Sending again replaces it. Files are sent only if the Hub has the `create_media_upload` tool; without it, only the words go.
+- When the Hub reports that a post went out, it is marked as posted here, with its link.
+- `MARKETING_HUB_URL` points the app at another Hub address, for testing.
+
+## Festivals and special days
+
+The second view of the calendar lists the Indian and world days of the next 12 months that fit a profile, each linked to one of its products (Brand page, "Products to promote").
 
 - **What fits:** `src/days.ts` holds the days. Each has words it must match in the niche, offers, audience or products, and a meaning for each kind of buyer: families, people who need a service, or businesses. Any day can be switched on or off.
 - **What is made:** a carousel, 21 days before its posting date, waiting in Check. It needs the finished brand, plus the product's customer worry, the answer to it, and its photo. Without Claude only the opening line is ours. With Claude, all slides are written from the same facts.

@@ -1,12 +1,13 @@
 import { act, call, h, icon, mmss, send, toast, working } from "./common.js";
 import { five } from "./learn.js";
+import { schedule, sentLine } from "./calendar.js";
 export const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const plus = (d, n) => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() + n); return new Date(x - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const day = (d) => new Date(d + "T00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
 const STAGE = { idea: "Idea", scripted: "Script written", approved: "Approved", shot: "Filmed", edited: "Edited", scheduled: "Scheduled", posted: "Posted" };
 const KEYS = Object.keys(STAGE);
 /** The same place has another name when an AI voice speaks. */
-const nameOf = (r, k = r.stage) => (k === "approved" ? (r.way === "voice" ? "Ready for the voice" : r.way === "film" ? "Ready to film" : "Script approved") : k === "shot" ? (r.way === "voice" ? "Voice ready" : "Filmed") : k === "edited" ? "Video ready" : STAGE[k]);
+export const nameOf = (r, k = r.stage) => (k === "approved" ? (r.way === "voice" ? "Ready for the voice" : r.way === "film" ? "Ready to film" : "Script approved") : k === "shot" ? (r.way === "voice" ? "Voice ready" : "Filmed") : k === "edited" ? "Video ready" : STAGE[k]);
 /** What a person sees as steps, and which one is now. */
 const stepsOf = (r) => ["Script", r.way === "voice" ? "Voice" : r.way === "film" ? "Film" : "Film or voice", "Video", "Post", "Results"];
 const stepAt = (r) => (r.stage === "posted" ? (r.views == null ? 4 : 5) : [0, 0, 1, 2, 3, 3][KEYS.indexOf(r.stage)]);
@@ -36,6 +37,8 @@ function next(c, r) {
   if (r.stage === "edited" || r.stage === "scheduled") {
     const posted = { text: "I posted it", tab: "details", run: async () => { part = "details"; await set({ stage: "posted" }, "Posted. Add the views in a few days, so we learn from it.")(); } };
     if (!made) return posted;
+    const plan = { text: r.sent ? "Send again" : "Schedule and post", tab: "edit", run: () => schedule(c, `/api/reels/${r.id}/hub`, { date: r.date, time: r.at_time, sent: r.sent }) };
+    if (r.video && c.s.hub.on && !stale) return r.sent && !r.sent.full ? posted : r.sent ? { ...posted, also: plan } : { ...plan, also: posted };
     return r.video ? { text: "Download the video", tab: "edit", run: async () => { location.href = `/cut/${r.id}/video?dl`; }, also: posted } : { text: "Watch and post it", tab: "edit", run: at("edit") };
   }
   return r.views == null ? { text: "Add the views", tab: "details", run: at("details") } : null;
@@ -122,7 +125,7 @@ function editor(c, id) {
   return [h("div", null, h("button", { className: "btn link back", onclick: () => c.go("reels") }, "All Reels")), h("h1", null, r.topic),
     h("section", { className: "card" }, h("ol", { className: "stages", ariaLabel: "Steps" }, stepsOf(r).map((k, i) => h("li", { className: i < at ? "done" : i === at ? "now" : "", ariaCurrent: i === at ? "step" : null }, h("span", null, k)))),
       j ? working(c, `reel:${id}`) : null, n?.choose && !j?.busy ? [h("h2", null, "How will you make it?"), h("div", { className: "ways" }, n.choose.map((x) => h("button", { className: "btn", onclick: act(x.run) }, h("b", null, x.t), h("span", { className: "soft small block" }, x.why))))] : n && !j?.busy ? h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(n.run) }, n.text), n.also ? h("button", { className: "btn", onclick: act(n.also.run) }, n.also.text) : null, h("span", { className: "soft small" }, [page(r.page), r.buffer ? "Spare Reel" : r.date ? day(r.date) : "", t ? `${t.score} of ${t.max}${r.viral.stale ? " before the last change" : ""}` : ""].filter(Boolean).join(", "))) : null,
-      !s.ai && at < 1 ? h("p", { className: "soft small" }, "Claude is off. Turn it on in Settings to get full scripts, checks and plans written from everything learned.") : null),
+      sentLine(r.sent), !s.ai && at < 1 ? h("p", { className: "soft small" }, "Claude is off. Turn it on in Settings to get full scripts, checks and plans written from everything learned.") : null),
     h("div", { className: "seg" }, T.map(([k, x]) => h("label", null, h("input", { type: "radio", name: "part", checked: part === k, onchange: () => { part = k; c.draw(); } }), h("span", null, x)))),
     ...({ script: scriptPart, score: scorePart, shots: shotsPart, voice: voicePart, edit: videoPart, details: detailsPart })[part](c, r, save, !!j?.busy)];
 }
@@ -240,7 +243,7 @@ function videoPart(c, r, save, busy) {
       h("div", { className: "field" }, h("h2", null, `Your video, ${mmss(v.length)}`), v.note ? h("p", null, v.note) : null, v.warn ? h("p", { className: "warn" }, v.warn) : null, v.stale ? h("p", { className: "warn" }, "The voice, clips or music changed after this video was made. Make it again.") : null,
         c.s.ai ? [h("label", { className: "field" }, h("span", null, "Ask for a change"), how), h("label", { className: "row tick" }, keep, h("span", { className: "grow" }, "Remember this for every video")), h("div", { className: "row" }, h("button", { className: "btn", disabled: busy || v.stale, onclick: act(async () => { if (!how.value.trim()) return how.focus(); how.blur(); await to({ how: how.value, remember: keep.checked })(); }) }, "Change it"))] : null)),
     more(v.items.length ? inside("Lines, captions and scenes", lines) : null, inside(V0 ? "Your clips and music" : "Clips and music", clips), inside("Edit plan", planPart(c, r, save, busy)), inside("Edit by hand", hand),
-      h("div", { className: "row" }, r.stage === "edited" || r.stage === "scheduled" ? null : h("a", { className: "btn", href: `/cut/${r.id}/video?dl` }, "Download"), h("button", { className: "btn link", disabled: busy, onclick: () => c.sure("Start the edit again?", "Your changes to the lines and any work in the full editor are replaced.", "Start again", to({})) }, "Start the edit again")))];
+      h("div", { className: "row" }, (r.stage === "edited" || r.stage === "scheduled") && !c.s.hub.on ? null : h("a", { className: "btn", href: `/cut/${r.id}/video?dl` }, "Download"), h("button", { className: "btn link", disabled: busy, onclick: () => c.sure("Start the edit again?", "Your changes to the lines and any work in the full editor are replaced.", "Start again", to({})) }, "Start the edit again")))];
 }
 function planPart(c, r, save, busy) {
   const make = maker(c, r);

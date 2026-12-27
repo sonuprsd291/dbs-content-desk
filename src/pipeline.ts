@@ -188,7 +188,7 @@ async function renderPost(post: any) {
     } else {
       const slides: string[] = JSON.parse(post.slides);
       files = slides.map((_, i) => `${base}-${String(i + 1).padStart(2, "0")}.png`);
-      await renderSlides(brandOf(p), slides, post.day_name || (LABEL[post.theme] ?? ""), await photoFiles(p, JSON.parse(post.photos)), files.map(file));
+      await renderSlides(brandOf(p), slides, post.day_name || (LABEL[post.theme] ?? ""), await photoFiles(p, JSON.parse(post.photos)), files.map(file), post.type === "story");
       await zip("/usr/bin/zip", ["-jq", file(base + ".zip"), ...files.map(file)]);
       files.push(base + ".zip");
     }
