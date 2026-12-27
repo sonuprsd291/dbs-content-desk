@@ -67,7 +67,7 @@ const GOAL: Record<string, string> = { leads: "get people to message or call", s
 export const about = (p: any) => `<profile>
 Name: ${p.name}
 Type: ${p.kind}
-Writes in: ${LANG[p.language]}
+Writes in: ${LANG[p.language]}. Everything for the audience is in this language: topics, hooks, spoken lines, words on screen, captions and the ask. Rules, examples, references and notes can be in another language: take the idea from them, never the language.
 What they do, exactly: ${p.niche || "not given"}
 Talks to: ${p.audience || "not given"}
 What worries those people: ${p.pains || "not given"}

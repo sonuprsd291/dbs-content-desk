@@ -13,7 +13,7 @@ import { BRAND, brandFile, closeRefs, folder, folderFile, isBrandFile, makeSampl
 import * as media from "./media.ts";
 import { askDay, makeAhead, makeDay, planOf, productsOf, removeProduct, saveProduct, setDay } from "./plan.ts";
 import * as L from "./learn.ts";
-import { PARTS as LOOK, colours } from "./look.ts";
+import { PARTS as LOOK, colours, ideaOf, partsOf } from "./look.ts";
 import * as R from "./reels.ts";
 import * as C from "./content.ts";
 import * as A from "./archive.ts";
@@ -122,7 +122,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
     hub: { on: H.hubOn(), linked: !!p.hub_id, ...H.hubCalendar(p) }, weeks, themes: goodThemes(p.id), reels: R.reelCards(p.id), skills: L.skillsOf(p.id), jobs: L.jobsOf(), results: L.results(p.id),
-    reel: reel ? R.reelFull(reel) : null, ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), look: { ...L.lookOf(p), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: LOOK }, canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(),
+    reel: reel ? R.reelFull(reel) : null, ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(),
   };
 }
 const lanHost = () => Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal && /^(192\.168|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(i.address))?.address ?? "";

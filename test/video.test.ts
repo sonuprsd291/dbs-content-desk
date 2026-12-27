@@ -29,10 +29,10 @@ test("captions keep the time of the word, also after a spelling fix", () => {
 });
 test("Claude's plan: unknown lines, repeats and unsaid numbers are dropped, left out lines can come back", () => {
   const v = base([]), line = (id: string, text: string, cover: number | null = null) => ({ id, text, key: "", zoom: "punch" as const, cover });
-  V.applyPlan(v, { lines: [line("1-0", "one 50"), line("1-0", "again"), line("9-9", "ghost"), line("1-1", "", 2)], hook: "H", hook_until: "1-0", ask: "", note: "", scenes: [{ from: "1-0", to: "1-0", kind: "list" as const, title: "Example", rows: [{ line: "1-0", text: "x", value: "999", mark: "none" as const }], art: "", turn: false, full: true }, { from: "1-0", to: "1-0", kind: "list" as const, title: "Example", rows: [{ line: "1-0", text: "x", value: "50", mark: "none" as const }], art: "", turn: false, full: true }] }, "", "CTA");
+  V.applyPlan(v, { lines: [line("1-0", "one 50"), line("1-0", "again"), line("9-9", "ghost"), line("1-1", "", 2)], hook: "H", hook_until: "1-0", ask: "", note: "", scenes: [{ from: "1-0", to: "1-0", kind: "list" as const, title: "Example", rows: [{ line: "1-0", text: "x", value: "999", mark: "none" as const }], art: "", turn: false, full: true }, { from: "1-0", to: "1-0", kind: "list" as const, title: "Example", rows: [{ line: "1-0", text: "x", value: "50", mark: "none" as const, icon: "none" }], art: "", turn: false, full: true }] } as any, "", "CTA");
   assert.deepEqual(v.items.map((x: any) => [x.id, !!x.off, x.cover]), [["1-0", false, null], ["1-1", false, 2], ["1-2", true, null]]);
   assert.equal(v.items[1].text, "four five six"); assert.equal(v.scenes.length, 1); assert.equal(v.ask, "CTA");
-  assert.throws(() => V.applyPlan(v, { lines: [], hook: "", hook_until: "", ask: "", note: "", scenes: [] }, "", ""));
+  assert.throws(() => V.applyPlan(v, { lines: [], hook: "", hook_icons: [], hook_until: "", ask: "", note: "", scenes: [] }, "", ""));
 });
 test("words from the person are text, never code", () => {
   const v = base([item("1-0", "<script>x</script> two three")]); v.hook = "</template><img>";
@@ -131,4 +131,26 @@ test("a drawing can wait for one word, so a joke is not shown before it is said"
   const { moment } = await import("../src/scenes.ts"), L = [{ id: "2-7", text: "Bhaiya, helper ki vacancy hai?", key: "", zoom: "none", s: 8, e: 10, words: [8, 8.5, 9, 9.2, 9.8] }];
   assert.equal(moment(L, "2-7", 6), 2); assert.ok(Math.abs(moment(L, "2-7:VACANCY?", 6)! - 3.2) < 1e-9); assert.equal(moment(L, "2-7:nothing", 6), 2); assert.equal(moment(L, "9-9:x", 6), null);
   const big = art(`<g>${'<circle class="ink" cx="90" cy="90" r="40"/>'.repeat(30)}</g>`, "x", { enter: "draw" } as any, () => 0, 4)!; assert.ok(Math.max(...big.js.map((x) => Number(/,([\d.]+)\);$/.exec(x)?.[1] ?? 0))) < 0.3);
+});
+
+const K = await import("../src/studio.ts"), { ICONS } = await import("../src/icons.ts");
+test("cards kit: every kind draws in every place, moves only what is there, and shows words as text", () => {
+  for (const name in ICONS) assert.match(ICONS[name], /^<(rect|circle|path)/);
+  const lines = [{ id: "1-0", text: "one two three", key: "two", zoom: "none", s: 0, e: 1.2, words: [0, 0.4, 0.8] }, { id: "1-1", text: "four five", key: "", zoom: "none", s: 1.2, e: 3, words: [1.2, 2] }];
+  for (const kind of K.STUDIO_KINDS) for (const h of [325, 750, 1130]) for (const n of [0, 2, 4]) {
+    const rows = Array.from({ length: n }, (_, i) => ({ line: i ? "1-1:five" : "1-0:two", text: "<img src=x>", value: "10", mark: (["none", "key", "bad", "good"] as const)[i], icon: ["none", "phone", "ghost", "bin"][i] }));
+    const p = K.studioScene(startLook(1), brand as any, K.floors(brand as any).blue, "s1", { from: "1-0", to: "1-1", kind, title: "A <b>", rows, art: "", turn: false, full: true }, lines, { x: 0, y: 0, w: 900, h }, 0, 3, { photo: "a.png" });
+    assert.ok(!p.html.includes("<img src=x>") && !p.html.includes("<b>") || kind === "list", kind); assert.doesNotMatch(p.html + p.css + p.js.join(""), /NaN|undefined|Infinity/, kind);
+    for (const j of p.js) { const id = /"#([\w-]+)"/.exec(j)![1]; assert.ok(p.html.includes(`id="${id}"`), `${kind} ${id}`); assert.ok(Number(/,([\d.]+)\);$/.exec(j)![1]) <= 3.01, j); }
+  }
+});
+test("cards kit: words can be read on every background of every brand, and two in a row differ", () => {
+  for (const main of ["#003DFB", "#FFD400", "#111111", "#FFFFFF", "#D81E5B", "#7CE9FF"]) for (const f of Object.values(K.floors({ ...brand, main } as any))) { assert.ok(contrast(f.ink, f.bg) >= 4.5, `${main} ${f.name}`); assert.ok(contrast(f.onBox, f.box) >= 3, `${main} ${f.name} box`); assert.ok(contrast(f.box, f.bg) >= 1.8, `${main} ${f.name} box on ground ${f.box} ${f.bg}`); }
+  for (const m of ["problem", "answer", "brand", "neutral"]) { const a = K.pickFloor(m, ""); assert.notEqual(K.pickFloor(m, a), a); }
+});
+test("filmed person: frame and corner move the picture and give it back, grey is only that scene", () => {
+  const v = base([item("1-0", "one two three"), item("1-1", "four five six"), item("1-2", "seven eight")]), row = [{ line: "1-1:five", text: "x", value: "", mark: "none", icon: "phone" }];
+  v.scenes = [{ from: "1-0", to: "1-0", kind: "phrase", title: "", rows: row, art: "", turn: false, full: false, person: "grey" }, { from: "1-1", to: "1-1", kind: "cards", title: "", rows: row, art: "", turn: false, full: false, person: "frame" }];
+  const L = V.layout(v), m = V.pages(v, brand, L, "", startLook(1)); assert.equal(m.grey!.length, 1); assert.ok(m.files["b2.html"] && !m.files["b1.html"]);
+  const go = m.files["index.html"].split("\n").filter((x) => x.includes('"#person"')); assert.equal(go.length, 2); assert.match(go[1], /\{x:0,y:0,scale:1,/);
 });

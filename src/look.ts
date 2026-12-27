@@ -3,12 +3,13 @@ import { z } from "zod";
 import { contrast, darkOf, mix, type Brand } from "./design.ts";
 
 const E = {
+  make: ["cards", "drawn"],
   ground: ["paper", "plain", "dots", "grid", "lines", "blocks"], tone: ["light", "dark", "brand"], type: ["weights", "serif", "condensed", "heavy", "hand", "mono"],
   place: ["low", "middle", "top"], box: ["none", "word", "line", "outline"], hook: ["wall", "split", "label", "type", "stamp"], enter: ["snap", "slide", "rise", "type", "draw"],
   join: ["cut", "wipe", "push", "flash"], shape: ["sharp", "soft", "round"], edge: ["none", "thin", "thick"], mark: ["circle", "underline", "highlight", "box"], sound: ["none", "few", "each"], end: ["ask", "comment", "sign"], turn: ["swap", "brand", "calm"],
 } as const;
 export const LookOut = z.object({
-  name: z.string(), idea: z.string(),
+  name: z.string(), idea: z.string(), make: z.enum(E.make),
   ground: z.enum(E.ground), tone: z.enum(E.tone), bg: z.string(), hit: z.enum(["main", "accent", "dark"]), type: z.enum(E.type),
   place: z.enum(E.place), box: z.enum(E.box), words: z.number(), upper: z.boolean(),
   hook: z.enum(E.hook), pin: z.boolean(), enter: z.enum(E.enter), join: z.enum(E.join), change: z.number(), punch: z.number(),
@@ -19,6 +20,7 @@ export type Look = z.infer<typeof LookOut>;
 
 /** What each choice means. Claude reads it when it learns, the person reads it on the Style screen. */
 export const PARTS: Record<string, { label: string; of: Record<string, string> }> = {
+  make: { label: "Scenes are made of", of: { cards: "Cards, icons and bold words", drawn: "Line drawings" } },
   tone: { label: "Background", of: { light: "Light", dark: "Dark", brand: "Brand colour" } },
   ground: { label: "Surface", of: { paper: "Warm paper", plain: "One flat colour", dots: "Fine dots", grid: "Thin grid", lines: "Notebook lines", blocks: "Big colour shapes" } },
   type: { label: "Big words", of: { weights: "Thin next to very bold", serif: "Elegant serif", condensed: "Tall and narrow", heavy: "Extra heavy", hand: "Handwritten", mono: "Typewriter" } },
@@ -34,15 +36,19 @@ export const PARTS: Record<string, { label: string; of: Record<string, string> }
   end: { label: "Ending", of: { ask: "The ask, big", comment: "A comment being typed", sign: "Quiet, with the logo" } },
   turn: { label: "The key scene", of: { swap: "Light and dark change places", brand: "On the brand colour", calm: "Same background" } },
 };
+/** With cards the drawing choices mean nothing, so nobody sees them. */
+export const partsOf = (l: Look) => Object.fromEntries(Object.entries(PARTS).filter(([k]) => l.make === "drawn" || ["make", "ground", "type", "place", "shape", "sound"].includes(k)));
+export const CARDS = "Big bold words, white cards with colour icons, and a background that changes with the point: dark for the problem, light for the answer, brand colour for the rest. The strong word stands in a box: red for a loss, green for a gain. The logo stays small at the top.";
+export const ideaOf = (l: Look) => (l.make === "drawn" ? l.idea : CARDS);
 /** For Claude: the choices in words, so scripts and shot plans fit how the video will look. */
-export const lookText = (l: Look) => `Name: ${l.name}. ${l.idea}\n${Object.entries(PARTS).map(([k, p]) => `${p.label}: ${p.of[(l as any)[k]]}`).join(". ")}.\nCaptions show up to ${l.words} words at a time${l.upper ? ", in capitals" : ""}. Something new is seen every ${l.change} seconds. A strong word zooms to ${Math.round(l.punch * 100)} percent.${l.pin ? " The topic stays pinned at the top." : ""}`;
+export const lookText = (l: Look) => `${l.make === "drawn" ? `Name: ${l.name}. ` : ""}${ideaOf(l)}\n${Object.entries(partsOf(l)).map(([k, p]) => `${p.label}: ${p.of[(l as any)[k]]}`).join(". ")}.\nCaptions show up to ${l.words} words at a time${l.upper ? ", in capitals" : ""}. Something new is seen every ${l.change} seconds. A strong word zooms to ${Math.round(l.punch * 100)} percent.${l.pin && l.make === "drawn" ? " The topic stays pinned at the top." : ""}`;
 export const choices = () => Object.entries(PARTS).map(([k, p]) => `${k}: ${Object.entries(p.of).map(([v, t]) => `${v} (${t})`).join(", ")}`).join("\n");
 
 const clamp = (n: unknown, a: number, b: number, d: number) => (typeof n === "number" && Number.isFinite(n) ? Math.min(b, Math.max(a, n)) : d);
 /** Before anything was learned, each profile still starts from its own mix. */
 export function startLook(id: number): Look {
   const at = <T>(a: readonly T[], step: number, from = 0) => a[(id * step + from) % a.length];
-  return { name: "First style", idea: "A starting mix. It changes as soon as references are studied.", ground: at(E.ground, 1), tone: at(E.tone, 1), bg: "", hit: "main", type: at(E.type, 5), place: at(["low", "top"] as const, 1), box: at(E.box, 3), words: 3, upper: id % 3 === 0,
+  return { make: "cards", name: "First style", idea: "A starting mix. It changes as soon as references are studied.", ground: at(E.ground, 1), tone: at(E.tone, 1), bg: "", hit: "main", type: at(E.type, 5), place: at(["low", "top"] as const, 1), box: at(E.box, 3), words: 3, upper: id % 3 === 0,
     hook: at(E.hook, 2), pin: id % 2 === 0, enter: at(E.enter, 3), join: at(E.join, 3), change: 2.5, punch: 1.12, shape: at(E.shape, 2), edge: at(E.edge, 1), mark: at(E.mark, 3), sound: "few", end: "ask", turn: "swap", why: [] };
 }
 /** Fills holes and pulls numbers into a range that can be drawn. */
