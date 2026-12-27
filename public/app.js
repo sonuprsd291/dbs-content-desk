@@ -45,6 +45,7 @@ const go = async (t, part) => {
 const post = async (id, b) => { await call(`/api/posts/${id}`, b); await refresh(true); };
 function badge() { const n = counts(s); for (const e of document.querySelectorAll("nav [data-n]")) { e.textContent = n[e.dataset.n]; e.hidden = !n[e.dataset.n]; } }
 
+const isDark = () => document.documentElement.dataset.theme === "dark";
 function draw() {
   rec?.stop(); rec = null;
   if (!s.profile) return app.replaceChildren(h("main", { className: "first" }, brand(), h("section", { className: "card" }, h("div", null, h("h1", null, "Who are the posts for?"), h("p", { className: "soft" }, "You answer a few questions. Content Desk turns your answers into posts for you to check.")), profileForm(null, saved))));
@@ -55,13 +56,15 @@ function draw() {
   const bar = h("nav", { className: "tabs", ariaLabel: "Main" }, BAR.map((k) => link([k, all[k]])), h("button", { ariaCurrent: BAR.includes(tab) ? null : "page", ariaHasPopup: "dialog", onclick: () => openDialog(h("nav", { className: "sheet", ariaLabel: "All pages" }, groups(() => dlg.close())), h("div", { className: "row" }, closer())) }, icon("menu"), h("span", null, "Menu")));
   const who = () => h("button", { className: "who", onclick: chooseProfile, title: "Change profile" }, dot(s.profile), h("span", { className: "nm" }, s.profile.name), icon("down"));
   const gear = () => h("button", { className: `iconbtn${s.tips ? " new" : ""}`, onclick: act(settings), title: s.tips ? "Settings, new suggestion" : "Settings", ariaLabel: "Settings" }, icon("settings"));
+  // Only colours change, so nothing is redrawn and a recording or a half-written text is safe.
+  const mode = () => h("button", { className: "iconbtn mode", title: "Light or dark", ariaLabel: "Dark mode", ariaPressed: String(isDark()), onclick: () => { const t = isDark() ? "light" : "dark"; document.documentElement.dataset.theme = localStorage.theme = t; for (const b of document.querySelectorAll(".mode")) b.ariaPressed = String(t === "dark"); } }, ["moon", "sun"].map((k) => h("span", { className: k }, icon(k))));
   const done = s.weeks.at(-1).count, goal = s.profile.weekly;
   // Movement only when the person gets something new to look at, not on every background update.
   const key = [s.profile.id, route.join("/"), editing, route[1] === "questions" ? s.questions[0]?.id : done].join(), fresh = key !== seen; seen = key;
   const scroll = document.querySelector(".desk-list")?.scrollTop, had = app.dataset.tab === tab; app.dataset.tab = tab;
   app.replaceChildren(
-    h("header", { className: "top phone" }, h("div", null, who(), h("span", { className: "spacer" }), gear())),
-    h("aside", { className: "side" }, brand(), nav, bar, h("div", { className: "week" }, h("span", null, h("b", null, `${done} of ${goal}`), " posted this week"), goalBar(done, goal), pages(s).length ? h("span", { className: "pageline" }, `Reels live: ${pages(s).map((p) => `${p.name} ${p.posted}/${p.all}`).join(", ")}`) : null), h("div", { className: "foot" }, who(), gear())),
+    h("header", { className: "top phone" }, h("div", null, who(), h("span", { className: "spacer" }), mode(), gear())),
+    h("aside", { className: "side" }, brand(), nav, bar, h("div", { className: "week" }, h("span", null, h("b", null, `${done} of ${goal}`), " posted this week"), goalBar(done, goal), pages(s).length ? h("span", { className: "pageline" }, `Reels live: ${pages(s).map((p) => `${p.name} ${p.posted}/${p.all}`).join(", ")}`) : null), h("div", { className: "foot" }, who(), mode(), gear())),
     h("main", { className: fresh && !document.hidden ? "enter" : "" }, tab === "brand" ? brandView(ctx()) : tab === "plan" ? calendarView(ctx()) : tab === "ideas" ? ideasView(ctx(), answerView) : isList(tab) ? listPage(ctx(), postView, tab === "check" ? working() : null) : tab === "today" ? todayView(ctx()) : learnView(ctx())));
   const list = document.querySelector(".desk-list"); if (list && had) list.scrollTop = scroll ?? 0;
   const at = list?.querySelector("[aria-current=true]"); // the open item stays in sight
