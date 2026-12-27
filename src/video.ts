@@ -497,6 +497,7 @@ export async function openEditor(id: number) {
 export function addClip(id: number, file: string, name: string) { const v = load(id); v.clips.push({ id: v.next++, name, file, ready: false, length: 0, lines: [] }); v.stale = !!v.at; store(id, v); }
 export async function addMusic(id: number, file: string, name: string) { const v = load(id), old = v.music?.file; v.music = { file, name }; v.stale = !!v.at; store(id, v); if (old && old !== file) await rm(path.join(dirOf(id), old), { force: true }); }
 export async function dropMusic(id: number) { const v = load(id); if (v.music) await rm(path.join(dirOf(id), v.music.file), { force: true }); v.music = null; v.stale = !!v.at; store(id, v); }
+export const isVoice = (id: number, clip: number) => voiceOf(load(id))?.id === clip;
 export async function dropClip(id: number, clip: number) {
   const v = load(id), c = v.clips.find((x) => x.id === clip); if (!c) return;
   for (const f of [c.file, c.voice?.from?.file]) if (f) await rm(path.join(dirOf(id), f), { force: true });

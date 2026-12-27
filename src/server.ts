@@ -262,6 +262,11 @@ async function editReel(r: any, action: string, b: any) {
   if (b.buffer !== undefined) o.buffer = b.buffer ? 1 : 0;
   for (const [k, t] of [["skill_id", "skills"], ["ref_id", "refs"]]) if (b[k] !== undefined) { const v = Number(b[k]) || null; if (v && need(t, v).profile_id !== r.profile_id) throw new Bad("Not found.", 404); o[k] = v; }
   for (const k of ["views", "saves", "leads"]) if (b[k] !== undefined) o[k] = count(b[k]);
+  if (b.way !== undefined) {
+    if (!["film", "voice"].includes(b.way)) throw new Bad("Choose how to make it.");
+    if (b.way === "film" && cur.video?.clips.some((c) => c.voice)) throw new Bad("Take the AI voice out first."); o.way = b.way;
+    if (b.way === "voice" && r.stage === "shot" && !cur.video?.clips.some((c) => c.voice)) o.stage = "approved"; // filmed, but the voice is still to come
+  }
   if (b.stage !== undefined) {
     const at = R.STAGES.indexOf(b.stage); if (at < 0) throw new Bad("Unknown stage.");
     if (at >= 2 && at > R.STAGES.indexOf(r.stage)) {
@@ -278,33 +283,34 @@ async function editReel(r: any, action: string, b: any) {
 async function editVideo(r: any, b: any) {
   const id = r.id, key = `reel:${id}`;
   if (b.open) return { url: await plain(() => V.openEditor(id)) };
+  const then = (fn: () => Promise<any>) => async () => { try { await fn(); } finally { R.settle(id); } };
   if (L.busy(key)) throw new Bad("Something is already being made for this Reel.");
-  if (b.dropClip) { await V.dropClip(id, Number(b.dropClip)); return { ok: true }; }
-  if (b.dropMusic) { await V.dropMusic(id); return { ok: true }; }
+  if (b.dropClip) { if (V.isVoice(id, Number(b.dropClip))) patch("reels", id, { way: "film" }); await V.dropClip(id, Number(b.dropClip)); R.settle(id); return { ok: true }; }
+  if (b.dropMusic) { await V.dropMusic(id); R.settle(id); return { ok: true }; }
   if (b.voice) {
     await mustBeReady(r.profile_id, true);
     const text = str(b.voice.text, 3000), name = str(b.voice.name, 60), api = str(b.voice.api, 20);
     if (!text) throw new Bad("Write the words to speak first."); if (/\[ADD/i.test(text)) throw new Bad("Fill in the [ADD: ...] parts first."); 
     if (!Object.hasOwn(SERVICES, api)) throw new Bad("Choose a voice service."); if (!hasKey(api)) throw new Bad(`Add your ${SERVICES[api].name} key in Settings first.`);
     if (!SERVICES[api].voices(one("SELECT language FROM profiles WHERE id=?", r.profile_id).language).some((x) => x[0] === name)) throw new Bad("Choose a voice.");
-    L.job(key, "Making the voice", () => V.makeVoice(id, text, api, name, L.step(key))); return { ok: true };
+    L.job(key, "Making the voice", then(() => V.makeVoice(id, text, api, name, L.step(key)))); return { ok: true };
   }
   if (b.hear) { L.job(key, "Listening to every line", () => V.checkVoice(id, L.step(key))); return { ok: true }; }
   if (b.again !== undefined) {
     const n = Number(b.again); if (!Number.isInteger(n) || n < 0) throw new Bad("Choose a line.");
     const api = V.voiceApi(id); if (!hasKey(api)) throw new Bad(`Add your ${SERVICES[api].name} key in Settings first.`);
-    L.job(key, "Saying that line again", () => V.sayAgain(id, n, L.step(key))); return { ok: true };
+    L.job(key, "Saying that line again", then(() => V.sayAgain(id, n, L.step(key)))); return { ok: true };
   }
-  if (b.pace) { if (!Object.hasOwn(PACES, b.pace)) throw new Bad("Unknown speed."); L.job(key, "Setting the speed and the pauses", () => V.setPace(id, b.pace, L.step(key))); return { ok: true }; }
-  if (b.hand) { L.job(key, "Making the video from the editor", () => V.fromEditor(id, L.step(key))); return { ok: true }; }
+  if (b.pace) { if (!Object.hasOwn(PACES, b.pace)) throw new Bad("Unknown speed."); L.job(key, "Setting the speed and the pauses", then(() => V.setPace(id, b.pace, L.step(key)))); return { ok: true }; }
+  if (b.hand) { L.job(key, "Making the video from the editor", then(() => V.fromEditor(id, L.step(key)))); return { ok: true }; }
   if (b.save) {
     V.change(id, { hook: str(b.hook, 90), ask: str(b.ask, 120), items: (Array.isArray(b.items) ? b.items : []).slice(0, 500).map((x: any) => ({ id: str(x.id, 20), text: str(x.text, 300), off: !!x.off })), scenes: Array.isArray(b.scenes) ? b.scenes.map(Number) : undefined });
-    L.job(key, "Making the video again", () => V.finish(id, undefined, undefined, L.step(key))); return { ok: true };
+    L.job(key, "Making the video again", then(() => V.finish(id, undefined, undefined, L.step(key)))); return { ok: true };
   }
   await mustBeReady(r.profile_id, true);
   const how = str(b.how, 1000); if (b.how !== undefined && !how) throw new Bad("Say what should change.");
   if (how) insert(b.remember ? "lessons" : "asks", { profile_id: r.profile_id, text: how.slice(0, 400) });
-  L.job(key, "Reading your clips", () => V.make(id, how, L.step(key))); return { ok: true };
+  L.job(key, "Reading your clips", then(() => V.make(id, how, L.step(key)))); return { ok: true };
 }
 async function clipUpload(req: IncomingMessage, url: URL) {
   const r = need("reels", Number(url.searchParams.get("reel"))), name = str(url.searchParams.get("name"), 120), ext = path.extname(name).toLowerCase(), music = url.searchParams.get("kind") === "music";
@@ -319,6 +325,7 @@ async function clipUpload(req: IncomingMessage, url: URL) {
     if (!(music ? p?.audio : p?.video)) throw new Bad(`We could not open ${name}. It may be damaged. Choose another file.`);
   } catch (e) { await rm(f, { force: true }); throw e; }
   if (music) await V.addMusic(r.id, file, name); else V.addClip(r.id, file, name);
+  R.settle(r.id);
   return { ok: true };
 }
 /** A video, or up to six screenshots sent one by one, for a reference. */
@@ -536,6 +543,7 @@ async function toggleShare() {
   } else if (setting("share") !== "on" && shared) { shared.close(); shared.closeAllConnections(); shared = null; }
 }
 
+R.settleOld();
 http.createServer({ requestTimeout: 0 }, handler(false)).listen(PORT, "127.0.0.1", () => console.log(`Content Hub is ready: http://localhost:${PORT}`));
 toggleShare().catch((e) => console.error("Phone link could not start:", e.message));
 if (!media.kitReady()) console.error("The speech helper is missing. Run: npm run build:native");

@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS reels (
   url TEXT NOT NULL DEFAULT '', posted_at TEXT, views INTEGER, saves INTEGER, leads INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );`);
   db.exec("CREATE TABLE IF NOT EXISTS asks (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REFERENCES profiles(id), text TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))"); // changes asked for, so wishes that repeat become rules
-  add("reels", { video: text }); // the filmed clips and their edit
+  add("reels", { video: text, way: text }); // video: the clips and their edit. way: film, voice, or empty while nothing is chosen
 }
 upgradeLearn();
 

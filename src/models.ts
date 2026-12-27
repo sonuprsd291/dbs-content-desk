@@ -10,7 +10,7 @@ const BASE: Model[] = [
 ];
 const LINES = ["opus", "sonnet", "haiku"]; // the lines this app was tested with
 export const START = "claude-opus-5-6";
-export const JOBS: Record<string, string> = { write: "Writing scripts and posts", check: "Checking scripts", video: "Editing videos", learn: "Studying references", small: "Small jobs" };
+export const JOBS: Record<string, string> = { write: "Writing scripts and posts", check: "Scoring scripts", video: "Editing videos", learn: "Studying references", small: "Small jobs" };
 const JOB: Record<string, string> = { check: "check", video: "video", study: "learn", playbook: "learn", grow: "learn", craft: "check", voicetext: "small", voicecheck: "small" };
 export const jobOf = (purpose: string) => JOB[purpose] ?? "write";
 

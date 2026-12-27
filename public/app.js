@@ -212,7 +212,7 @@ function profileForm(p, done) {
     h("label", { className: "row" }, h("input", { type: "checkbox", checked: !!v.is_client, onchange: (e) => { v.is_client = e.target.checked; }, style: { width: "22px", height: "22px" } }), h("span", { className: "grow" }, "This is a client who answers or approves on their phone")),
     err, h("button", { className: "btn main" }, "Save profile"));
 }
-const WORK = { study: "Studying references", playbook: "Updating the playbook", week: "Choosing topics", hooks: "Writing hooks", script: "Writing scripts", revise: "Changing scripts", check: "Checking scripts", shots: "Planning shots", edit: "Planning edits", video: "Editing videos", voice: "Making AI voices", voicetext: "Hindi letters for AI voices", posts: "Making posts from answers", questions: "Writing questions", day: "Making festival posts" };
+const WORK = { study: "Studying references", playbook: "Updating the playbook", week: "Choosing topics", hooks: "Writing hooks", script: "Writing scripts", revise: "Changing scripts", check: "Scoring scripts", shots: "Planning shots", edit: "Planning edits", video: "Editing videos", voice: "Making AI voices", voicetext: "Hindi letters for AI voices", voicecheck: "Listening to AI voices", posts: "Making posts from answers", questions: "Writing questions", day: "Making festival posts" };
 const usd = (n) => (n && n < 0.01 ? "under $0.01" : `$${n.toFixed(2)}`), uses = (n) => `${n} ${n === 1 ? "use" : "uses"}`;
 function claudeCard(c, redo) {
   const key = h("input", { type: "password", autocomplete: "off", spellcheck: false, placeholder: "sk-ant-...", ariaLabel: "API key" });

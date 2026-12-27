@@ -49,3 +49,10 @@ test("the person's instructions come first in every step, and new things are not
   for (const want of [["voice"], ["viral"], ["edit"], undefined] as any[]) assert.match(W.lessonText(L.learned(p, "x"), want), /^<instructions_from_the_person>[\s\S]*Never use red/);
   assert.match(L.withBook(p).playbook, /Never use red/); assert.deepEqual(L.keepLearning(), []); // Claude is off here, so nothing is spent
 });
+test("a Reel always stands at its real step", () => {
+  const at = (stage: string, voice: boolean, clips: number, made: boolean) => R.settled(stage, { voice, clips, made });
+  assert.equal(at("scripted", true, 1, false), "shot"); assert.equal(at("scripted", true, 1, true), "edited"); // a voice, then a video
+  assert.equal(at("scheduled", true, 1, false), "shot"); assert.equal(at("scheduled", true, 1, true), "scheduled"); // a new voice asks for a new video
+  assert.equal(at("approved", false, 2, false), "approved"); assert.equal(at("edited", false, 2, false), "shot"); assert.equal(at("edited", false, 0, false), "approved");
+  assert.equal(at("posted", true, 1, false), "posted");
+});

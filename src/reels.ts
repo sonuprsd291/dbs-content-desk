@@ -8,13 +8,31 @@ import type { Shots, Viral } from "./write.ts";
 export const STAGES = ["idea", "scripted", "approved", "shot", "edited", "scheduled", "posted"] as const;
 const J = (v: string, d: any) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
 const day = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-export type Reel = { id: number; profile_id: number; topic: string; script: string; notes: string; stage: string; page: string; date: string; skill_id: number | null; ref_id: number | null; edit: string; buffer: number; url: string; posted_at: string | null; views: number | null; saves: number | null; leads: number | null; viral: Viral | null; shots: Shots | null; video: ReturnType<typeof forScreen>; voiceStart: ReturnType<typeof voiceStart> };
+export type Reel = { id: number; profile_id: number; topic: string; script: string; notes: string; stage: string; way: string; page: string; date: string; skill_id: number | null; ref_id: number | null; edit: string; buffer: number; url: string; posted_at: string | null; views: number | null; saves: number | null; leads: number | null; viral: Viral | null; shots: Shots | null; video: ReturnType<typeof forScreen>; voiceStart: ReturnType<typeof voiceStart> };
 export const reelFull = (r: any): Reel => ({ ...r, viral: J(r.viral, null) as Viral | null, shots: J(r.shots, null) as Shots | null, video: forScreen(videoOf(r)), voiceStart: voiceStart(r) });
 
+/** Where a Reel stands after its voice, clips or video changed. A finished video is ready to post; a changed one has to be made again. */
+export function settled(stage: string, x: { voice: boolean; clips: number; made: boolean }): string {
+  const i = STAGES.indexOf(stage as any); if (stage === "posted") return stage;
+  if (x.made) return STAGES[Math.max(i, 4)];
+  return x.voice ? "shot" : i < 3 ? stage : x.clips ? "shot" : "approved";
+}
+/** Called after every change to the voice, the clips or the video, so the next step is always the real one. */
+export function settle(id: number) {
+  const r = one("SELECT * FROM reels WHERE id=?", id), v = r && videoOf(r); if (!v) return;
+  const voice = v.clips.some((c: { voice?: unknown }) => c.voice), way = voice ? "voice" : r.way || (v.clips.length ? "film" : "");
+  // A script with an open blank is never approved by itself.
+  const stage = !r.script || /\[ADD/i.test(r.script) ? r.stage : settled(r.stage, { voice, clips: v.clips.length, made: !!v.at && !v.stale });
+  if (way !== r.way || stage !== r.stage) patch("reels", id, { way, stage });
+}
+/** Reels from before there was a choice. */
+export function settleOld() {
+  for (const r of all("SELECT * FROM reels WHERE way=''")) { if (videoOf(r)?.clips.length) settle(r.id); else if (STAGES.indexOf(r.stage) >= 3) patch("reels", r.id, { way: "film" }); }
+}
 export function reelCards(profileId: number) {
   return all("SELECT * FROM reels WHERE profile_id=? ORDER BY date='', date, id", profileId).map((r) => {
     const f = reelFull(r), n = f.shots?.shots ?? [];
-    return { id: r.id, topic: r.topic, page: r.page, date: r.date, stage: r.stage, buffer: r.buffer, skill_id: r.skill_id, ref_id: r.ref_id, script: !!r.script, blank: /\[ADD/i.test(r.script), edit: !!r.edit, clips: f.video?.clips.length ?? 0, made: !!f.video?.at, viral: f.viral, shots: n.length, done: n.filter((x) => x.done).length, url: r.url, posted_at: r.posted_at, views: r.views, saves: r.saves, leads: r.leads };
+    return { id: r.id, topic: r.topic, page: r.page, date: r.date, stage: r.stage, way: r.way, buffer: r.buffer, skill_id: r.skill_id, ref_id: r.ref_id, script: !!r.script, blank: /\[ADD/i.test(r.script), edit: !!r.edit, clips: f.video?.clips.length ?? 0, made: !!f.video?.at, stale: !!f.video?.stale, unclear: f.video?.clips.find((c) => c.voice)?.voice?.check?.unclear.length ?? 0, viral: f.viral, shots: n.length, done: n.filter((x) => x.done).length, url: r.url, posted_at: r.posted_at, views: r.views, saves: r.saves, leads: r.leads };
   });
 }
 export function addReel(p: any, b: { topic: string; skill_id?: number | null; ref_id?: number | null; page?: string; date?: string; notes?: string; script?: string; stage?: string }) {
@@ -51,7 +69,7 @@ export function plainEdit(reel: any, skill: any, ref: any, book: write.Playbook 
 
 // ---------- the steps ----------
 export type Step = "script" | "change" | "check" | "fix" | "shots" | "edit";
-export const LABEL: Record<Step, string> = { script: "Writing the script", change: "Changing the script", check: "Checking the script", fix: "Fixing the weak parts and checking again", shots: "Planning the shots", edit: "Planning the edit" };
+export const LABEL: Record<Step, string> = { script: "Writing the script", change: "Changing the script", check: "Scoring the script", fix: "Fixing the weak parts and scoring again", shots: "Planning the shots", edit: "Planning the edit" };
 export async function doStep(id: number, step: Step, how = "") {
   const reel = reelFull(one("SELECT * FROM reels WHERE id=?", id)), p = one("SELECT * FROM profiles WHERE id=?", reel.profile_id);
   const skill = skillsOf(p.id).find((s) => s.id === reel.skill_id) ?? null;
@@ -70,7 +88,7 @@ export async function doStep(id: number, step: Step, how = "") {
   else if (step === "check") { const v = await write.viralCheck(p, l, reel); patch("reels", id, { viral: JSON.stringify(keep(v)) }); }
   else if (step === "fix") {
     const weak = reel.viral?.gates.filter((g) => g.fix).map((g) => `${g.name}: ${g.fix}`) ?? [];
-    if (!weak.length) throw new Error("Check the script first.");
+    if (!weak.length) throw new Error("Score the script first.");
     const next = keep(await write.writeScript(p, l, reel, `Fix these weak parts:\n${weak.join("\n")}`));
     save(id, next);
     patch("reels", id, { viral: JSON.stringify(await write.viralCheck(p, l, { ...reel, script: next })) });
