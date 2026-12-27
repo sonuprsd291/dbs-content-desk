@@ -127,3 +127,8 @@ test("a scene gives every person their own turns, and a held silence stays", () 
   let at = 0; const L = A.turnsOf(t).flatMap((x: any) => x.lines).map((text: string) => { const x = { s: at, e: at + 1, text }; at += 1.4; return x; }), f = A.flow(L, A.unnamed(t), 3); assert.ok(f[0].gap > 0.8 && f[1].gap < 0.5);
   const T = A.turnsOf(t).flatMap((x: any) => x.lines.map((text: string) => ({ text, who: x.who }))).map((x: any, i: number) => ({ ...x, s: i * 1.6, e: i * 1.6 + 1.2 })), q = A.flow(T, A.unnamed(t), 3); assert.ok(q[0].gap >= 0.6 && q[1].gap < 0.2 && q.every((x: any) => x.speed <= 1.3));
 });
+test("a drawing can wait for one word, so a joke is not shown before it is said", async () => {
+  const { moment } = await import("../src/scenes.ts"), L = [{ id: "2-7", text: "Bhaiya, helper ki vacancy hai?", key: "", zoom: "none", s: 8, e: 10, words: [8, 8.5, 9, 9.2, 9.8] }];
+  assert.equal(moment(L, "2-7", 6), 2); assert.ok(Math.abs(moment(L, "2-7:VACANCY?", 6)! - 3.2) < 1e-9); assert.equal(moment(L, "2-7:nothing", 6), 2); assert.equal(moment(L, "9-9:x", 6), null);
+  const big = art(`<g>${'<circle class="ink" cx="90" cy="90" r="40"/>'.repeat(30)}</g>`, "x", { enter: "draw" } as any, () => 0, 4)!; assert.ok(Math.max(...big.js.map((x) => Number(/,([\d.]+)\);$/.exec(x)?.[1] ?? 0))) < 0.3);
+});

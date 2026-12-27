@@ -123,10 +123,17 @@ function area(tag: string, a: Record<string, string>): Area | null {
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   return pts.length && [...xs, ...ys].every(Number.isFinite) ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : null;
 }
+/** "2-7" is the moment a line starts, "2-7:vacancy" the moment that word is said. */
+export function moment(lines: Said[], ref: string, start: number) {
+  const [id, word = ""] = ref.split(":"), bare = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, ""), p = lines.find((y) => y.id === id.trim()); if (!p) return null;
+  const k = bare(word) ? p.text.trim().split(/\s+/).findIndex((y) => bare(y) === bare(word)) : -1; return Math.max(0, (p.words[k] ?? p.s) - start);
+}
 export function art(src: string, id: string, l: Look, at: (line: string) => number | null, length: number): { html: string; js: string[]; hits: Hit[]; text: string; box: Area } | null {
   const js: string[] = [], hits: Hit[] = [], open: string[] = [], out: string[] = []; let groups = 0, shapes = 0, when = 0, step = 0, text = "", parts = 0, moved = false;
   const solid: { k: string; b: Area }[] = [], all: Area[] = [];
   const body = src.replace(/<\/?svg[^>]*>/gi, "");
+  // A drawing with many parts, like a person, is there almost at once. Nobody talks before they are seen.
+  const quick = (body.match(/<(path|circle|ellipse|rect|line|poly)/gi) ?? []).length > 14 ? 0.25 : 1;
   for (const m of body.matchAll(/<(\/?)([a-zA-Z]+)((?:\s+[\w-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|([^<]+)|</g)) {
     if (m[5] !== undefined) { if (open.at(-1) === "text") { const t = m[5].trim().slice(0, 40); text += ` ${t}`; out.push(esc(t)); } continue; }
     const tag = m[2]?.toLowerCase(); if (!tag || !TAGS.has(tag)) continue;
@@ -138,7 +145,7 @@ export function art(src: string, id: string, l: Look, at: (line: string) => numb
     const klass = (a.class ?? "").split(/\s+/).find((x) => KLASS.has(x)) ?? "ink";
     if (tag === "g") {
       const g = `${id}-g${++groups}`, line = a["data-at"] ? at(a["data-at"]) : null, move = MOVES.has(a["data-move"]) ? a["data-move"] : "";
-      if (line !== null) { when = Math.max(0, line); step = 0; } const t = n3(when + (line === null ? step++ * 0.12 : 0));
+      if (line !== null) { when = Math.max(0, line); step = 0; } const t = n3(when + (line === null ? step++ * 0.12 * quick : 0));
       const sel = `#${g}`, o = 'transformOrigin:"50% 50%"';
       if (move === "drop") js.push(`tl.fromTo("${sel}",{y:-420,opacity:0},{y:0,opacity:1,duration:.5,ease:"bounce.out"},${t});`);
       else if (move === "slide") js.push(`tl.fromTo("${sel}",{x:-700},{x:0,duration:.45,ease:"power4.out"},${t});`);
@@ -167,8 +174,8 @@ export function art(src: string, id: string, l: Look, at: (line: string) => numb
     out.push(`<${tag} id="${pid}" class="${look}${tag === "text" ? " t" : ""}"${style} ${keep.join(" ")}${line ? ' pathLength="1"' : ""}${m[4] || tag !== "text" ? "/>" : ">"}`);
     if (tag === "text" && !m[4]) open.push("text");
     // Lines are drawn, filled shapes fade in, so the picture builds up while the voice talks.
-    const t = n3(when + 0.05 + Math.min(0.9, step++ * 0.07));
-    js.push(line && l.enter !== "snap" ? `tl.fromTo("#${pid}",{strokeDashoffset:1,opacity:0},{strokeDashoffset:0,opacity:1,duration:.5,ease:"power2.inOut"},${t});` : `tl.fromTo("#${pid}",{opacity:0},{opacity:1,duration:.14},${t});`);
+    const t = n3(when + 0.05 * quick + Math.min(0.9, step++ * 0.07) * quick);
+    js.push(line && l.enter !== "snap" ? `tl.fromTo("#${pid}",{strokeDashoffset:1,opacity:0},{strokeDashoffset:0,opacity:1,duration:${quick < 1 ? 0.25 : 0.5},ease:"power2.inOut"},${t});` : `tl.fromTo("#${pid}",{opacity:0},{opacity:1,duration:.14},${t});`);
   }
   while (open.length) { const t = open.pop()!; out.push(t === "g" ? "</g></g>" : `</${t}>`); }
   // The picture fills its space: empty paper around a small drawing is cut away.
@@ -184,7 +191,7 @@ const artCss = (l: Look, c: Colours) => { const w = { none: 9, thin: 6, thick: 1
 const tick = (c: Colours, good: boolean) => `<svg width="62" height="62" viewBox="0 0 40 40" style="flex:none"><circle cx="20" cy="20" r="19" fill="${good ? c.hit : "none"}" stroke="${good ? c.hit : c.soft}" stroke-width="2.5"/><path d="${good ? "M11 21l6 6 12-14" : "M13 13l14 14M27 13L13 27"}" fill="none" stroke="${good ? c.onHit : c.ink}" stroke-width="4" stroke-linecap="round"/></svg>`;
 /** One scene: its shapes, its words and its timing. */
 export function scene(l: Look, c: Colours, id: string, x: Scene, lines: Said[], b: Box, start: number, end: number, n: number): Part {
-  const at = (line: string) => { const p = lines.find((y) => y.id === line); return p ? Math.max(0, p.s - start) : null; }, len = end - start;
+  const at = (ref: string) => moment(lines, ref, start), len = end - start;
   if (x.kind === "words") return words(l, c, id, lines, b, start, end, n);
   const js: string[] = [], hits: Hit[] = [], rows = x.rows.map((r, i) => ({ ...r, i, t: n3((at(r.line) ?? 0) + 0.06) })), title = x.title ? `<div class="head" id="${id}-t">${esc(x.title)}</div>` : "";
   const come = (r: { i: number; t: number }, kind: Hit["kind"] = "pop") => { js.push(arrive(l, `#${id}-r${r.i + 1}`, r.i || r.t > 0.1 ? r.t : 0)); hits.push({ t: r.t, kind }); };
