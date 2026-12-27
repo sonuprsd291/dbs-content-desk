@@ -5,19 +5,20 @@ import path from "node:path";
 import { z } from "zod";
 import { HONEST, about, aiOn, ask } from "./ai.ts";
 import { brandOf, folder, folderFile } from "./brand.ts";
-import { strangeNumbers, toLines, type Word, BLANK } from "./cut.ts";
+import { strangeNumbers, toLines, total, type Word, BLANK } from "./cut.ts";
 import { DATA, ROOT, all, one, patch, setSetting, setting } from "./db.ts";
 import { contrast, ground, keyWord, type Brand } from "./design.ts";
 import { colours, lookText, type Look } from "./look.ts";
 import { learned, lookOf } from "./learn.ts";
 import { hear, type Check } from "./hear.ts";
-import { ff, normalise, probe, sh, transcribe } from "./media.ts";
+import { ff, keepParts, normalise, probe, sh, transcribe } from "./media.ts";
 import { askOf, pickLocale } from "./pipeline.ts";
 import { FONTS, KINDS, art, baseCss, captionCss, ending, esc, ground as floor, hook as opening, n3, scene as drawScene, type Hit, type Part, type Said, type Scene } from "./scenes.ts";
 import { ACTS } from "./acts.ts";
 import { ICON_NAMES } from "./icons.ts";
 import { STUDIO_KINDS, backdrop, floors, pickFloor, studioCaptions, studioEnd, studioHook, studioScene, type Floor } from "./studio.ts";
 import { type Pace, SERVICES, align, splice, flow, currentService, pauses, speak, speakTurns, spoken, turnsOf, type Turn, unnamed, useService, voiceLines } from "./voice.ts";
+import { slips, without, type Slip } from "./mistakes.ts";
 import { lessonText, type Learned } from "./write.ts";
 
 process.env.HYPERFRAMES_NO_TELEMETRY = "1";
@@ -27,7 +28,7 @@ export const dirOf = (id: number) => path.join(EDITS, String(id));
 const W = 1080, H = 1920, FPS = 30, END = 2.4;
 
 export type Src = { s: number; e: number; text: string; words: Word[]; who?: string };
-export type Clip = { voice?: { api?: string; name: string; text: string; cast?: Record<string, string>; pace?: Pace; check?: Check; from?: { file: string; length: number; lines: Src[] } }; id: number; name: string; file: string; ready: boolean; length: number; lines: Src[] };
+export type Clip = { voice?: { api?: string; name: string; text: string; cast?: Record<string, string>; pace?: Pace; check?: Check; from?: { file: string; length: number; lines: Src[] } }; id: number; name: string; file: string; ready: boolean; length: number; lines: Src[]; /** Small mistakes taken out, with the whole clip kept to go back to. */ tidy?: { file: string; length: number; lines: Src[]; cuts: Slip[] } };
 /** One spoken line, or one silent clip, in the order of the finished video. */
 export type Item = { id: string; text: string; off?: boolean; key: string; zoom: "none" | "push" | "punch"; cover: number | null };
 export type Video = { next: number; clips: Clip[]; music: { file: string; name: string } | null; hook: string; hookIcons?: string[]; hookUntil: string; items: Item[]; scenes: Scene[]; ask: string; note: string; warn: string; by: string; at: string; length: number; stale: boolean };
@@ -44,7 +45,7 @@ export const videoOf = (r: any): Video | null => {
 const load = (id: number) => videoOf(one("SELECT video FROM reels WHERE id=?", id)) ?? structuredClone(EMPTY);
 const store = (id: number, v: Video) => patch("reels", id, { video: JSON.stringify(v) });
 /** What the screen needs. Word times stay on the server. */
-export const forScreen = (v: Video | null) => v && { ...v, clips: v.clips.map((c) => ({ id: c.id, voice: c.voice && { ...c.voice, from: undefined, file: c.file, check: c.voice.check && { note: c.voice.check.note, unclear: c.voice.check.unclear.flatMap((x) => { const l = linesOf(c)[x.n]; return l ? [{ n: x.n, tried: x.tried, at: l.s, text: l.text, heard: x.heard }] : []; }) } }, name: c.name, ready: c.ready, length: c.length, talks: c.lines.length > 0 })), items: v.items.map((x) => { const g = find(v, x.id); return { ...x, from: g ? g.clip.name : "", secs: g ? g.src.e - g.src.s : 0 }; }) };
+export const forScreen = (v: Video | null) => v && { ...v, clips: v.clips.map((c) => ({ id: c.id, voice: c.voice && { ...c.voice, from: undefined, file: c.file, check: c.voice.check && { note: c.voice.check.note, unclear: c.voice.check.unclear.flatMap((x) => { const l = linesOf(c)[x.n]; return l ? [{ n: x.n, tried: x.tried, at: l.s, text: l.text, heard: x.heard }] : []; }) } }, name: c.name, ready: c.ready, length: c.length, talks: c.lines.length > 0, cuts: c.tidy?.cuts.map((x) => ({ s: x.s, text: x.text, why: x.why })) })), items: v.items.map((x) => { const g = find(v, x.id); return { ...x, from: g ? g.clip.name : "", secs: g ? g.src.e - g.src.s : 0 }; }) };
 
 // ---------- pure parts, tested ----------
 /** Line ids are "clip-line", for example 2-0. A silent clip is one line that lasts up to 4 seconds. */
@@ -107,7 +108,7 @@ export function plainPlan(v: Video, p: any, reel: any) {
   const hook = /words on screen:\s*(.+)/i.exec(reel.script)?.[1] ?? /on screen[^:\n]*:\s*(.+)/i.exec(reel.script)?.[1] ?? reel.topic;
   const pics = voiceOf(v) ? v.clips.filter((c) => !c.voice) : [], n = heardIn(v).reduce((a, c) => a + linesOf(c).length, 0);
   v.items = heardIn(v).flatMap((c) => linesOf(c).map((l, i) => ({ id: `${c.id}-${i}`, text: l.text, key: l.text ? keyWord(l.text) : "", zoom: (!i ? "none" : i % 4 === 2 ? "punch" : "none") as Item["zoom"], cover: pics.length ? pics[Math.floor((i * Math.max(pics.length, Math.ceil(n / 3))) / n) % pics.length].id : null })));
-  Object.assign(v, { hook: BLANK.test(hook) ? reel.topic : hook.trim().slice(0, 90), hookUntil: "", scenes: [], ask: askOf(p), note: voiceOf(v) ? "Your clips are shown in the order you added them, over the AI voice." : "Pauses are cut and captions are added. Every line you said is still in.", by: "rules" });
+  Object.assign(v, { hook: BLANK.test(hook) ? reel.topic : hook.trim().slice(0, 90), hookUntil: "", scenes: [], ask: askOf(p), note: voiceOf(v) ? "Your clips are shown in the order you added them, over the AI voice." : `Pauses${v.clips.some((c) => c.tidy) ? " and small mistakes" : ""} are cut and captions are added. Every line you said is still in.`, by: "rules" });
 }
 
 // ---------- Claude as the editor ----------
@@ -324,11 +325,13 @@ function studioPages(v: Video, b: Brand, L: ReturnType<typeof layout>, logo: str
     const go = (to: string, t: number, time: number) => { if (to === spot) return; const a = SPOT[spot], z = SPOT[to]; move.push(`tl.fromTo("#person",{x:${a.x},y:${a.y},scale:${a.scale},clipPath:"${a.cut}"},{x:${z.x},y:${z.y},scale:${z.scale},clipPath:"${z.cut}",duration:${time},ease:"power3.inOut",immediateRender:false},${n3(t)});`); spot = to; };
     go(SPOT[y.person] ? y.person : "full", y.s, y.s ? 0.34 : 0.01); if (!joined && spot !== "full") go("full", y.e, 0.34);
   });
+  // Captions at the top move down while the opening words are there, so the two never lie on each other.
+  const low = (g: Group) => (l.place === "top" && v.hook && g.s < hookEnd ? "top:auto;bottom:440px;" : "");
   const G = captions(L.placed, L.length, l.words), where = (t: number) => list.find((y) => t >= y.s - 0.01 && t < y.e - 0.01);
   // Where the spoken words are the picture, there is no second copy of them. Captions over the opening wait for it.
   const show = G.map((g) => ({ g, y: where((g.s + g.e) / 2) })).filter(({ g, y }) => !(y?.person === "hidden" && ["phrase", "words"].includes(y.x.kind)) && !(bareStart && v.hook && g.e <= hookEnd)), up = (t: string) => { const x = t.replace(/^['"‘“]+|['"’”]+(?=[.,!?]*$)/g, ""); return esc(l.upper ? x.toUpperCase() : x); };
   if (show.length) {
-    files["captions.html"] = file("captions", l, c, { css: studioCaptions(l, b), hits: [], html: show.map(({ g, y }, i) => { const m = g.words.map((w) => w.t).join(" ").length; return `<div class="g${y?.person === "grey" ? " f-grey" : y?.floor ? ` over f-${y.floor.name}` : ""}" id="cap${i + 1}"${m > 24 ? ` style="font-size:${Math.max(42, Math.round((62 * 24) / m))}px"` : ""}><span>${g.words.map((w) => (w.key ? `<i>${up(w.t)}</i>` : up(w.t))).join(" ")}</span></div>`; }).join("\n"),
+    files["captions.html"] = file("captions", l, c, { css: studioCaptions(l, b), hits: [], html: show.map(({ g, y }, i) => { const m = g.words.map((w) => w.t).join(" ").length; return `<div class="g${y?.person === "grey" ? " f-grey" : y?.floor ? ` over f-${y.floor.name}` : ""}" id="cap${i + 1}" style="${low(g)}${m > 24 ? `font-size:${Math.max(42, Math.round((62 * 24) / m))}px` : ""}"><span>${g.words.map((w) => (w.key ? `<i>${up(w.t)}</i>` : up(w.t))).join(" ")}</span></div>`; }).join("\n"),
       js: show.flatMap(({ g, y }, i) => [`tl.set("#cap${i + 1}",{opacity:1},${n3(y && y.s > 0 && g.s - y.s < 0.2 && g.e - g.s > 0.5 ? y.s + 0.22 : g.s)});`, `tl.fromTo("#cap${i + 1}",{y:18,scale:.94},{y:0,scale:1,duration:.12,ease:"power3.out"},${n3(g.s)});`, `tl.set("#cap${i + 1}",{opacity:0,visibility:"hidden"},${n3(g.e)});`]) }); hosts.push(hostOf("captions", 0, L.length, 38, "captions"));
   }
   if (logo) {
@@ -365,13 +368,15 @@ export function pages(v: Video, b: Brand, L: ReturnType<typeof layout>, logo: st
     hits.push(...[...(g?.hits ?? []), ...part.hits].map((x) => ({ ...x, t: n3(x.t + y.s) })).filter((x) => x.t >= late && x.t < y.e));
     host(id, y.s, Math.min(d, L.length - y.s), 5 + i);
   });
+  // Captions at the top move down while the opening words are there, so the two never lie on each other.
+  const low = (g: Group) => (l.place === "top" && v.hook && g.s < hookEnd ? "top:auto;bottom:440px;" : "");
   const G = captions(L.placed, L.length, l.words), where = (t: number) => list.find((y) => t >= y.s - 0.01 && t < y.e - 0.01)?.x;
   if (G.length) {
     // Each caption knows what is behind it. Where the words are the picture, there is no second copy of them.
     const show = G.map((g) => ({ g, x: where((g.s + g.e) / 2) })).filter(({ x }) => x?.kind !== "words"), up = (t: string) => { const x = t.replace(/^['"‘“]+|['"’”]+(?=[.,!?]*$)/g, ""); return esc(l.upper ? x.toUpperCase() : x); };
     const css = (turn: boolean) => captionCss(l, colours(l, b, turn));
     files["captions.html"] = file("captions", l, c0, { css: `${css(false)}\n${list.some((y) => y.x.turn) ? css(true).split("\n").filter((x) => x.includes(".over")).map((x) => x.replaceAll(".g.over", ".g.over.t")).join("\n") : ""}`, hits: [],
-      html: show.map(({ g, x }, i) => { const n = g.words.map((w) => w.t).join(" ").length; return `<div class="g${x?.full ? " over" : ""}${x?.turn ? " t" : ""}" id="cap${i + 1}"${n > 24 && l.words <= 4 ? ` style="font-size:${Math.max(40, Math.round((60 * 24) / n))}px"` : ""}><span>${g.words.map((w) => (w.key && l.box !== "line" ? `<i>${up(w.t)}</i>` : up(w.t))).join(" ")}</span></div>`; }).join("\n"),
+      html: show.map(({ g, x }, i) => { const n = g.words.map((w) => w.t).join(" ").length; return `<div class="g${x?.full ? " over" : ""}${x?.turn ? " t" : ""}" id="cap${i + 1}" style="${low(g)}${n > 24 && l.words <= 4 ? `font-size:${Math.max(40, Math.round((60 * 24) / n))}px` : ""}"><span>${g.words.map((w) => (w.key && l.box !== "line" ? `<i>${up(w.t)}</i>` : up(w.t))).join(" ")}</span></div>`; }).join("\n"),
       js: show.flatMap(({ g }, i) => [`tl.set("#cap${i + 1}",{opacity:1},${n3(g.s)});`, ...(l.enter === "snap" || l.words <= 2 ? [`tl.fromTo("#cap${i + 1}",{scale:.88},{scale:1,duration:.12,ease:"power3.out"},${n3(g.s)});`] : l.enter === "rise" ? [`tl.fromTo("#cap${i + 1}",{y:16},{y:0,duration:.16,ease:"power3.out"},${n3(g.s)});`] : []), `tl.set("#cap${i + 1}",{opacity:0,visibility:"hidden"},${n3(g.e)});`]) });
     if (show.length) host("captions", 0, L.length, 38, "captions"); else delete files["captions.html"];
   }
@@ -587,8 +592,15 @@ export async function make(id: number, how: string, say: Say) {
     const heard = m.audio && loc.id && (await hasSound(path.join(dir, clean))) ? await transcribe(path.join(dir, clean), loc.id) : [], old = c.file;
     const words = heard.every((w) => /^(m+h*m*|u+[hm]+|h+m+)[,.]?$/i.test(w.t.trim())) ? [] : heard;
     // Each line keeps the times of its own words, so captions land when a word is said.
-    c.lines = toLines(words, 42).map((l) => ({ s: l.s, e: l.e, text: l.text, words: words.filter((w) => w.s >= l.s - 0.001 && w.e <= l.e + 0.001) }));
-    Object.assign(c, { file: clean, ready: true, length: m.duration }); store(id, v);
+    const split = (ws: Word[]) => toLines(ws, 42).map((l) => ({ s: l.s, e: l.e, text: l.text, words: ws.filter((w) => w.s >= l.s - 0.001 && w.e <= l.e + 0.001) }));
+    c.lines = split(words); Object.assign(c, { file: clean, ready: true, length: m.duration });
+    const cuts = words.length > 3 ? slips(words, await pauses(path.join(dir, clean), 0.05), m.duration) : [];
+    if (cuts.length) {
+      say(`Taking small mistakes out of clip ${i + 1}`);
+      const left = without(words, cuts, m.duration), tidy = `clip-${c.id}-tidy.mp4`;
+      if (left.words.length) { await keepParts(path.join(dir, clean), path.join(dir, tidy), left.keep); c.tidy = { file: clean, length: m.duration, lines: c.lines, cuts }; Object.assign(c, { file: tidy, lines: split(left.words), length: total(left.keep) }); }
+    }
+    store(id, v);
     if (old !== clean) await rm(path.join(dir, old), { force: true });
   }
   v.warn = voiceOf(v) ? "" : loc.warn; // captions of an AI voice come from the script, not from listening
@@ -612,9 +624,14 @@ export function addClip(id: number, file: string, name: string) { const v = load
 export async function addMusic(id: number, file: string, name: string) { const v = load(id), old = v.music?.file; v.music = { file, name }; v.stale = !!v.at; store(id, v); if (old && old !== file) await rm(path.join(dirOf(id), old), { force: true }); }
 export async function dropMusic(id: number) { const v = load(id); if (v.music) await rm(path.join(dirOf(id), v.music.file), { force: true }); v.music = null; v.stale = !!v.at; store(id, v); }
 export const isVoice = (id: number, clip: number) => voiceOf(load(id))?.id === clip;
+/** The clip as it was filmed, with every "um". The lines are new, so the video has to be made again. */
+export async function putBack(id: number, clip: number) {
+  const v = load(id), c = v.clips.find((x) => x.id === clip); if (!c?.tidy) return;
+  const old = c.file; Object.assign(c, { file: c.tidy.file, length: c.tidy.length, lines: c.tidy.lines, tidy: undefined }); v.items = []; v.scenes = []; v.stale = !!v.at; store(id, v); await rm(path.join(dirOf(id), old), { force: true });
+}
 export async function dropClip(id: number, clip: number) {
   const v = load(id), c = v.clips.find((x) => x.id === clip); if (!c) return;
-  for (const f of [c.file, c.voice?.from?.file]) if (f) await rm(path.join(dirOf(id), f), { force: true });
+  for (const f of [c.file, c.tidy?.file, c.voice?.from?.file]) if (f) await rm(path.join(dirOf(id), f), { force: true });
   v.clips = v.clips.filter((x) => x !== c); if (c.voice) v.items = []; v.items = v.items.filter((x) => find(v, x.id)).map((x) => (x.cover === clip ? { ...x, cover: null } : x)); v.stale = !!v.at; store(id, v);
 }
 export function change(id: number, b: { hook?: string; ask?: string; items?: { id: string; text?: string; off?: boolean }[]; scenes?: number[] }) {

@@ -48,7 +48,7 @@ const clamp = (n: unknown, a: number, b: number, d: number) => (typeof n === "nu
 /** Before anything was learned, each profile still starts from its own mix. */
 export function startLook(id: number): Look {
   const at = <T>(a: readonly T[], step: number, from = 0) => a[(id * step + from) % a.length];
-  return { make: "cards", name: "First style", idea: "A starting mix. It changes as soon as references are studied.", ground: at(E.ground, 1), tone: at(E.tone, 1), bg: "", hit: "main", type: at(E.type, 5), place: at(["low", "top"] as const, 1), box: at(E.box, 3), words: 3, upper: id % 3 === 0,
+  return { make: "cards", name: "First style", idea: "A starting mix. It changes as soon as references are studied.", ground: at(E.ground, 1), tone: at(E.tone, 1), bg: "", hit: "main", type: at(E.type, 5), place: at(["low", "top"] as const, 1), box: at(E.box, 3), words: 3, upper: false,
     hook: at(E.hook, 2), pin: id % 2 === 0, enter: at(E.enter, 3), join: at(E.join, 3), change: 2.5, punch: 1.12, shape: at(E.shape, 2), edge: at(E.edge, 1), mark: at(E.mark, 3), sound: "few", end: "ask", turn: "swap", why: [] };
 }
 /** Fills holes and pulls numbers into a range that can be drawn. */
@@ -56,7 +56,7 @@ export function fixLook(x: any, id: number): Look {
   const d: any = startLook(id), out: any = { ...d, ...(x && typeof x === "object" ? x : {}) };
   for (const [k, list] of Object.entries(E)) if (!(list as readonly string[]).includes(out[k])) out[k] = d[k];
   if (!["main", "accent", "dark"].includes(out.hit)) out.hit = "main";
-  Object.assign(out, { bg: /^#[0-9a-f]{6}$/i.test(out.bg) ? out.bg.toUpperCase() : "", words: Math.round(clamp(out.words, 1, 6, 3)), change: Math.round(clamp(out.change, 1.2, 6, 2.5) * 10) / 10, punch: Math.round(clamp(out.punch, 1, 1.3, 1.12) * 100) / 100, upper: !!out.upper, pin: !!out.pin, name: String(out.name).slice(0, 60), idea: String(out.idea).slice(0, 300), why: Array.isArray(out.why) ? out.why.slice(0, 10) : [] });
+  Object.assign(out, { bg: /^#[0-9a-f]{6}$/i.test(out.bg) ? out.bg.toUpperCase() : "", words: Math.round(clamp(out.words, 1, 6, 3)), change: Math.round(clamp(out.change, 1.2, 6, 2.5) * 10) / 10, punch: Math.round(clamp(out.punch, 1, 1.3, 1.12) * 100) / 100, upper: false, pin: !!out.pin, name: String(out.name).slice(0, 60), idea: String(out.idea).slice(0, 300), why: Array.isArray(out.why) ? out.why.slice(0, 10) : [] });
   return out;
 }
 const SEEN = ["type", "ground", "tone", "hook", "mark", "box", "join", "enter", "shape", "edge"] as const;

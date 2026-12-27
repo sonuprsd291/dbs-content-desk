@@ -311,6 +311,7 @@ async function editVideo(r: any, b: any) {
   const then = (fn: () => Promise<any>) => async () => { try { await fn(); } finally { R.settle(id); } };
   if (L.busy(key)) throw new Bad("Something is already being made for this Reel.");
   if (b.dropClip) { if (V.isVoice(id, Number(b.dropClip))) patch("reels", id, { way: "film" }); await V.dropClip(id, Number(b.dropClip)); R.settle(id); return { ok: true }; }
+  if (b.putBack) { await V.putBack(id, Number(b.putBack)); R.settle(id); return { ok: true }; }
   if (b.dropMusic) { await V.dropMusic(id); R.settle(id); return { ok: true }; }
   if (b.voice) {
     await mustBeReady(r.profile_id, true);

@@ -178,3 +178,7 @@ test("an example phone number is never drawn", async () => {
   const { noPhone } = await import("../src/video.ts");
   assert.equal(noPhone("Phone: 9999999999"), ""); assert.equal(noPhone("+91 98765 43210"), ""); assert.equal(noPhone("₹30,000"), "₹30,000"); assert.equal(noPhone("Cost: 5000"), "Cost: 5000");
 });
+test("no client starts with, or learns, words in capitals", async () => {
+  const { startLook, fixLook } = await import("../src/look.ts");
+  for (let i = 1; i < 13; i++) assert.equal(startLook(i).upper, false); assert.equal(fixLook({ ...startLook(1), upper: true }, 1).upper, false);
+});

@@ -55,6 +55,11 @@ export async function normalise(src: string, out: string) {
   return { video: p.video, audio: p.audio, duration: n.duration };
 }
 
+/** Only these parts of a clip, joined without a click in the sound. */
+export async function keepParts(src: string, out: string, keep: { s: number; e: number }[]) {
+  const g = keep.map((k, i) => `[0:v]trim=${k.s.toFixed(3)}:${k.e.toFixed(3)},setpts=PTS-STARTPTS[v${i}];[0:a]atrim=${k.s.toFixed(3)}:${k.e.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=0.012,afade=t=out:st=${Math.max(0, k.e - k.s - 0.012).toFixed(3)}:d=0.012[a${i}]`);
+  await ff("-i", src, "-filter_complex", `${g.join(";")};${keep.map((_, i) => `[v${i}][a${i}]`).join("")}concat=n=${keep.length}:v=1:a=1[v][a]`, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out);
+}
 export async function transcribe(file: string, locale: string): Promise<Word[]> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "ch-"));
   try {

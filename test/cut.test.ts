@@ -54,3 +54,20 @@ test("a missing detail is found anywhere in a script, and normal words are not m
   for (const t of ["[ADD: price]", "[add: price]", '["Search terms" on screen: ADD: a real screenshot]']) assert.ok(BLANK.test(t), t);
   for (const t of ["Add: a comment", "[address on screen]", "ADDRESS: Delhi", "Please add job words"]) assert.ok(!BLANK.test(t), t);
 });
+const { slips, without } = await import("../src/mistakes.ts");
+const spoke = (t: string, still: number[] = []) => { let at = 0; const quiet: any[] = []; const words = t.split(" ").map((x, i) => { if (still.includes(i)) { quiet.push({ s: at, e: at + 0.3 }); at += 0.3; } const w = { t: x, s: at, e: at + 0.25 }; at = w.e; return w; }); return { words, quiet, length: at + 0.2 }; };
+const found = (t: string, still: number[]) => { const x = spoke(t, still); return slips(x.words, x.quiet, x.length).map((c) => `${c.why}: ${c.text}`); };
+test("small mistakes are found, meant repeats stay", () => {
+  assert.deepEqual(found("so um, check it", [1, 2]), ["filler: um,"]);
+  assert.deepEqual(found("look at the the number", [2, 3]), ["twice: the"]);
+  assert.deepEqual(found("we help business owners. we help business owners find buyers", [4]), ["again: we help business owners."]);
+  assert.deepEqual(found("देखो की की गिनती", [1, 2]), ["twice: की"]);
+  assert.deepEqual(found("हम आपको असली हम आपको असली खरीदार देते हैं", [3]), ["again: हम आपको असली"]);
+  assert.deepEqual(found("very very simple", [1, 2]), []); assert.deepEqual(found("धीरे धीरे सब ठीक", [1, 2]), []);
+  assert.deepEqual(found("if you want leads call us if you want sales write them", [6]), []);
+});
+test("no cut without a pause on both sides, and the words after it move up", () => {
+  assert.deepEqual(found("so um check it", [1]), []);
+  const x = spoke("so um check it", [1, 2]), cuts = slips(x.words, x.quiet, x.length), left = without(x.words, cuts, x.length);
+  assert.deepEqual(left.words.map((w) => w.t), ["so", "check", "it"]); assert.ok(left.words[1].s - left.words[0].e < 0.25 && left.words[1].s >= left.words[0].e);
+});

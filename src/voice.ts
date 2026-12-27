@@ -226,8 +226,8 @@ export function splice<T extends { s: number; e: number }>(lines: T[], n: number
   const s = a + air, move = s + take + air - z;
   return { a, z, air, length: length + move, lines: lines.map((l, i) => (i < n ? l : i === n ? { ...l, s, e: s + take } : { ...l, s: l.s + move, e: l.e + move })) };
 }
-export async function pauses(file: string): Promise<Gap[]> {
-  const t = await sh("ffmpeg", ["-hide_banner", "-v", "error", "-i", file, "-af", "silencedetect=n=-38dB:d=0.12,ametadata=print:file=-", "-f", "null", "-"]);
+export async function pauses(file: string, least = 0.12): Promise<Gap[]> {
+  const t = await sh("ffmpeg", ["-hide_banner", "-v", "error", "-i", file, "-af", `silencedetect=n=-38dB:d=${least},ametadata=print:file=-`, "-f", "null", "-"]);
   const s = [...t.matchAll(/silence_start=([\d.]+)/g)].map((m) => +m[1]), e = [...t.matchAll(/silence_end=([\d.]+)/g)].map((m) => +m[1]);
   return s.map((x, i) => ({ s: x, e: e[i] ?? Infinity }));
 }
