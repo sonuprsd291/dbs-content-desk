@@ -63,7 +63,7 @@ export const SERVICES: Record<string, Service> = {
     name: "Sarvam AI", env: "SARVAM_API_KEY", url: "https://api.sarvam.ai", limit: 2400,
     head: (k) => ({ "api-subscription-key": k }),
     voices: (l) => l === "english" ? [["ritu_en_reels", "Ritu, for Reels"], ["sunny_en_social", "Sunny, for social media"], ["ishita_en_social", "Ishita, for social media"], ["shubh_en_ads", "Shubh, for adverts"], ["simran_en_conversation", "Simran, like a chat"]]
-      : [["ritu_hi_reels", "Ritu, for Reels"], ["sunny_hi_reels", "Sunny, for Reels"], ["shubh_enhi_ads", "Shubh, Hinglish advert"], ["simran_enhi_companion", "Simran, Hinglish, friendly"], ["ishita_enhi_customer_expressive", "Ishita, Hinglish, expressive"], ["simran_hi_social_energetic", "Simran, energetic"]],
+      : [["ritu_hi_reels", "Ritu, for Reels"], ["sunny_hi_reels", "Sunny, for Reels"], ["shubh_enhi_ads", "Shubh, Hinglish advert"], ["simran_enhi_companion", "Simran, Hinglish, friendly"], ["ishita_enhi_customer_expressive", "Ishita, Hinglish, expressive"], ["simran_hi_social_energetic", "Simran, energetic"], ["mukul_hi_ads", "Mukul, deep man's voice"], ["mohit_hi_conversational", "Mohit, man, like a chat"]],
     // Sarvam has no free way to look a key up. An empty text is refused before anything is spoken: 403 for a wrong key, 400 or 422 for a right one.
     check: async (k) => { const r = await send("sarvam", k, "/text-to-speech", { text: "", language_code: "hi-IN", model: "bulbul:v4-flash" }); if (![200, 400, 422].includes(r.status)) throw fail("sarvam", r); },
     say: async (k, text, speaker, language) => {
@@ -125,12 +125,43 @@ export async function speak(p: any, id: string, lines: string[], voice: string, 
   insert("ai_usage", { profile_id: p.id, purpose: "voice", model: x.name, input: lines.join("\n").length, output: 0, usd: 0 });
 }
 
+/** Speaks a scene with more than one person: one sound file for each turn, in that person's voice. */
+export async function speakTurns(p: any, id: string, turns: Turn[], cast: Record<string, string>, out: string): Promise<string[]> {
+  const x = SERVICES[id], key = keyOf(id); if (!key) throw new Error(`Add your ${x.name} key in Settings first.`);
+  const lines = turns.flatMap((t) => t.lines), text = id === "sarvam" ? await hindiLetters(p, lines) : lines, files = turns.map((_, i) => `${out}.turn${i}.wav`); let at = 0, next = 0;
+  const words = turns.map((t) => text.slice(at, (at += t.lines.length)).join("\n"));
+  const one = async () => { for (let i = next++; i < turns.length; i = next++) {
+    const got = await x.say(key, words[i], cast[turns[i].who], p.language), parts = got.map((b, k) => { const f = `${files[i]}.${k}`; writeFileSync(f, b); return f; });
+    try { if (!parts.length) throw new Error(`${x.name} sent no voice back. Try again, or change the words a little.`);
+      await ff(...parts.flatMap((f) => ["-i", f]), "-filter_complex", `${parts.map((_, k) => `[${k}:a]aresample=48000,aformat=channel_layouts=mono[a${k}]`).join(";")};${parts.map((_, k) => `[a${k}]`).join("")}concat=n=${parts.length}:v=0:a=1[o]`, "-map", "[o]", "-c:a", "pcm_s16le", files[i]);
+    } finally { for (const f of parts) rmSync(f, { force: true }); } } };
+  const ended = await Promise.allSettled([one(), one(), one()]), bad = ended.find((e) => e.status === "rejected");
+  if (bad) { for (const f of files) rmSync(f, { force: true }); throw (bad as PromiseRejectedResult).reason; }
+  insert("ai_usage", { profile_id: p.id, purpose: "voice", model: x.name, input: lines.join("\n").length, output: 0, usd: 0 });
+  return files;
+}
+
+export type Turn = { who: string; lines: string[] };
+const ROLE = /^(\p{Lu}[\p{Lu} ]{1,20}):\s*(.+)$/u;
+/** A scene is written as "OWNER: words". A line without a name belongs to the one before. Empty when there are no names. */
+export function turnsOf(text: string): Turn[] {
+  const out: Turn[] = [];
+  for (const x of text.split(/\n+/).map((t) => t.trim())) { const m = ROLE.exec(x), lines = voiceLines(m ? m[2] : x); if (!lines.length) continue; if (!m && !out.length) return []; if (m && m[1] !== out.at(-1)?.who) out.push({ who: m[1], lines }); else out.at(-1)!.lines.push(...lines); }
+  return out;
+}
+export const rolesOf = (text: string) => [...new Set(turnsOf(text).map((t) => t.who))];
+/** The words without the names. */
+export const unnamed = (text: string) => (turnsOf(text).length ? text.split("\n").map((x) => ROLE.exec(x.trim())?.[2] ?? x).join("\n") : text);
+
 /** The words to speak: what stands in quotes in the SCRIPT part. Directions and screen text stay out. */
 export function spoken(script: string) {
   const all = script.split("\n"), a = all.findIndex((x) => /^\W*SCRIPT\W*$/.test(x.trim()));
   const rest = all.slice(a + 1), z = rest.findIndex((x) => /^\W*(SOUND|MUSIC|SHOT NOTES|CAPTION|CTA|HASHTAGS)\W*$/.test(x.trim()));
   const part = (z < 0 ? rest : rest.slice(0, z)).map((x) => x.trim()).filter((x) => x && !BLANK.test(x)), quoted = part.flatMap((x) => /^["“](.+)["”]$/.exec(x)?.[1] ?? []);
   if (quoted.length || a < 0) return quoted.join("\n");
+  // A scene: every line has a name. Two timed directions in a row mean a moment where nobody speaks.
+  const scene = part.flatMap((x, i) => (ROLE.test(x) ? [x] : /^\[\d/.test(x) && /^\[\d/.test(part[i + 1] ?? "") ? ["..."] : []));
+  if (scene.some((x) => x !== "...")) return scene.join("\n");
   // A plain monologue: no quotes, no speaker names, no directions. Anything else is left for the person to pick.
   return part.some((x) => /^[^.?!,"“]{1,60}:|^\d+\s*-\s*\d+\s*s|^[[(]/.test(x)) ? "" : part.join("\n");
 }
@@ -173,16 +204,21 @@ export type Pace = keyof typeof PACES;
 export type Beat = { s: number; e: number; speed: number; gap: number };
 /** How a voice should flow: as fast as the livelier references, even from line to line, and with pauses that follow the meaning.
  *  want is words a second with the pauses in it. No line is changed by more than a listener would accept. */
-export function flow(lines: { s: number; e: number; text: string }[], text: string, want: number, pace: Pace = "auto"): Beat[] {
+export function flow(lines: { s: number; e: number; text: string; who?: string }[], text: string, want: number, pace: Pace = "auto"): Beat[] {
   const ends = new Set(text.split(/\n+/).map((x) => voiceLines(x).at(-1)).filter(Boolean)), count = lines.map((x) => x.text.split(/\s+/).length), short = (i: number) => count[i] <= 3;
-  const gap = lines.map((x, i): number => { if (i === lines.length - 1) return 0; const t = x.text.replace(/["'”’]+$/, "");
+  const scene = lines.some((x) => x.who), top = scene ? 1.3 : 1.2;
+  const said = text.split(/\n+/), held = new Set(said.flatMap((x, i) => (/^\s*(\.{3}|…)\s*$/.test(said[i + 1] ?? "") ? [voiceLines(x).at(-1)] : []))); // "..." on its own line is a held silence
+  const gap = lines.map((x, i): number => { if (i === lines.length - 1) return 0; if (held.has(x.text)) return scene ? 0.7 : 0.9;
+    // People in a scene answer each other at once.
+    if (scene && x.who !== lines[i + 1].who) return 0.16; if (scene && /(\.{3}|…)$/.test(x.text)) return 0.12;
+    const t = x.text.replace(/["'”’]+$/, "");
     if (!/[.!?।]$/.test(t)) return /[,;:]$/.test(t) ? 0.14 : 0.05; // the same sentence goes on
     if (ends.has(x.text)) return 0.42; if (t.endsWith("?")) return short(i) ? 0.3 : 0.36; return short(i + 1) ? 0.32 : 0.2; });
   const own = lines.map((x) => Math.max(0.15, x.e - x.s)), rate = lines.map((x, i) => beats(x.text) / own[i]), mid = [...rate].sort((a, b) => a - b)[Math.floor(rate.length / 2)] || 1;
   // Long lines are pulled halfway to the middle speed. A short line keeps its own feeling.
   const even = lines.map((_, i) => (count[i] >= 5 ? Math.min(1.1, Math.max(0.92, Math.sqrt(mid / rate[i]))) : 1));
-  const talk = own.reduce((a, x, i) => a + x / even[i], 0), room = count.reduce((a, x) => a + x, 0) / want - gap.reduce((a: number, x) => a + x, 0), all = Math.min(1.14, Math.max(1, talk / Math.max(1, room))) * PACES[pace];
-  return lines.map((x, i) => ({ s: x.s, e: x.e, speed: Math.min(1.2, Math.max(0.88, Math.round(all * even[i] * 1000) / 1000)), gap: Math.round((gap[i] / (pace === "quick" ? 1.15 : pace === "calm" ? 0.85 : 1)) * 1000) / 1000 }));
+  const talk = own.reduce((a, x, i) => a + x / even[i], 0), room = count.reduce((a, x) => a + x, 0) / want - gap.reduce((a: number, x) => a + x, 0), all = Math.min(scene ? 1.28 : 1.14, Math.max(1, talk / Math.max(1, room))) * PACES[pace];
+  return lines.map((x, i) => ({ s: x.s, e: x.e, speed: Math.min(top, Math.max(0.88, Math.round(all * even[i] * 1000) / 1000)), gap: Math.round((gap[i] / (pace === "quick" ? 1.15 : pace === "calm" ? 0.85 : 1)) * 1000) / 1000 }));
 }
 /** Where a new take of one line goes: the old recording is kept up to a and from z on, and everything after moves along. */
 export function splice<T extends { s: number; e: number }>(lines: T[], n: number, length: number, take: number, air = 0.15) {

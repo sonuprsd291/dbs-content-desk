@@ -19,7 +19,7 @@ import * as C from "./content.ts";
 import * as A from "./archive.ts";
 import * as H from "./hub.ts";
 import * as V from "./video.ts";
-import { PACES, SERVICES, currentService, hasKey, removeVoiceKey, saveVoiceKey, servicesFor, useService } from "./voice.ts";
+import { PACES, SERVICES, currentService, hasKey, removeVoiceKey, rolesOf, saveVoiceKey, servicesFor, useService } from "./voice.ts";
 import { GATES } from "./write.ts";
 import { addQuestions, goodThemes, newName, resume, warnings, work } from "./pipeline.ts";
 
@@ -318,7 +318,9 @@ async function editVideo(r: any, b: any) {
     if (!text) throw new Bad("Write the words to speak first."); if (BLANK.test(text)) throw new Bad("Fill in the [ADD: ...] parts first."); 
     if (!Object.hasOwn(SERVICES, api)) throw new Bad("Choose a voice service."); if (!hasKey(api)) throw new Bad(`Add your ${SERVICES[api].name} key in Settings first.`);
     if (!SERVICES[api].voices(one("SELECT language FROM profiles WHERE id=?", r.profile_id).language).some((x) => x[0] === name)) throw new Bad("Choose a voice.");
-    L.job(key, "Making the voice", then(() => V.makeVoice(id, text, api, name, L.step(key)))); return { ok: true };
+    const roles = rolesOf(text), ok = SERVICES[api].voices(one("SELECT language FROM profiles WHERE id=?", r.profile_id).language).map((x) => x[0]);
+    const cast = roles.length ? Object.fromEntries(roles.map((x) => { const v = str(b.voice.cast?.[x] ?? name, 60); if (!ok.includes(v)) throw new Bad(`Choose a voice for ${x}.`); return [x, v]; })) : undefined;
+    L.job(key, cast ? "Making the voices" : "Making the voice", then(() => V.makeVoice(id, text, api, name, L.step(key), cast))); return { ok: true };
   }
   if (b.hear) { L.job(key, "Listening to every line", () => V.checkVoice(id, L.step(key))); return { ok: true }; }
   if (b.again !== undefined) {

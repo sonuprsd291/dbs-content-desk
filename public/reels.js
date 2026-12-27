@@ -191,6 +191,8 @@ function shotsPart(c, r, save, busy) {
 export const NOTE = { google: "Free within Google's limits, no card needed.", sarvam: "Made for Indian languages. ₹100 free credit, then ₹20 for 10,000 letters.", eleven: "Needs a paid plan. The free plan does not work here." };
 const SCENE = { words: "Big words", draw: "Drawing", chat: "Messages", list: "List", compare: "Two things compared", dots: "Dots", count: "Number" };
 const sender = (c, r) => (b) => async () => { await call(`/api/reels/${r.id}/video`, b); await c.refresh(true); };
+/** The people in a scene, written as "OWNER: words". */
+const rolesOf = (t) => { const first = t.split("\n").find((x) => /\p{L}/u.test(x)) ?? "", R = /^\s*(\p{Lu}[\p{Lu} ]{1,20}):\s*\S/u; return R.test(first) ? [...new Set(t.split("\n").flatMap((x) => R.exec(x)?.[1] ?? []))] : []; };
 /** The AI voice: listen, speed, words. */
 function voicePart(c, r, save, busy) {
   const v = r.video, to = sender(c, r), V0 = v?.clips.find((x) => x.voice), words = h("textarea", { rows: 7, maxLength: 3000 }, V0?.voice.text ?? r.voiceStart.text), all = c.s.voices;
@@ -198,10 +200,12 @@ function voicePart(c, r, save, busy) {
   const choice = () => {
     const x = all.find((y) => y.id === api.value), last = (V0?.voice.api === x.id && V0.voice.name) || r.voiceStart.last[x.id];
     if (!x.key) return [h("p", { className: "soft" }, NOTE[x.id]), h("div", { className: "row" }, h("button", { className: "btn addkey", onclick: act(async () => { await call("/api/settings/key", { voice: true, api: x.id, use: true }); await c.settings(); }) }, `Add a ${x.name} key`))];
-    const who = h("select", null, x.voices.map(([id, t]) => h("option", { value: id, selected: id === last }, t)));
-    return [h("label", { className: "field" }, h("span", null, "Voice"), who), h("div", { className: "row", hidden: !V0 && r.stage === "approved" }, h("button", { className: "btn", id: "makevoice", disabled: busy, onclick: act(async () => { if (!words.value.trim()) return words.focus(); document.activeElement?.blur(); await to({ voice: { text: words.value, api: x.id, name: who.value } })(); }) }, V0 ? "Make the voice again" : "Make the voice"))];
+    const list = (on) => h("select", null, x.voices.map(([id, t]) => h("option", { value: id, selected: id === on }, t))), who = list(last), roles = rolesOf(words.value), used = [last ?? x.voices[0][0]];
+    // A scene: the voice used before stays for you, and every other person gets one that is still free.
+    const cast = roles.map((n) => { const old = V0?.voice.api === x.id && V0.voice.cast?.[n], had = x.voices.some(([id]) => id === old) && old, me = /^(AAP|YOU|ME|HOST)$/.test(n), on = had || (me ? used[0] : [...x.voices].reverse().find(([id]) => !used.includes(id))?.[0] ?? used[0]); used.push(on); return [n, list(on)]; });
+    return [...(cast.length ? [h("p", { className: "soft" }, "This script has more than one person. Choose a voice for each."), ...cast.map(([n, e]) => h("label", { className: "field" }, h("span", null, n), e))] : [h("label", { className: "field" }, h("span", null, "Voice"), who)]), h("div", { className: "row", hidden: !V0 && r.stage === "approved" }, h("button", { className: "btn", id: "makevoice", disabled: busy, onclick: act(async () => { if (!words.value.trim()) return words.focus(); document.activeElement?.blur(); await to({ voice: { text: words.value, api: x.id, name: who.value, cast: Object.fromEntries(cast.map(([n, e]) => [n, e.value])) } })(); }) }, V0 ? "Make the voice again" : cast.length ? "Make the voices" : "Make the voice"))];
   };
-  const pick2 = h("div", { className: "field" }); pick2.append(...choice());
+  const pick2 = h("div", { className: "field" }); pick2.append(...choice()); let was = String(rolesOf(words.value)); words.oninput = () => { const now = String(rolesOf(words.value)); if (now !== was) { was = now; pick2.replaceChildren(...choice()); } };
   const maker2 = [h("label", { className: "field" }, h("span", null, "Voice service"), api), h("label", { className: "field" }, h("span", null, "Words to speak"), words), pick2];
   const player = V0 && h("audio", { src: `/cut/${r.id}/voice?${V0.voice.file}`, controls: true, preload: "metadata", style: { width: "100%" } }), ck = V0?.voice.check;
   const listen = (t) => h("div", { className: "row" }, h("button", { className: "btn link", disabled: busy, onclick: act(to({ hear: true })) }, t));

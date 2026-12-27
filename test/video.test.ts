@@ -119,3 +119,11 @@ test("a new take of one line takes only its own place, and later lines move with
   assert.ok(x.lines[1].s > L[0].e && x.lines[2].s > x.lines[1].e); assert.ok(Math.abs(x.lines[2].s - L[2].s - (x.length - 4.2)) < 1e-9);
   const first = A.splice(L, 0, 4.2, 1), last = A.splice(L, 2, 4.2, 1); assert.equal(first.a, 0); assert.equal(last.z, 4.2); assert.ok(last.length > last.lines[2].e);
 });
+test("a scene gives every person their own turns, and a held silence stays", () => {
+  const s = "SCRIPT\nOne man plays both.\n[0-2s, stall]\nHELPER: Koi bhi chalegi.\n[2-3s, he writes]\n[3-5s, stall]\nHELPER: Kaam hai kya?\n[5-6s, office]\nOWNER: Bhai, nahi! Bas.\n[The word appears]\n\nSOUND\nx", t = A.spoken(s);
+  assert.equal(t, "HELPER: Koi bhi chalegi.\n...\nHELPER: Kaam hai kya?\nOWNER: Bhai, nahi! Bas."); assert.deepEqual(A.rolesOf(t), ["HELPER", "OWNER"]);
+  assert.deepEqual(A.turnsOf(t), [{ who: "HELPER", lines: ["Koi bhi chalegi.", "Kaam hai kya?"] }, { who: "OWNER", lines: ["Bhai, nahi!", "Bas."] }]);
+  assert.doesNotMatch(A.unnamed(t), /HELPER|OWNER/); assert.deepEqual(A.turnsOf("Only words. FREE: yes"), []); assert.equal(A.unnamed("Plain words."), "Plain words.");
+  let at = 0; const L = A.turnsOf(t).flatMap((x: any) => x.lines).map((text: string) => { const x = { s: at, e: at + 1, text }; at += 1.4; return x; }), f = A.flow(L, A.unnamed(t), 3); assert.ok(f[0].gap > 0.8 && f[1].gap < 0.5);
+  const T = A.turnsOf(t).flatMap((x: any) => x.lines.map((text: string) => ({ text, who: x.who }))).map((x: any, i: number) => ({ ...x, s: i * 1.6, e: i * 1.6 + 1.2 })), q = A.flow(T, A.unnamed(t), 3); assert.ok(q[0].gap >= 0.6 && q[1].gap < 0.2 && q.every((x: any) => x.speed <= 1.3));
+});
