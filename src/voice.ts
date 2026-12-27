@@ -180,6 +180,12 @@ export function flow(lines: { s: number; e: number; text: string }[], text: stri
   const talk = own.reduce((a, x, i) => a + x / even[i], 0), room = count.reduce((a, x) => a + x, 0) / want - gap.reduce((a: number, x) => a + x, 0), all = Math.min(1.14, Math.max(1, talk / Math.max(1, room))) * PACES[pace];
   return lines.map((x, i) => ({ s: x.s, e: x.e, speed: Math.min(1.2, Math.max(0.88, Math.round(all * even[i] * 1000) / 1000)), gap: Math.round((gap[i] / (pace === "quick" ? 1.15 : pace === "calm" ? 0.85 : 1)) * 1000) / 1000 }));
 }
+/** Where a new take of one line goes: the old recording is kept up to a and from z on, and everything after moves along. */
+export function splice<T extends { s: number; e: number }>(lines: T[], n: number, length: number, take: number, air = 0.15) {
+  const x = lines[n], p = lines[n - 1], q = lines[n + 1], a = p ? p.e + Math.min(0.1, Math.max(0, x.s - p.e) / 2) : 0, z = q ? q.s - Math.min(0.05, Math.max(0, q.s - x.e) / 2) : length;
+  const s = a + air, move = s + take + air - z;
+  return { a, z, air, length: length + move, lines: lines.map((l, i) => (i < n ? l : i === n ? { ...l, s, e: s + take } : { ...l, s: l.s + move, e: l.e + move })) };
+}
 export async function pauses(file: string): Promise<Gap[]> {
   const t = await sh("ffmpeg", ["-hide_banner", "-v", "error", "-i", file, "-af", "silencedetect=n=-38dB:d=0.12,ametadata=print:file=-", "-f", "null", "-"]);
   const s = [...t.matchAll(/silence_start=([\d.]+)/g)].map((m) => +m[1]), e = [...t.matchAll(/silence_end=([\d.]+)/g)].map((m) => +m[1]);

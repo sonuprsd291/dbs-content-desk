@@ -10,8 +10,8 @@ import { DATA } from "./db.ts";
 import { ff, sh } from "./media.ts";
 
 export const MODEL = path.join(DATA, "models", "ggml-large-v3-turbo-q5_0.bin");
-export type Unclear = { n: number; heard: string };
-/** unclear counts lines from 0. note says why a check could not be done. */
+export type Unclear = { n: number; heard: string; tried?: boolean };
+/** tried: it was recorded again and did not get clearer. unclear counts lines from 0. note says why a check could not be done. */
 export type Check = { unclear: Unclear[]; note?: string };
 type Line = { s: number; e: number; text: string };
 

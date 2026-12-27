@@ -14,7 +14,7 @@ import { hear, type Check } from "./hear.ts";
 import { ff, normalise, probe, sh, transcribe } from "./media.ts";
 import { askOf, pickLocale } from "./pipeline.ts";
 import { FONTS, KINDS, art, baseCss, captionCss, ending, esc, ground as floor, hook as opening, n3, scene as drawScene, type Hit, type Part, type Said, type Scene } from "./scenes.ts";
-import { type Pace, SERVICES, align, flow, currentService, pauses, speak, spoken, useService, voiceLines } from "./voice.ts";
+import { type Pace, SERVICES, align, splice, flow, currentService, pauses, speak, spoken, useService, voiceLines } from "./voice.ts";
 import { lessonText, type Learned } from "./write.ts";
 
 process.env.HYPERFRAMES_NO_TELEMETRY = "1";
@@ -41,7 +41,7 @@ export const videoOf = (r: any): Video | null => {
 const load = (id: number) => videoOf(one("SELECT video FROM reels WHERE id=?", id)) ?? structuredClone(EMPTY);
 const store = (id: number, v: Video) => patch("reels", id, { video: JSON.stringify(v) });
 /** What the screen needs. Word times stay on the server. */
-export const forScreen = (v: Video | null) => v && { ...v, clips: v.clips.map((c) => ({ id: c.id, voice: c.voice && { ...c.voice, from: undefined, file: c.file, check: c.voice.check && { note: c.voice.check.note, unclear: c.voice.check.unclear.flatMap((x) => { const l = linesOf(c)[x.n]; return l ? [{ at: l.s, text: l.text, heard: x.heard }] : []; }) } }, name: c.name, ready: c.ready, length: c.length, talks: c.lines.length > 0 })), items: v.items.map((x) => { const g = find(v, x.id); return { ...x, from: g ? g.clip.name : "", secs: g ? g.src.e - g.src.s : 0 }; }) };
+export const forScreen = (v: Video | null) => v && { ...v, clips: v.clips.map((c) => ({ id: c.id, voice: c.voice && { ...c.voice, from: undefined, file: c.file, check: c.voice.check && { note: c.voice.check.note, unclear: c.voice.check.unclear.flatMap((x) => { const l = linesOf(c)[x.n]; return l ? [{ n: x.n, tried: x.tried, at: l.s, text: l.text, heard: x.heard }] : []; }) } }, name: c.name, ready: c.ready, length: c.length, talks: c.lines.length > 0 })), items: v.items.map((x) => { const g = find(v, x.id); return { ...x, from: g ? g.clip.name : "", secs: g ? g.src.e - g.src.s : 0 }; }) };
 
 // ---------- pure parts, tested ----------
 /** Line ids are "clip-line", for example 2-0. A silent clip is one line that lasts up to 4 seconds. */
@@ -403,14 +403,54 @@ export async function setPace(id: number, pace: Pace, say: Say) {
   say("Setting the speed and the pauses"); await shape(id, v, r.p, pace); v.stale = !!v.at; store(id, v); await checkVoice(id, say);
   if (v.items.some((x) => !x.off)) await finish(id, undefined, undefined, say);
 }
+/** The voice over a brand-coloured picture that shows where no clip does. */
+async function overPicture(p: any, sound: string, length: number, out: string) {
+  const g = ground(brandOf(p)), c = (x: string) => "0x" + x.replace("#", "");
+  await ff("-f", "lavfi", "-i", `gradients=s=${W}x${H}:c0=${c(g.a)}:c1=${c(g.z)}:x0=0:y0=0:x1=${W}:y1=${H}:n=2:speed=0.00001:r=${FPS}:d=${n3(length)}`, "-i", sound, "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p", "-ar", "48000", "-ac", "2", "-c:a", "aac", "-b:a", "192k", "-shortest", out);
+}
+/** How loud the middle of the talking is, in dB. */
+async function loudness(file: string, s: number, e: number) {
+  const t = await sh("ffmpeg", ["-hide_banner", "-v", "error", "-ss", n3(s), "-to", n3(e), "-i", file, "-vn", "-af", "astats=metadata=1:reset=0,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-", "-f", "null", "-"].map(String));
+  return Number(/.*RMS_level=(\S+)\s*$/.exec(t.trim())?.[1]);
+}
+/** Records one line again and puts it in the place of the old one. It is listened to first: when two takes are not clearer, the old line stays. */
+export async function sayAgain(id: number, n: number, say: Say) {
+  const p = one("SELECT p.* FROM profiles p JOIN reels r ON r.profile_id=p.id WHERE r.id=?", id), dir = dirOf(id), v = load(id), c = voiceOf(v); if (!c) throw new Error("Make the voice first.");
+  const from = c.voice!.from ?? { file: c.file, length: c.length, lines: c.lines }, line = from.lines[n], old = path.join(dir, from.file); if (!line) throw new Error("This line is not there any more.");
+  const raw = path.join(dir, "take.wav"), joined = path.join(dir, "joined.wav"), file = `voice-${Date.now()}.mp4`;
+  try {
+    // The lines before and after are spoken too, so it keeps the feeling it has in the script. Only this line is used.
+    const first = Math.max(0, n - 1), around = from.lines.slice(first, n + 2), k = n - first;
+    let take: { s: number; e: number } | null = null, prev = 0, next = 0;
+    for (let i = 0; i < 2 && !take; i++) {
+      say(i ? "Trying that line once more" : "Saying that line again"); await speak(p, c.voice!.api ?? currentService(), around.map((x) => x.text), c.voice!.name, raw);
+      const m = await probe(raw), heard = align(around.map((x) => x.text), await pauses(raw), m.duration), at = heard[k]; if (!m.audio || at.e - at.s < 0.15) continue;
+      next = heard[k + 1]?.s ?? m.duration; prev = heard[k - 1]?.e ?? 0;
+      say("Listening to it"); if (!(await hear(p.id, raw, heard, p.language)).unclear.some((x) => x.n === k)) take = at;
+    }
+    if (!take) { const now = load(id), x = voiceOf(now)?.voice?.check?.unclear.find((x) => x.n === n); if (x) x.tried = true; return store(id, now); }
+    // As loud as the lines around it.
+    const near = from.lines.map((x, i) => ({ x, i })).filter(({ x, i }) => i !== n && x.e - x.s > 0.8).sort((a, b) => Math.abs(a.i - n) - Math.abs(b.i - n)).slice(0, 5), loud = (await Promise.all(near.map(({ x }) => loudness(old, x.s, x.e)))).filter(Number.isFinite).sort((a, b) => a - b), mine = await loudness(raw, take.s, take.e);
+    const gain = loud.length && Number.isFinite(mine) ? Math.max(-9, Math.min(9, loud[Math.floor(loud.length / 2)] - mine)) : 0, j = splice(from.lines, n, from.length, take.e - take.s), air = j.air;
+    const lead = Math.min(0.05, Math.max(0, take.s - prev) / 2), tail = Math.min(0.1, Math.max(0, next - take.e) / 2), same = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo", parts = [
+      j.a > 0.01 ? `[0:a]atrim=0:${n3(j.a)},asetpts=PTS-STARTPTS,${same}` : "", `[1:a]atrim=${n3(take.s - lead)}:${n3(take.e + tail)},asetpts=PTS-STARTPTS,volume=${n3(gain)}dB,alimiter=limit=0.7:level=0,afade=t=in:d=0.01,pan=stereo|c0=c0|c1=c0,${same},adelay=${Math.round((air - lead) * 1000)}:all=1,apad=whole_dur=${n3(take.e - take.s + 2 * air)}`,
+      j.z < from.length - 0.01 ? `[0:a]atrim=${n3(j.z)}:${n3(from.length)},asetpts=PTS-STARTPTS,${same}` : ""].filter(Boolean);
+    await ff("-i", old, "-i", raw, "-filter_complex", `${parts.map((x, i) => `${x}[p${i}]`).join(";")};${parts.map((_, i) => `[p${i}]`).join("")}concat=n=${parts.length}:v=0:a=1[o]`, "-map", "[o]", "-c:a", "pcm_s16le", joined);
+    const length = (await probe(joined)).duration; await overPicture(p, joined, length, path.join(dir, file));
+    c.voice!.from = { file, length, lines: j.lines }; const before = c.file;
+    say("Setting the speed and the pauses"); await shape(id, v, p.id, c.voice!.pace ?? "auto"); v.stale = !!v.at; store(id, v);
+    for (const f of new Set([before, from.file])) await rm(path.join(dir, f), { force: true });
+  } finally { for (const f of [raw, joined]) await rm(f, { force: true }); }
+  await checkVoice(id, say);
+  if (v.items.some((x) => !x.off)) await finish(id, undefined, undefined, say);
+}
 export async function makeVoice(id: number, text: string, api: string, name: string, say: Say) {
   const p = one("SELECT p.* FROM profiles p JOIN reels r ON r.profile_id=p.id WHERE r.id=?", id), dir = dirOf(id), lines = voiceLines(text), raw = path.join(dir, "voice.wav"), file = `voice-${Date.now()}.mp4`;
   if (!lines.length) throw new Error("Write the words to speak first.");
   await mkdir(dir, { recursive: true });
   say("Making the voice"); await speak(p, api, lines, name, raw);
   const m = await probe(raw); if (!m.audio || m.duration < 0.5) throw new Error("The voice came back empty. Try again.");
-  const g = ground(brandOf(p)), c = (x: string) => "0x" + x.replace("#", "");
-  await ff("-f", "lavfi", "-i", `gradients=s=${W}x${H}:c0=${c(g.a)}:c1=${c(g.z)}:x0=0:y0=0:x1=${W}:y1=${H}:n=2:speed=0.00001:r=${FPS}:d=${n3(m.duration)}`, "-i", raw, "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p", "-ar", "48000", "-ac", "2", "-c:a", "aac", "-b:a", "192k", "-shortest", path.join(dir, file));
+  await overPicture(p, raw, m.duration, path.join(dir, file));
   const at = align(lines, await pauses(raw), m.duration), v = load(id), old = v.clips.find((x) => x.voice);
   // The new voice has other lines, so the plan made for the old one is gone.
   v.clips = [{ id: v.next++, name: "AI voice", file, ready: true, length: m.duration, voice: { api, name, text }, lines: at.map((x) => ({ ...x, words: [] })) }, ...v.clips.filter((x) => x !== old)];
@@ -419,6 +459,7 @@ export async function makeVoice(id: number, text: string, api: string, name: str
   await rm(raw, { force: true }); for (const f of [old?.file, old?.voice?.from?.file]) if (f) await rm(path.join(dir, f), { force: true });
   await checkVoice(id, say);
 }
+export const voiceApi = (id: number) => voiceOf(load(id))?.voice?.api ?? currentService();
 export const voiceStart = (r: any) => ({ text: spoken(r.script), api: currentService(), last: Object.fromEntries(Object.keys(SERVICES).map((x) => [x, setting(`voice_${r.profile_id}_${x}`)])) });
 export type Say = (t: string) => void;
 export async function make(id: number, how: string, say: Say) {

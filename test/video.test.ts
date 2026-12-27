@@ -111,3 +111,9 @@ test("a voice is listened to in short pieces of whole lines, and no line is left
   const { pieces } = await import("../src/hear.ts"), L = [2, 3, 3, 3, 12, 1, 1, 1, 1, 1].reduce((a: any[], d) => { const s = a.at(-1)?.e ?? 0; return [...a, { s, e: s + d, text: "x" }]; }, []), g = pieces(L);
   assert.deepEqual(g.flat(), L.map((_: any, i: number) => i)); assert.ok(g.every((x) => x.length === 1 || (x.length <= 4 && L[x.at(-1)!].e - L[x[0]].s <= 9))); assert.deepEqual(pieces([]), []);
 });
+test("a new take of one line takes only its own place, and later lines move with it", () => {
+  const L = [{ s: 0, e: 1 }, { s: 1.5, e: 2.5 }, { s: 3, e: 4 }], x = A.splice(L, 1, 4.2, 2);
+  assert.deepEqual(x.lines[0], L[0]); assert.ok(x.a >= 1 && x.a <= 1.5 && x.z >= 2.5 && x.z <= 3); assert.ok(Math.abs(x.lines[1].e - x.lines[1].s - 2) < 1e-9);
+  assert.ok(x.lines[1].s > L[0].e && x.lines[2].s > x.lines[1].e); assert.ok(Math.abs(x.lines[2].s - L[2].s - (x.length - 4.2)) < 1e-9);
+  const first = A.splice(L, 0, 4.2, 1), last = A.splice(L, 2, 4.2, 1); assert.equal(first.a, 0); assert.equal(last.z, 4.2); assert.ok(last.length > last.lines[2].e);
+});

@@ -290,6 +290,11 @@ async function editVideo(r: any, b: any) {
     L.job(key, "Making the voice", () => V.makeVoice(id, text, api, name, L.step(key))); return { ok: true };
   }
   if (b.hear) { L.job(key, "Listening to every line", () => V.checkVoice(id, L.step(key))); return { ok: true }; }
+  if (b.again !== undefined) {
+    const n = Number(b.again); if (!Number.isInteger(n) || n < 0) throw new Bad("Choose a line.");
+    const api = V.voiceApi(id); if (!hasKey(api)) throw new Bad(`Add your ${SERVICES[api].name} key in Settings first.`);
+    L.job(key, "Saying that line again", () => V.sayAgain(id, n, L.step(key))); return { ok: true };
+  }
   if (b.pace) { if (!Object.hasOwn(PACES, b.pace)) throw new Bad("Unknown speed."); L.job(key, "Setting the speed and the pauses", () => V.setPace(id, b.pace, L.step(key))); return { ok: true }; }
   if (b.hand) { L.job(key, "Making the video from the editor", () => V.fromEditor(id, L.step(key))); return { ok: true }; }
   if (b.save) {
