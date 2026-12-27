@@ -1,3 +1,4 @@
+import { archiveView, putAway } from "./archive.js";
 import { brandView, brandSteps, pickFile, thumbUrl } from "./brand.js";
 import { TYPE, calendarView, hubCard, schedule, sentLine } from "./calendar.js";
 import { BAR, MENU, counts, follow, ideasView, isKey, isList, land, listPage, pages, partFor, things, todayView } from "./desk.js";
@@ -65,7 +66,7 @@ function draw() {
   app.replaceChildren(
     h("header", { className: "top phone" }, h("div", null, who(), h("span", { className: "spacer" }), mode(), gear())),
     h("aside", { className: "side" }, brand(), nav, bar, h("div", { className: "week" }, h("span", null, h("b", null, `${done} of ${goal}`), " posted this week"), goalBar(done, goal), pages(s).length ? h("span", { className: "pageline" }, `Reels live: ${pages(s).map((p) => `${p.name} ${p.posted}/${p.all}`).join(", ")}`) : null), h("div", { className: "foot" }, who(), mode(), gear())),
-    h("main", { className: fresh && !document.hidden ? "enter" : "" }, tab === "brand" ? brandView(ctx()) : tab === "plan" ? calendarView(ctx()) : tab === "ideas" ? ideasView(ctx(), answerView) : isList(tab) ? listPage(ctx(), postView, tab === "check" ? working() : null) : tab === "today" ? todayView(ctx()) : learnView(ctx())));
+    h("main", { className: fresh && !document.hidden ? "enter" : "" }, tab === "brand" ? brandView(ctx()) : tab === "plan" ? calendarView(ctx()) : tab === "ideas" ? ideasView(ctx(), answerView) : isList(tab) ? listPage(ctx(), postView, tab === "check" ? working() : null) : tab === "archive" ? archiveView(ctx()) : tab === "today" ? todayView(ctx()) : learnView(ctx())));
   const list = document.querySelector(".desk-list"); if (list && had) list.scrollTop = scroll ?? 0;
   const at = list?.querySelector("[aria-current=true]"); // the open item stays in sight
   if (at && list.scrollHeight > list.clientHeight) { const a = at.getBoundingClientRect(), b = list.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) list.scrollTop += a.top - b.top - 60; }
@@ -149,8 +150,7 @@ function postView(p) {
   const card = h("article", { className: "card review" + (p.type === "reel" && p.render === "ready" ? "" : " wide") }, media(p),
     h("div", { className: "body" }, h("span", { className: "tag" }, `${TYPE[p.type]}${p.length ? `, ${mmss(p.length)}` : ""}`), p.due ? h("p", { className: "soft" }, `${p.day_name ? `For ${p.day_name}. ` : ""}Post it on ${dayText(p.due)}.`) : null, p.type === "video" ? h("h2", null, p.title) : null, p.warn.map((w) => h("p", { className: "warn" }, w)), h("p", { className: "caption" }, p.caption), p.type === "story" && p.body ? h("p", { className: "soft caption" }, `Stickers\n${p.body}`) : null, working2(p),
       h("div", { className: "row actions" }, h("button", { className: "btn main grow", disabled: p.render !== "ready", onclick: decide("kept", "Kept. It is in Publish now.", 0, 60) }, "Keep"),
-        h("button", { className: "btn", onclick: () => { editing = p.id; draw(); scrollTo(0, 0); } }, "Change"),
-        h("button", { className: "btn link", onclick: decide("dropped", "Dropped.", -80, 0) }, "Drop"))));
+        h("button", { className: "btn", onclick: () => { editing = p.id; draw(); scrollTo(0, 0); } }, "Change"))));
   return card;
 }
 const working2 = (p) => (s.jobs[`post:${p.id}`] ? working1(ctx(), `post:${p.id}`) : null);
@@ -222,7 +222,7 @@ function openDialog(...kids) {
 const closer = () => h("button", { className: "btn", onclick: () => dlg.close() }, "Close");
 function chooseProfile() {
   openDialog(h("h2", null, "Profiles"), s.profiles.map((p) => h("button", { className: "pick", ariaCurrent: String(p.id === s.profile.id), onclick: act(async () => { localStorage.profile = p.id; dlg.close(); editing = null; await refresh(true); }) }, dot(p), h("span", null, p.name))),
-    h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => openDialog(h("h2", null, "Add a profile"), profileForm(null, saved)) }, "Add a profile"), h("button", { className: "btn", onclick: () => openDialog(h("h2", null, `Edit ${s.profile.name}`), profileForm(s.profile, saved)) }, `Edit ${s.profile.name}`)));
+    h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => openDialog(h("h2", null, "Add a profile"), profileForm(null, saved)) }, "Add a profile"), h("button", { className: "btn", onclick: () => openDialog(h("h2", null, `Edit ${s.profile.name}`), profileForm(s.profile, saved)) }, `Edit ${s.profile.name}`), s.profiles.length > 1 ? h("button", { className: "btn link", onclick: act(async () => { const x = { kind: "profile", id: s.profile.id, title: s.profile.name }; dlg.close(); await putAway(ctx(), [x]); }) }, `Archive ${s.profile.name}`) : null));
 }
 const saved = async (id) => { localStorage.profile = id; dlg?.close(); await refresh(true); toast("Saved."); if (!s.brand.ready) go("brand"); };
 function profileForm(p, done) {

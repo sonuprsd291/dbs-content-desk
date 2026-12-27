@@ -35,7 +35,7 @@ export function planView(c) {
     if (!s.brand.ready) return null;
     return h("button", { className: "btn", onclick: set(x.key, { make: true }, "Your post is being made.") }, p ? "Make it again" : "Make it now");
   };
-  const note = (x) => (x.post && x.post.status !== "dropped" ? "" : x.post ? "You dropped this one." : !s.brand.ready || x.need ? "" : x.make_on <= today() ? "It is made next." : `Made by itself on ${day(x.make_on)}.`);
+  const note = (x) => (x.post && x.post.status !== "dropped" ? "" : x.post ? "You removed this one." : !s.brand.ready || x.need ? "" : x.make_on <= today() ? "It is made next." : `Made by itself on ${day(x.make_on)}.`);
   const row = (x) => h("article", { className: "day" }, h("div", { className: "date" }, h("b", null, x.date.slice(8)), h("span", null, new Date(x.date + "T00:00").toLocaleDateString("en-IN", { month: "short" }))),
     h("div", { className: "field" }, h("div", null, h("h3", null, x.name), h("p", { className: "soft small" }, `Post it ${x.post_on === today() ? "today" : `on ${day(x.post_on)}`}${x.or ? `. Some calendars say ${day(x.or)}` : x.unsure ? ". Check this date nearer the day" : ""}`)),
       x.hook ? h("p", { className: "hook" }, x.hook) : null, note(x) ? h("p", { className: "soft small" }, note(x)) : null,

@@ -370,7 +370,7 @@ const hasSound = async (f: string) => { const out = await sh("ffmpeg", ["-hide_b
 /** Speaks the words and puts them in as the one voice of this video, over a brand-coloured picture that shows where no clip does. */
 /** The livelier quarter of this client's references, in words a second. Between slow enough to follow and quick enough to stay. */
 export function livelyPace(profileId: number) {
-  const said = all("SELECT words, facts FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip'", profileId).flatMap((r) => { try { const n = String(r.words ?? "").split(/\s+/).filter(Boolean).length, d = JSON.parse(r.facts).length; return n > 25 && d > 5 ? [n / d] : []; } catch { return []; } }).sort((a, b) => a - b);
+  const said = all("SELECT words, facts FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived=''", profileId).flatMap((r) => { try { const n = String(r.words ?? "").split(/\s+/).filter(Boolean).length, d = JSON.parse(r.facts).length; return n > 25 && d > 5 ? [n / d] : []; } catch { return []; } }).sort((a, b) => a - b);
   return Math.min(3.3, Math.max(2.9, said.length >= 4 ? said[Math.floor(said.length * 0.75)] : 3.1));
 }
 /** Sets speed and pauses of the AI voice. The first recording is kept, so this can be done again for free and never adds up. */

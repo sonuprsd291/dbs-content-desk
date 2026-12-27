@@ -15,6 +15,7 @@ import * as L from "./learn.ts";
 import { PARTS as LOOK, colours } from "./look.ts";
 import * as R from "./reels.ts";
 import * as C from "./content.ts";
+import * as A from "./archive.ts";
 import * as H from "./hub.ts";
 import * as V from "./video.ts";
 import { PACES, SERVICES, currentService, hasKey, removeVoiceKey, saveVoiceKey, servicesFor, useService } from "./voice.ts";
@@ -103,7 +104,7 @@ const localDay = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 600
 const monday = (d: Date) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 
 async function state(profileId: number, open: { reel?: number; ref?: number; learn?: string } = {}) {
-  const profiles = all("SELECT * FROM profiles WHERE workspace_id=1 ORDER BY id");
+  const profiles = all("SELECT * FROM profiles WHERE workspace_id=1 AND archived='' ORDER BY id");
   const p = profiles.find((x) => x.id === profileId) ?? profiles[0];
   if (!p) return { profiles: [], profile: null };
   const posted = all<{ posted_at: string }>("SELECT posted_at FROM posts WHERE profile_id=? AND status='posted' UNION ALL SELECT posted_at FROM reels WHERE profile_id=? AND stage='posted' AND posted_at IS NOT NULL", p.id, p.id);
@@ -113,14 +114,14 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
     const a = localDay(s), b = localDay(e);
     return { start: a, count: posted.filter((x) => x.posted_at >= a && x.posted_at < b).length };
   });
-  const questions = all("SELECT * FROM questions WHERE profile_id=? AND status='open' ORDER BY source!='day', id", p.id), refs = L.refCards(p.id), reel = open.reel ? one("SELECT * FROM reels WHERE id=? AND profile_id=?", open.reel, p.id) : null, ref = open.ref ? one("SELECT * FROM refs WHERE id=? AND profile_id=?", open.ref, p.id) : null;
+  const questions = all("SELECT * FROM questions WHERE profile_id=? AND status='open' ORDER BY source!='day', id", p.id), refs = L.refCards(p.id), reel = open.reel ? one("SELECT * FROM reels WHERE id=? AND profile_id=?", open.reel, p.id) : null, ref = open.ref ? one("SELECT * FROM refs WHERE id=? AND profile_id=? AND archived=''", open.ref, p.id) : null;
   return {
     profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), profile: { ...p, guide_text: "", guide: p.guide_text.length }, questions, refs, brand: await readiness(p), products: productsOf(p.id), plan: await planOf(p),
     like: questions[0] ? closeRefs(p.id, questions[0].text, 1)[0] ?? null : null,
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
-    posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
+    posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
     hub: { on: H.hubOn(), linked: !!p.hub_id, ...H.hubCalendar(p) }, weeks, themes: goodThemes(p.id), reels: R.reelCards(p.id), skills: L.skillsOf(p.id), jobs: L.jobsOf(), results: L.results(p.id),
-    reel: reel ? R.reelFull(reel) : null, ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), look: { ...L.lookOf(p), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: LOOK }, canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), ideas: R.storedIdeas(p, 12), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(),
+    reel: reel ? R.reelFull(reel) : null, ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), look: { ...L.lookOf(p), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: LOOK }, canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), ideas: R.storedIdeas(p, 12), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(),
   };
 }
 const lanHost = () => Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal && /^(192\.168|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(i.address))?.address ?? "";
@@ -148,7 +149,7 @@ function editPost(post: any, b: any) {
   if (post.status === "plan") {
     if (b.topic !== undefined) { o.topic = str(b.topic, 300); o.title = o.topic.slice(0, 120); if (!o.topic) throw new Bad("Write the topic first."); }
     if (b.type !== undefined) { if (!Object.hasOwn(C.TYPES, b.type)) throw new Bad("Unknown kind."); o.type = b.type; }
-    if (b.status !== undefined && b.status !== "dropped") throw new Bad("Write it first.");
+    if (b.status !== undefined) throw new Bad("Write it first.");
   }
   if (Array.isArray(b.lines)) {
     // Only the words and on/off can change; times stay as recorded.
@@ -178,7 +179,7 @@ function editPost(post: any, b: any) {
   }
   if (redraw) { o.render = "queued"; o.rev = post.rev + 1; }
   if (b.status !== undefined) {
-    if (!["check", "kept", "dropped", "posted"].includes(b.status)) throw new Bad("Unknown status.");
+    if (!["check", "kept", "posted"].includes(b.status)) throw new Bad("Unknown status.");
     if (["kept", "posted"].includes(b.status) && /\[ADD/i.test([o.title ?? post.title, o.caption ?? post.caption, o.slides ?? post.slides, o.body ?? post.body].join(" "))) throw new Bad("Fill in the part marked [ADD] first.");
     o.status = b.status;
     if (b.status === "posted") o.posted_at = post.posted_at || localDay(new Date());
@@ -195,10 +196,10 @@ const nice = (p: any, f: string) => `${p.title || p.type}`.slice(0, 50) + path.e
 /** The no-login page for one profile. The secret link is the only key. */
 async function clientRoutes(req: IncomingMessage, res: ServerResponse, url: URL) {
   const [, , token, what, id] = url.pathname.split("/");
-  const p = /^[0-9a-f]{32}$/.test(token ?? "") ? one("SELECT * FROM profiles WHERE token=?", token) : null;
+  const p = /^[0-9a-f]{32}$/.test(token ?? "") ? one("SELECT * FROM profiles WHERE token=? AND archived=''", token) : null;
   if (!p) throw new Bad("This link does not work any more. Ask for a new one.", 404);
   if (!what) return sendFile(req, res, path.join(PUBLIC, "client.html"));
-  const visible = () => all("SELECT * FROM posts WHERE profile_id=? AND status='kept' ORDER BY id DESC", p.id);
+  const visible = () => all("SELECT * FROM posts WHERE profile_id=? AND status='kept' AND archived='' ORDER BY id DESC", p.id);
   if (what === "media" && id) {
     if (!fileOf(visible(), id)) throw new Bad("Not found.", 404);
     return sendFile(req, res, path.join(MEDIA, id), "", "private, max-age=3600");
@@ -250,7 +251,6 @@ function schedule(table: "posts" | "reels", row: any, b: any) {
 async function editReel(r: any, action: string, b: any) {
   const id = r.id;
   if (b.script !== undefined) R.save(id, str(b.script, 20000));
-  if (action === "remove") { if (L.busy(`reel:${id}`)) throw new Bad("Wait until it is finished."); R.removeReel(id); await V.removeAll(id); return { ok: true }; }
   if (action === "video") return editVideo(r, b);
   if (action === "make") {
     if (!(b.step in R.LABEL)) throw new Bad("Unknown step.");
@@ -447,14 +447,15 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     saveProfile(b, id);
     return json(res, { id });
   }
+  if (what === "archive" || what === "erase") {
+    if (b.kind === "idea" && what === "archive") { const topic = str(b.topic, 1000); if (topic) A.hideIdea(need("profiles", Number(b.profile)).id, topic, !!b.back); return json(res, { ok: true }); }
+    const kind = b.kind, ids: number[] = [...new Set<number>((Array.isArray(b.ids) ? b.ids : []).map(Number))]; if (!A.isKind(kind) || !ids.length || ids.length > 400) throw new Bad("Choose something first.");
+    await plain(() => (what === "erase" ? A.erase(kind, ids) : A.archive(kind, ids, !!b.back))); return json(res, { ok: true });
+  }
   if (what === "products") { const q = need("products", id); if (action === "remove") removeProduct(id); else await plain(() => saveProduct(need("profiles", q.profile_id), b, id)); return json(res, { ok: true }); }
   if (what === "refs") {
     const r = need("refs", id);
-    if (action === "remove") {
-      if (L.busy(`ref:${id}`)) throw new Bad("It is being studied. Wait until that is done.");
-      if (r.key) setSetting(`noref:${r.profile_id}:${r.key}`, "1"); // so the folder does not bring it back
-      await L.removeRef(id);
-    } else if (action === "study") {
+    if (action === "study") {
       const pic = await stat(L.refFile(id, "sheet")).catch(() => null);
       if (!r.video && !pic && !r.link && !(aiOn() && r.words)) throw new Bad("Add its video or screenshots first.");
       if (!aiOn() && r.facts) throw new Bad("The full study needs Claude. Turn it on in Settings.");
@@ -487,7 +488,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (what === "posts") {
     const post = need("posts", id);
     if (action === "redo") {
-      if (!post.answer_id) throw new Bad("Drop this post and make it again from the Plan page.");
+      if (!post.answer_id) throw new Bad("Archive this post and make it again from the Plan page.");
       if (post.status !== "check") throw new Bad("Only a post you have not kept can be made again.");
       patch("answers", post.answer_id, { status: "queued" }); void work();
     } else if (action === "render") { patch("posts", id, { render: "queued" }); void work(); }
@@ -557,7 +558,7 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
     if (url.pathname === "/look/gsap.js") return await sendFile(req, res, V.previewFile("gsap.js"));
     const lk = /^\/look\/(\d+)\/(font|[0-3])$/.exec(url.pathname);
     if (lk) { const p = need("profiles", Number(lk[1])); if (lk[2] === "font") return await sendFile(req, res, V.previewFile("font", p)); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); return void res.end(V.preview(p, Number(lk[2]))); }
-    if (["/app.js", "/brand.js", "/plan.js", "/calendar.js", "/desk.js", "/learn.js", "/reels.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
+    if (["/app.js", "/brand.js", "/plan.js", "/calendar.js", "/desk.js", "/archive.js", "/learn.js", "/reels.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
     if (url.pathname.startsWith("/cut/")) {
       const [, , rid, k] = url.pathname.split("/"), r = need("reels", Number(rid)); if (!["video", "cover", "voice"].includes(k)) throw new Bad("Not found.", 404);
       return await sendFile(req, res, V.newestFile(r.id, k), url.searchParams.has("dl") ? `${r.topic.slice(0, 60)}.mp4` : "");

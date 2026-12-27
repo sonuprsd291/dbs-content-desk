@@ -1,3 +1,4 @@
+import { awayRow } from "./archive.js";
 import { act, call, h, icon, send, toast, working } from "./common.js";
 const num = (n) => (n == null ? "" : n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}K` : String(n));
 const tabs = (c) => h("div", { className: "seg" }, [["", "Instructions"], ["style", "Style"]].map(([k, t]) => h("label", null, h("input", { type: "radio", name: "learn", checked: (c.route[1] ?? "") === k, onchange: () => c.go(k ? "book/" + k : "book") }), h("span", null, t))));
@@ -67,7 +68,7 @@ function refView(c) {
     st ? h("section", { className: "card" }, h("h2", null, "What to do with it"), h("div", { className: "part" }, h("h3", null, "Borrow"), h("p", { className: "caption" }, st.borrow)), h("div", { className: "part" }, h("h3", null, "Why it works"), h("p", { className: "caption" }, st.working)), h("div", { className: "part" }, h("h3", null, "Where it loses people"), h("p", { className: "caption" }, st.weak)),
       h("p", { className: "soft small" }, `Claude's judgement out of 10: opening ${st.scores.hook}, holding attention ${st.scores.retention}, visuals ${st.scores.visual}, the ask ${st.scores.cta}.`)) : null,
     st?.ideas.length ? h("section", { className: "card" }, h("h2", null, `Ideas for ${s.profile.name}`), st.ideas.map((t) => h("div", { className: "row off" }, h("span", { className: "grow" }, t), h("button", { className: "btn", onclick: () => c.newReel({ topic: t, ref_id: r.id, skill_id: s.skills.find((x) => x.refs.includes(r.id))?.id }) }, "Use it")))) : null,
-    h("section", { className: "card" }, h("details", null, h("summary", null, icon("ask"), "What is said"), h("div", { className: "field" }, words)), h("hr"), h("div", { className: "row" }, st ? study : null, st || !r.video ? h("button", { className: "btn", onclick: () => file.click() }, r.video ? "Change the video" : "Add its video") : null, h("button", { className: "btn link", onclick: () => c.sure("Delete this reference?", "Its study is deleted too. The video in your folder stays.", "Delete", async () => { await call(`/api/refs/${r.id}/remove`, {}); await c.go("learn"); }) }, "Delete")))];
+    h("section", { className: "card" }, h("details", null, h("summary", null, icon("ask"), "What is said"), h("div", { className: "field" }, words)), h("hr"), h("div", { className: "row" }, st ? study : null, st || !r.video ? h("button", { className: "btn", onclick: () => file.click() }, r.video ? "Change the video" : "Add its video") : null, awayRow(c, { kind: "ref", id: r.id, title: r.title }, () => c.go("learn"))))];
 }
 
 // ---------- playbook ----------

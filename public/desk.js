@@ -1,5 +1,6 @@
 // The way through the app: a menu by stage, and on every stage a list beside the item that is open. The same for all kinds of content.
 import { act, call, h, toast, working } from "./common.js";
+import { awayRow, erase, hideIdea, putAway } from "./archive.js";
 import { TYPE, fill, newItem, planForm } from "./calendar.js";
 import { day, editor, filmView, hooksView, ideaRow, nameOf, plus, reelRow, today, total } from "./reels.js";
 
@@ -7,7 +8,7 @@ export const MENU = [
   ["Create", [["today", "Today"], ["plan", "Calendar"], ["ideas", "Ideas"], ["write", "Writing"]]],
   ["Produce", [["shots", "Pre-production"], ["edit", "Editing"], ["check", "Check"], ["publish", "Publish"]]],
   ["Learn", [["learn", "References"], ["book", "Playbook"], ["results", "Results"]]],
-  ["Set up", [["brand", "Brand"]]],
+  ["Set up", [["brand", "Brand"], ["archive", "Archive"]]],
 ];
 export const NAMES = Object.fromEntries(MENU.flatMap(([, a]) => a));
 /** On the phone these four are always there; the rest is one tap further, under Menu. */
@@ -83,9 +84,20 @@ export function partFor(s, [at, key]) {
 
 // ---------- list beside the open item ----------
 const chip = (t, k) => h("span", { className: `pill ${k}` }, t);
+/** The rows that are ticked, while several are being chosen. */
+let chosen = null, chosenAt = "";
+const asThing = (x) => ({ kind: x.key[0] === "r" ? "reel" : "post", id: x.raw.id, title: x.title, sent: x.raw.sent });
+function chooseBar(c, list) {
+  const at = c.route[0], stop = () => { chosen = null; }, on = chosen && list.filter((x) => chosen.has(x.key));
+  if (!on) return list.length > 1 ? h("div", { className: "row choose" }, h("button", { className: "btn link", onclick: () => { chosen = new Set(); chosenAt = at; c.draw(); } }, "Select")) : null;
+  const every = on.length === list.length;
+  return h("div", { className: "row choose on" }, h("button", { className: "btn", disabled: !on.length, onclick: act(() => putAway(c, on.map(asThing), stop)) }, on.length ? `Archive ${on.length}` : "Archive"), h("button", { className: "btn", disabled: !on.length, onclick: () => erase(c, on.map(asThing), stop) }, "Delete"),
+    h("button", { className: "btn link", onclick: () => { chosen = new Set(every ? [] : list.map((x) => x.key)); c.draw(); } }, every ? "None" : "All"), h("button", { className: "btn link", onclick: () => { stop(); c.draw(); } }, "Cancel"));
+}
 function item(c, x) {
   const at = c.route[0], [text, tone] = x.state(at), d = x.date && new Date(x.date + "T00:00"), late = x.date && x.date < today() && !x.done;
-  return h("button", { className: "li", ariaCurrent: String(x.key === c.route[1]), onclick: () => c.go(`${at}/${x.key}`) },
+  const tick = () => { chosen.has(x.key) ? chosen.delete(x.key) : chosen.add(x.key); c.draw(); };
+  return h("button", { className: "li", ...(chosen ? { role: "checkbox", ariaChecked: String(chosen.has(x.key)), onclick: tick } : { ariaCurrent: String(x.key === c.route[1]), onclick: () => c.go(`${at}/${x.key}`) }) },
     h("span", { className: `when${late ? " late" : ""}`, title: late ? "Late" : null }, d ? [h("b", null, d.toLocaleDateString("en-IN", { weekday: "short" })), h("span", null, d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }))] : h("span", null, x.spare ? "Spare" : x.done ? "Posted" : "No date")),
     h("span", { className: "what" }, h("b", null, x.title), h("span", { className: "pills" }, chip(TYPE[x.type], `k k-${x.type}`), x.page ? chip(x.page[0].toUpperCase() + x.page.slice(1), "") : null, c.s.jobs[x.job]?.busy ? chip("Working on it", "") : chip(text, tone))));
 }
@@ -94,6 +106,7 @@ const kind = {};
 export function listPage(c, one, top) {
   const at = c.route[0], { s } = c;
   if (c.route[1] === "together") return [h("div", null, h("button", { className: "btn link back", onclick: () => c.go("shots") }, "Pre-production")), h("h1", null, "Film several Reels together"), ...filmView(c)];
+  if (chosenAt !== at) chosen = null;
   const all = listOf(s, at), types = [...new Set(all.map((x) => x.type))], only = types.includes(kind[at]) ? kind[at] : "", list = only ? all.filter((x) => x.type === only) : all;
   const x = isKey(c.route[1]) && things(s).find((y) => y.key === c.route[1]), rows = list.flatMap((y, i) => [y.spare && !list[i - 1]?.spare ? h("h3", { className: "soft" }, "Spare Reels") : null, item(c, y)]);
   const film = at === "shots" && list.filter((y) => y.raw.shots > y.raw.done).length > 1;
@@ -101,9 +114,9 @@ export function listPage(c, one, top) {
   return [h("div", { className: "desk" + (x ? " open" : "") },
     h("header", { className: "desk-head" }, h("div", { className: "grow" }, h("h1", null, NAMES[at]), h("p", { className: "soft" }, LISTS[at])), film ? h("button", { className: "btn", onclick: () => c.go("shots/together") }, "Film several together") : null, at === "write" ? h("button", { className: "btn main", onclick: () => newItem(c) }, "New") : null),
     top,
-    all.length ? h("div", { className: "desk-list" }, types.length > 1 ? h("select", { ariaLabel: "Show", onchange: (e) => { kind[at] = e.target.value; c.draw(); } }, h("option", { value: "" }, `Everything (${all.length})`), types.map((t) => h("option", { value: t, selected: t === only }, `${TYPE[t]} (${all.filter((y) => y.type === t).length})`))) : null, rows)
+    all.length ? h("div", { className: "desk-list" }, types.length > 1 ? h("select", { ariaLabel: "Show", onchange: (e) => { kind[at] = e.target.value; c.draw(); } }, h("option", { value: "" }, `Everything (${all.length})`), types.map((t) => h("option", { value: t, selected: t === only }, `${TYPE[t]} (${all.filter((y) => y.type === t).length})`))) : null, chooseBar(c, list), rows)
       : !x ? h("section", { className: "card empty desk-none" }, h("h2", null, none[0]), h("p", { className: "soft" }, none[1]), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.go(none[3]) }, none[2]))) : null,
-    x ? h("div", { className: "desk-detail" }, h("div", { className: "phoneonly" }, h("button", { className: "btn link back", onclick: () => c.go(at) }, NAMES[at])), x.type === "reel" && x.key[0] === "r" ? editor(c, x.raw.id) : x.raw.status === "plan" ? planForm(c, x.raw) : one(x.raw)) : null)];
+    x ? h("div", { className: "desk-detail" }, h("div", { className: "phoneonly" }, h("button", { className: "btn link back", onclick: () => c.go(at) }, NAMES[at])), x.type === "reel" && x.key[0] === "r" ? editor(c, x.raw.id) : x.raw.status === "plan" ? planForm(c, x.raw) : one(x.raw), awayRow(c, asThing(x))) : null)];
 }
 
 // ---------- today ----------

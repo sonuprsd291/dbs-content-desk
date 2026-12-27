@@ -30,7 +30,7 @@ type Row = { x: Planned; on: boolean; product: Product | null; post: any; need: 
 async function rows(p: any): Promise<Row[]> {
   const list = productsOf(p.id), text = [p.name, p.niche, p.offers, p.audience, ...list.map((q) => `${q.name} ${q.what}`)].join(" . ");
   const saved = new Map(all("SELECT * FROM plan WHERE profile_id=?", p.id).map((r) => [r.key, r]));
-  const posts = new Map(all("SELECT id, plan_key, status, render, title FROM posts WHERE profile_id=? AND plan_key!='' ORDER BY id", p.id).map((r) => [r.plan_key, r]));
+  const posts = new Map(all("SELECT id, plan_key, CASE WHEN archived!='' THEN 'dropped' ELSE status END status, render, title FROM posts WHERE profile_id=? AND plan_key!='' ORDER BY id", p.id).map((r) => [r.plan_key, r]));
   const used = new Map<number, number>();
   const out: Row[] = [];
   for (const x of upcoming(p, text, today())) {
@@ -106,7 +106,7 @@ export async function makeAhead() {
   try {
     do {
       again = false;
-      for (const p of all("SELECT * FROM profiles")) {
+      for (const p of all("SELECT * FROM profiles WHERE archived=''")) {
         if (!productsOf(p.id).length || !(await readiness(p)).ready) continue;
         const limit = shift(today(), AHEAD);
         for (const r of await rows(p)) if (r.on && r.product && !r.need && !r.post && r.x.post <= limit) await makeDay(p, r.x.key).catch((e) => console.error("plan", r.x.key, e));

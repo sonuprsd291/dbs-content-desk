@@ -18,7 +18,7 @@ export const customerQuestions = (p: any) => lines(p.asks);
 export type Step = { key: string; ok: boolean; need: string };
 
 export async function readiness(p: any): Promise<{ ready: boolean; steps: Step[]; photos: number; clips: number }> {
-  const f = await folder(p), refs = one("SELECT COUNT(*) n FROM refs WHERE profile_id=?", p.id).n, asks = customerQuestions(p).length;
+  const f = await folder(p), refs = one("SELECT COUNT(*) n FROM refs WHERE profile_id=? AND archived=''", p.id).n, asks = customerQuestions(p).length;
   const photos = f.items.filter((x) => x.type === "photo").length, clips = f.items.length - photos;
   const steps: Step[] = [
     { key: "look", ok: !!(p.logo || p.nologo) && !!p.look, need: p.logo || p.nologo ? "Choose a design style" : "Add the logo" },
@@ -157,14 +157,14 @@ export async function photoFiles(p: any, photos: Record<string, string>) {
 }
 
 // ---------- references ----------
-export const refsOf = (id: number) => all("SELECT * FROM refs WHERE profile_id=? ORDER BY id DESC", id);
+export const refsOf = (id: number) => all("SELECT * FROM refs WHERE profile_id=? AND archived='' ORDER BY id DESC", id);
 export function saveRef(p: any, b: any) {
   const s = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
   const link = s(b.link, 400), learn = s(b.learn, 1500);
   if (link && !/^https?:\/\/\S+$/.test(link)) throw new Error("The link should start with https://");
   if (!learn && !link && !b.file) throw new Error("Paste a link or choose a video.");
   const code = /\/(?:reel|reels|p|shorts)\/([\w-]+)/.exec(link)?.[1];
-  if (code && all("SELECT link FROM refs WHERE profile_id=?", p.id).some((r) => r.link.includes(`/${code}`))) throw new Error("This one is already in your references.");
+  if (code && all("SELECT link FROM refs WHERE profile_id=?", p.id).some((r) => r.link.includes(`/${code}`))) throw new Error("This one is already in your references or your Archive.");
   return insert("refs", { profile_id: p.id, title: s(b.title, 160) || learn.slice(0, 80) || "New reference", link, source: s(b.source, 80), hook: s(b.hook, 120), learn });
 }
 /** The saved references closest to a topic. */

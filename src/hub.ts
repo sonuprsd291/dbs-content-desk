@@ -94,7 +94,7 @@ export async function hubCan() {
 
 // ---------- clients ----------
 export async function hubClients() {
-  const list = await tool("list_clients", {}), have = new Map(all("SELECT id, hub_id FROM profiles WHERE hub_id!=''").map((x) => [x.hub_id, x.id]));
+  const list = await tool("list_clients", {}), have = new Map(all("SELECT id, hub_id FROM profiles WHERE hub_id!='' AND archived=''").map((x) => [x.hub_id, x.id]));
   return (Array.isArray(list) ? list : []).map((x: any) => ({ id: String(x.id), name: String(x.name), about: String(x.industry ?? ""), profile: have.get(String(x.id)) ?? null }));
 }
 const s = (v: unknown) => (v == null ? "" : Array.isArray(v) ? v.join(", ") : String(v)).trim();
@@ -109,11 +109,11 @@ export function fromClient(x: any) {
 /** Adds the client as a profile, or links the profile with the same name. Words a person already wrote here stay. */
 export async function takeClient(id: string, into = 0) {
   const x = await tool("client_profile", { client: id }); if (s(x?.id) !== id) throw new Error("That client is no longer in Marketing Hub.");
-  const linked = one("SELECT id FROM profiles WHERE hub_id=?", id); if (linked) return { id: linked.id, linked: true };
+  const linked = one("SELECT id FROM profiles WHERE hub_id=?", id); if (linked) { patch("profiles", linked.id, { archived: "" }); return { id: linked.id, linked: true }; }
   const { profile, brand } = fromClient(x), same = into ? one("SELECT * FROM profiles WHERE hub_id='' AND id=?", into) : one("SELECT * FROM profiles WHERE hub_id='' AND lower(name)=lower(?)", profile.name);
   if (into && !same) throw new Error("This profile is already linked.");
   const pid = same?.id ?? insert("profiles", { ...profile, token: randomBytes(16).toString("hex") }), p = one("SELECT * FROM profiles WHERE id=?", pid);
-  saveBrand(p, Object.fromEntries(Object.entries(brand).filter(([k, v]) => v && !p[k]))); patch("profiles", pid, { hub_id: id });
+  saveBrand(p, Object.fromEntries(Object.entries(brand).filter(([k, v]) => v && !p[k]))); patch("profiles", pid, { hub_id: id, archived: "" });
   return { id: pid, linked: !!same };
 }
 

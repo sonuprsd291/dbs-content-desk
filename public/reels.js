@@ -1,4 +1,5 @@
 import { act, call, h, icon, mmss, send, toast, working } from "./common.js";
+import { hideIdea } from "./archive.js";
 import { five } from "./learn.js";
 import { newItem, schedule, sentLine } from "./calendar.js";
 export const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -54,7 +55,7 @@ export function reelRow(c, r) {
       h("p", { className: "soft small" }, [nameOf(r), page(r.page), r.buffer ? "Spare Reel" : r.date ? day(r.date) : "No date"].filter(Boolean).join(", "), late ? h("span", { className: "err" }, "  Late") : null),
       j ? working(c, `reel:${r.id}`) : n ? h("div", { className: "row" }, h("button", { className: "btn", onclick: act(n.run) }, n.text)) : null));
 }
-export const ideaRow = (c, x) => h("div", { className: "row off" }, h("span", { className: "grow" }, x.topic, h("span", { className: "soft small block" }, x.why)), h("button", { className: "btn", onclick: () => newItem(c, "", x) }, "Use it"));
+export const ideaRow = (c, x) => h("div", { className: "row off" }, h("span", { className: "grow" }, x.topic, h("span", { className: "soft small block" }, x.why)), h("button", { className: "btn", onclick: () => newItem(c, "", x) }, "Use it"), h("button", { className: "btn link", ariaLabel: `Archive the idea: ${x.topic}`, onclick: hideIdea(c, x.topic) }, "Archive"));
 // ---------- filming several in one sitting ----------
 /** Some shots have a part in another setup too. */
 const both = (a) => (a.length ? h("p", { className: "warn small" }, `Part of this shot is filmed in: ${a.map((x) => x.name).join(", ")}. Tick it when both are done.`) : null);
@@ -252,6 +253,5 @@ function detailsPart(c, r, save) {
     h("label", { className: "field" }, h("span", null, "Where it is"), h("select", { onchange: act2(async (e) => { try { await save({ stage: e.target.value }); } finally { await c.refresh(true); } }) }, KEYS.map((k) => h("option", { value: k, selected: k === r.stage }, nameOf(r, k))))),
     r.way ? h("label", { className: "field" }, h("span", null, "How it is made"), h("select", { onchange: act2(async (e) => { try { await save({ way: e.target.value }); } finally { await c.refresh(true); } }) }, [["film", "I film it"], ["voice", "AI voice"]].map(([k, t]) => h("option", { value: k, selected: k === r.way }, t)))) : null,
     f("notes", "Notes", { rows: 3 }), h("label", { className: "row tick" }, h("input", { type: "checkbox", checked: !!r.buffer, onchange: act(async (e) => { await save({ buffer: e.target.checked }); await c.refresh(true); }) }), h("span", { className: "grow" }, "Spare Reel, for a day when nothing is ready"))),
-    r.stage === "posted" ? h("section", { className: "card" }, h("h2", null, "How did it do?"), h("p", { className: "soft" }, "Next scripts and the playbook learn from these numbers."), f("url", "Link to the post", { type: "text" }), h("div", { className: "nums" }, n("views", "Views"), n("saves", "Saves"), n("leads", "Enquiries"))) : null,
-    h("div", { className: "row" }, h("button", { className: "btn link", onclick: () => c.sure("Delete this Reel?", "Its script, shots, edit plan and the copies of your clips are deleted too.", "Delete", async () => { await call(`/api/reels/${r.id}/remove`, {}); await c.go(c.route[0]); }) }, "Delete this Reel"))];
+    r.stage === "posted" ? h("section", { className: "card" }, h("h2", null, "How did it do?"), h("p", { className: "soft" }, "Next scripts and the playbook learn from these numbers."), f("url", "Link to the post", { type: "text" }), h("div", { className: "nums" }, n("views", "Views"), n("saves", "Saves"), n("leads", "Enquiries"))) : null];
 }

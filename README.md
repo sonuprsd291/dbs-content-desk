@@ -17,6 +17,7 @@ Settings has a model for each job; every job starts on Claude Opus 5.6. If a req
 |---|---|
 | `src/server.ts` | Pages, API, private client links |
 | `src/pipeline.ts` | Recording to posts, one job at a time |
+| `src/archive.ts` | Archive, put back and delete, for Reels, posts, references, ideas and profiles. Archiving hides and keeps everything; deleting also removes the files this app made or copied, never the person's own |
 | `src/cut.ts` | Caption lines, pause cutting, number check |
 | `src/media.ts` | ffmpeg work and carousel images |
 | `src/ai.ts` | Claude requests |
@@ -77,7 +78,7 @@ The second view of the calendar lists the Indian and world days of the next 12 m
 
 - **What fits:** `src/days.ts` holds the days. Each has words it must match in the niche, offers, audience or products, and a meaning for each kind of buyer: families, people who need a service, or businesses. Any day can be switched on or off.
 - **What is made:** a carousel, 21 days before its posting date, waiting in Check. It needs the finished brand, plus the product's customer worry, the answer to it, and its photo. Without Claude only the opening line is ours. With Claude, all slides are written from the same facts.
-- **Never:** days of prayer or mourning are shown but never used to sell. A dropped post is not made again by itself.
+- **Never:** days of prayer or mourning are shown but never used to sell. An archived or deleted post is not made again by itself.
 - **Dates:** moving festivals are listed for 2027 only. **Add 2028 to `dates` before the end of 2027.** A year that was not checked gives no date, not a guess.
 - The app must be running to make posts. It looks when it starts, every hour and after a change.
 

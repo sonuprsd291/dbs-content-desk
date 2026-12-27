@@ -34,6 +34,12 @@ CREATE TABLE IF NOT EXISTS reels (
   url TEXT NOT NULL DEFAULT '', posted_at TEXT, views INTEGER, saves INTEGER, leads INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );`);
   db.exec("CREATE TABLE IF NOT EXISTS asks (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REFERENCES profiles(id), text TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))"); // changes asked for, so wishes that repeat become rules
+  if (!all<{ name: string }>("PRAGMA table_info(posts)").some((x) => x.name === "archived")) { // posts dropped before there was an archive go into it
+    add("posts", { archived: text });
+    run("UPDATE posts SET archived=?, status=CASE WHEN caption='' AND slides='[]' AND lines='[]' THEN 'plan' ELSE 'check' END WHERE status='dropped'", new Date().toISOString());
+  }
+  for (const t of ["reels", "refs", "profiles"]) add(t, { archived: text }); // when it was archived, or empty
+  db.exec("CREATE TABLE IF NOT EXISTS hidden (profile_id INTEGER NOT NULL REFERENCES profiles(id), topic TEXT NOT NULL, PRIMARY KEY (profile_id, topic))"); // ideas put away
   add("reels", { video: text, way: text }); // video: the clips and their edit. way: film, voice, or empty while nothing is chosen
 }
 upgradeLearn();
@@ -60,7 +66,7 @@ const exists = async (f: string) => !!(await stat(f).catch(() => null))?.isFile(
 export const refFull = (r: any) => ({ ...r, video: !!r.video, study: J(r.study, null) as Study | null, facts: J(r.facts, null) as Facts | null });
 /** The short form for lists. The full study is sent only for the one that is open. */
 export function refCards(profileId: number) {
-  return all("SELECT * FROM refs WHERE profile_id=? ORDER BY id DESC", profileId).map((r) => {
+  return all("SELECT * FROM refs WHERE profile_id=? AND archived='' ORDER BY id DESC", profileId).map((r) => {
     const s: Study | null = J(r.study, null), f: Facts | null = J(r.facts, null);
     return { id: r.id, title: r.title, link: r.link, source: r.source, hook: r.hook, learn: r.learn, format: r.format, verdict: r.verdict, likes: r.likes, comments: r.comments, length: f?.length ?? null, score: s?.scores?.hook ?? null, studied: !!s, pic: existsSync(refFile(r.id, "cover")), ideas: s?.ideas?.length ?? 0 };
   });
@@ -131,7 +137,7 @@ export async function pickUp() {
   if (looking) return 0;
   looking = true; let added = 0;
   try {
-    for (const p of all("SELECT * FROM profiles WHERE refs_folder!=''")) {
+    for (const p of all("SELECT * FROM profiles WHERE refs_folder!='' AND archived=''")) {
       const names = (await readdir(p.refs_folder).catch(() => [])).filter((x) => /\.(mp4|mov|m4v)$/i.test(x)).slice(0, 2000);
       const known = all("SELECT key, link, video FROM refs WHERE profile_id=?", p.id), gone = new Set(all("SELECT k FROM settings WHERE k LIKE ?", `noref:${p.id}:%`).map((x) => x.k.slice(`noref:${p.id}:`.length)));
       const sizes = new Set<number>(); for (const k of known) if (k.video) sizes.add((await stat(k.video).catch(() => null))?.size ?? -1);
@@ -166,7 +172,7 @@ export function playbookOf(id: number): (Playbook & { id: number; based_on: numb
   const b = one("SELECT * FROM playbooks WHERE profile_id=? ORDER BY id DESC LIMIT 1", id);
   if (!b) return null;
   const at = String(b.created_at), iso = at.replace(" ", "T") + "Z", data = J(b.data, {}), count = (q: string, ...a: any[]) => Number(one(q, id, ...a)!.n);
-  const refs = count("SELECT COUNT(*) n FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND studied_at>?", iso), own = count("SELECT COUNT(*) n FROM lessons WHERE profile_id=? AND created_at>?", at) + Math.max(0, count("SELECT COUNT(*) n FROM asks WHERE profile_id=? AND created_at>?", at) - 2) + (one("SELECT instructions_at a FROM profiles WHERE id=?", id)!.a > iso ? 1 : 0);
+  const refs = count("SELECT COUNT(*) n FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived='' AND studied_at>?", iso), own = count("SELECT COUNT(*) n FROM lessons WHERE profile_id=? AND created_at>?", at) + Math.max(0, count("SELECT COUNT(*) n FROM asks WHERE profile_id=? AND created_at>?", at) - 2) + (one("SELECT instructions_at a FROM profiles WHERE id=?", id)!.a > iso ? 1 : 0);
   const posted = count("SELECT COUNT(*) n FROM reels WHERE profile_id=? AND views IS NOT NULL");
   return { ...data, id: b.id, based_on: b.based_on, by: b.by, created_at: b.created_at, fresh: refs + own + Math.max(0, posted - (data.results ?? 0)) + (data.look ? 0 : 1) };
 }
@@ -195,7 +201,7 @@ export function learned(p: any, topic: string, skillId?: number | null, refId?: 
   return { instructions: instructionsOf(p.id), look: lookOf(p), book: playbookOf(p.id), lessons: lessonsOf(p.id).map((x) => x.text), skill: skillId ? skillsOf(p.id).find((s) => s.id === skillId) ?? null : null, ref: main ? refFull(main) : null, near: near.map(refFull), results: results(p.id).lines };
 }
 export async function updatePlaybook(p: any) {
-  const refs = all("SELECT * FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip'", p.id).map(refFull);
+  const refs = all("SELECT * FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived=''", p.id).map(refFull);
   if (refs.length < 3) throw new Error("Study at least 3 references first.");
   const old = playbookOf(p.id), b = await write.makePlaybook(p, refs, old, skillsOf(p.id), lessonsOf(p.id).map((x) => x.text), results(p.id).lines);
   const ok = new Set(refs.map((r) => r.id)), clean = (a: number[]) => a.filter((x) => ok.has(x));
@@ -210,7 +216,7 @@ export async function updatePlaybook(p: any) {
 const postedOf = (id: number) => Number(one("SELECT COUNT(*) n FROM reels WHERE profile_id=? AND views IS NOT NULL", id)!.n);
 /** Older studies did not note captions, movement and reactions. Nine at a time, once. */
 async function deepen(p: any, say: (t: string) => void) {
-  const todo = all("SELECT * FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' ORDER BY id", p.id).map(refFull).filter((r) => !r.study.captions && existsSync(refFile(r.id, "sheet")));
+  const todo = all("SELECT * FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived='' ORDER BY id", p.id).map(refFull).filter((r) => !r.study.captions && existsSync(refFile(r.id, "sheet")));
   const packs = Array.from({ length: Math.ceil(todo.length / 9) }, (_, i) => todo.slice(i * 9, i * 9 + 9));
   if (packs.length) say("Looking at captions, movement and reactions in your references");
   await Promise.all(packs.map(async (pack) => {
@@ -224,7 +230,7 @@ export async function grow(p: any, say: (t: string) => void = () => {}) {
   await deepen(p, say); say("Updating the instructions and the style");
   const since = String(book.created_at), iso = since.replace(" ", "T") + "Z", from = new Date().toISOString().slice(0, 19).replace("T", " ");
   // The first style looks at every reference. After that only new ones are read, which keeps it cheap.
-  const refs = all("SELECT * FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND studied_at>? ORDER BY studied_at", p.id, book.look ? iso : "").map(refFull).slice(0, book.look ? 12 : 60);
+  const refs = all("SELECT * FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived='' AND studied_at>? ORDER BY studied_at", p.id, book.look ? iso : "").map(refFull).slice(0, book.look ? 12 : 60);
   const best = [...refs].sort((a, b) => (b.study.scores?.visual ?? 0) - (a.study.scores?.visual ?? 0)).filter((r) => existsSync(refFile(r.id, "sheet"))).slice(0, 6), pics = await Promise.all(best.map(async (r) => ({ name: `Frames of reference ${r.id}`, data: await b64(refFile(r.id, "sheet")) })));
   const others = all("SELECT id FROM profiles WHERE workspace_id=? AND id!=? ORDER BY id", p.workspace_id ?? 1, p.id).flatMap((x) => learnedLook(x.id) ?? []).slice(0, 8), b = brandOf(p);
   const g = await write.growPlaybook(p, book, { refs, instructions: instructionsOf(p.id), lessons: lessonsOf(p.id).map((x) => x.text), asks: all("SELECT text FROM asks WHERE profile_id=? ORDER BY id DESC LIMIT 20", p.id).map((x) => x.text), results: results(p.id).lines, skills: skillsOf(p.id).map((s) => s.name), look: book.look ? fixLook(book.look, p.id) : null, others, colours: `main ${b.main}, accent ${b.accent || "none"}, dark ${b.dark || "none"}` }, pics);
@@ -232,7 +238,7 @@ export async function grow(p: any, say: (t: string) => void = () => {}) {
   const lines = g.learned.map((x) => x.trim()).filter(Boolean).slice(0, 4);
   Object.assign(next, { look: { ...look, why: look.why.map((x) => ({ ...x, refs: x.refs.filter((y) => ok.has(y)) })) }, lately: [...(lines.length ? [{ at: new Date().toISOString(), lines }] : []), ...(old.lately ?? [])].slice(0, 12), results: postedOf(p.id) });
   // Dated from before Claude started reading, so anything added meanwhile still counts as new.
-  insert("playbooks", { profile_id: p.id, data: JSON.stringify(next), based_on: all("SELECT id FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip'", p.id).length, by: "Claude", created_at: from });
+  insert("playbooks", { profile_id: p.id, data: JSON.stringify(next), based_on: all("SELECT id FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived=''", p.id).length, by: "Claude", created_at: from });
   const have = new Set(skillsOf(p.id).map((s) => s.name.toLowerCase()));
   for (const s of g.skills) if (!have.has(s.name.toLowerCase())) insert("skills", { profile_id: p.id, name: s.name, length: s.length, use_when: s.use_when, hook: s.hook, steps: JSON.stringify(s.steps), skeleton: s.skeleton, example: s.example, refs: JSON.stringify(s.refs.filter((x) => ok.has(x))) });
 }
@@ -242,11 +248,11 @@ const tried = new Map<number, number>();
 export function keepLearning(now = Date.now()) {
   if (!aiOn()) return [];
   const started: number[] = [];
-  for (const p of all("SELECT * FROM profiles ORDER BY id")) {
+  for (const p of all("SELECT * FROM profiles WHERE archived='' ORDER BY id")) {
     const key = `book:${p.id}`, failed = !!jobs.get(key)?.error;
     if (busy(key) || now - (tried.get(p.id) ?? 0) < (failed ? 60 : 10) * 60_000) continue;
     if (all("SELECT id FROM refs WHERE profile_id=?", p.id).some((r) => busy(`ref:${r.id}`))) continue; // wait until the whole group is studied
-    const b = playbookOf(p.id), studied = Number(one("SELECT COUNT(*) n FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip'", p.id)!.n);
+    const b = playbookOf(p.id), studied = Number(one("SELECT COUNT(*) n FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived=''", p.id)!.n);
     if (b ? !b.fresh || (!b.look && studied < 1) : studied < 3) continue;
     startGrow(p); started.push(p.id);
   }

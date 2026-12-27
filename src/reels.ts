@@ -30,7 +30,7 @@ export function settleOld() {
   for (const r of all("SELECT * FROM reels WHERE way=''")) { if (videoOf(r)?.clips.length) settle(r.id); else if (STAGES.indexOf(r.stage) >= 3) patch("reels", r.id, { way: "film" }); }
 }
 export function reelCards(profileId: number) {
-  return all("SELECT * FROM reels WHERE profile_id=? ORDER BY date='', date, id", profileId).map((r) => {
+  return all("SELECT * FROM reels WHERE profile_id=? AND archived='' ORDER BY date='', date, id", profileId).map((r) => {
     const f = reelFull(r), n = f.shots?.shots ?? [];
     return { id: r.id, topic: r.topic, page: r.page, date: r.date, stage: r.stage, way: r.way, sent: J(r.hub_sent, null), at_time: r.at_time, buffer: r.buffer, skill_id: r.skill_id, ref_id: r.ref_id, script: !!r.script, blank: /\[ADD/i.test(r.script), edit: !!r.edit, clips: f.video?.clips.length ?? 0, made: !!f.video?.at, stale: !!f.video?.stale, unclear: f.video?.clips.find((c) => c.voice)?.voice?.check?.unclear.length ?? 0, viral: f.viral, shots: n.length, done: n.filter((x) => x.done).length, url: r.url, posted_at: r.posted_at, views: r.views, saves: r.saves, leads: r.leads };
   });
@@ -42,8 +42,8 @@ export function addReel(p: any, b: { topic: string; skill_id?: number | null; re
 }
 /** Late Reels get the next free days, one a day, in their old order. */
 export function moveLate(profileId: number) {
-  const now = day(), late = all("SELECT id FROM reels WHERE profile_id=? AND stage!='posted' AND buffer=0 AND date!='' AND date<? ORDER BY date, id", profileId, now);
-  const taken = new Set(all("SELECT date FROM reels WHERE profile_id=? AND stage!='posted' AND date>=?", profileId, now).map((x) => x.date)), d = new Date();
+  const now = day(), late = all("SELECT id FROM reels WHERE profile_id=? AND archived='' AND stage!='posted' AND buffer=0 AND date!='' AND date<? ORDER BY date, id", profileId, now);
+  const taken = new Set(all("SELECT date FROM reels WHERE profile_id=? AND archived='' AND stage!='posted' AND date>=?", profileId, now).map((x) => x.date)), d = new Date();
   for (const r of late) { do d.setDate(d.getDate() + 1); while (taken.has(day(d))); taken.add(day(d)); patch("reels", r.id, { date: day(d) }); }
   return late.length;
 }
@@ -110,15 +110,15 @@ export async function makeHooks(p: any, topic: string, pattern: string) {
 export type Pick = { topic: string; skill_id: number | null; ref_id: number | null; why: string };
 /** Ideas already waiting in the studies, best liked references first, that no Reel uses yet. */
 export function storedIdeas(p: any, n = 60): Pick[] {
-  const used = all("SELECT topic, ref_id FROM reels WHERE profile_id=?", p.id), have = new Set([...used, ...all("SELECT topic FROM posts WHERE profile_id=? AND topic!=''", p.id)].map((x) => x.topic.toLowerCase())), skills = skillsOf(p.id);
-  const lists = all("SELECT * FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' ORDER BY COALESCE(likes,0) DESC", p.id).map((r) => ((J(r.study, {}).ideas ?? []) as string[]).filter((t) => !have.has(t.toLowerCase())).map((topic) => ({ topic, skill_id: skills.find((s) => s.refs.includes(r.id))?.id ?? null, ref_id: r.id, why: `Built like: ${r.title}` })));
+  const used = all("SELECT topic, ref_id FROM reels WHERE profile_id=?", p.id), have = new Set([...used, ...all("SELECT topic FROM posts WHERE profile_id=? AND topic!=''", p.id), ...all("SELECT topic FROM hidden WHERE profile_id=?", p.id)].map((x) => x.topic.toLowerCase())), skills = skillsOf(p.id);
+  const lists = all("SELECT * FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived='' ORDER BY COALESCE(likes,0) DESC", p.id).map((r) => ((J(r.study, {}).ideas ?? []) as string[]).filter((t) => !have.has(t.toLowerCase())).map((topic) => ({ topic, skill_id: skills.find((s) => s.refs.includes(r.id))?.id ?? null, ref_id: r.id, why: `Built like: ${r.title}` })));
   const out: Pick[] = [];
   for (let i = 0; out.length < n && lists.some((l) => l[i]); i++) for (const l of lists) if (l[i] && out.length < n) out.push(l[i]);
   return out;
 }
 export async function weekPicks(p: any, n: number, focus: string): Promise<Pick[]> {
   if (!aiOn()) return storedIdeas(p, n);
-  const skills = skillsOf(p.id), refs = all("SELECT id, title, format FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip'", p.id), topics = all("SELECT topic FROM reels WHERE profile_id=?", p.id).map((x) => x.topic);
+  const skills = skillsOf(p.id), refs = all("SELECT id, title, format FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived=''", p.id), topics = all("SELECT topic FROM reels WHERE profile_id=?", p.id).map((x) => x.topic);
   const got = await write.weekTopics(p, learned(p, focus || p.pains || ""), n, focus, skills, refs, topics);
   return got.map((x) => ({ ...x, skill_id: skills.some((s) => s.id === x.skill_id) ? x.skill_id : null, ref_id: refs.some((r) => r.id === x.ref_id) ? x.ref_id : null }));
 }
@@ -144,7 +144,7 @@ export function mergeSetups<T extends { name: string; location: string; look: st
 }
 /** Shots, order and things to bring for the chosen Reels of one profile. */
 export function filmPlan(p: any, ids: number[]) {
-  const list = all("SELECT * FROM reels WHERE profile_id=? AND stage!='posted'", p.id).filter((r) => ids.includes(r.id)).map(reelFull).filter((r) => r.shots?.shots.length).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  const list = all("SELECT * FROM reels WHERE profile_id=? AND archived='' AND stage!='posted'", p.id).filter((r) => ids.includes(r.id)).map(reelFull).filter((r) => r.shots?.shots.length).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
   const once = (k: "props" | "wardrobe" | "kit") => [...new Map(list.flatMap((r) => r.shots![k] ?? []).map((x) => [x.trim().toLowerCase(), x.trim()])).values()].filter(Boolean);
   const setups = mergeSetups(list.map((r) => r.shots!.setups.map((u) => ({ ...u, reel: r.id, topic: r.topic, shots: u.shots.map((n) => r.shots!.shots.find((x) => x.n === n)).filter((x) => !!x) }))));
   return { setups: setups.filter((u) => u.shots.length), props: once("props"), wardrobe: once("wardrobe"), kit: once("kit") };

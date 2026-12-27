@@ -151,7 +151,7 @@ async function processAnswer(a: any) {
       } catch (e) { note = `Made without Claude: ${explain(e)}`; }
     }
     // A retry replaces drafts that nobody has touched yet.
-    run("DELETE FROM posts WHERE answer_id=? AND status='check'", a.id);
+    run("DELETE FROM posts WHERE answer_id=? AND status='check' AND archived=''", a.id);
     const theme = q?.theme ?? "own";
     const save = (o: Record<string, any>) => {
       const w = [...warnings(p, one("SELECT * FROM answers WHERE id=?", a.id), o.title, o.caption, o.slides ? JSON.parse(o.slides) : []), o.type === "reel" ? loc.warn : noPhoto, note].filter(Boolean);
