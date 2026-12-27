@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import path from "node:path";
 import { aiOn, draftPosts, draftQuestions, explain } from "./ai.ts";
-import { splitLong, strangeNumbers, toLines, toSentences, type Line } from "./cut.ts";
+import { splitLong, strangeNumbers, toLines, toSentences, type Line, BLANK } from "./cut.ts";
 import { MEDIA, all, insert, one, patch, run } from "./db.ts";
 import { brandOf, closeRefs, photoFiles, photosFor } from "./brand.ts";
 import { renderSlides } from "./design.ts";
@@ -112,7 +112,7 @@ export function warnings(p: any, answer: any, title: string, caption: string, sl
   const sold = all("SELECT name, worry, what FROM products WHERE profile_id=?", p.id).map((x) => `${x.name} ${x.worry} ${x.what}`).join(" ");
   const text = [title, caption, ...slides].join("\n");
   const out: string[] = [];
-  if (/\[ADD/i.test(text)) out.push("Something is missing. Fill in the part marked [ADD].");
+  if (BLANK.test(text)) out.push("Something is missing. Fill in the part marked [ADD].");
   const nums = strangeNumbers(text.replace(/\(\d+\/\d+\)/g, ""), [said, p.offers, p.audience, p.niche, p.pains, p.asks, p.cta, p.name, p.handle, p.voice, sold, answer?.note, q?.text, q?.title].join(" "));
   if (nums.length) out.push(`Check this number, it was not ${answer ? "said in the recording" : "in your Brand page"}: ${nums.join(", ")}.`);
   const bad = String(p.avoid).split(/[,\n]/).map((x: string) => x.trim()).filter((x: string) => x.length > 1 && text.toLowerCase().includes(x.toLowerCase()));

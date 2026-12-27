@@ -1,5 +1,6 @@
 // AI voiceover. The person picks a service; each has its own key and voices. Only the words to speak are sent.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { BLANK } from "./cut.ts";
 import { homedir } from "node:os";
 import path from "node:path";
 import { parseEnv } from "node:util";
@@ -128,7 +129,7 @@ export async function speak(p: any, id: string, lines: string[], voice: string, 
 export function spoken(script: string) {
   const all = script.split("\n"), a = all.findIndex((x) => /^\W*SCRIPT\W*$/.test(x.trim()));
   const rest = all.slice(a + 1), z = rest.findIndex((x) => /^\W*(SOUND|MUSIC|SHOT NOTES|CAPTION|CTA|HASHTAGS)\W*$/.test(x.trim()));
-  const part = (z < 0 ? rest : rest.slice(0, z)).map((x) => x.trim()).filter((x) => x && !/\[ADD/i.test(x)), quoted = part.flatMap((x) => /^["“](.+)["”]$/.exec(x)?.[1] ?? []);
+  const part = (z < 0 ? rest : rest.slice(0, z)).map((x) => x.trim()).filter((x) => x && !BLANK.test(x)), quoted = part.flatMap((x) => /^["“](.+)["”]$/.exec(x)?.[1] ?? []);
   if (quoted.length || a < 0) return quoted.join("\n");
   // A plain monologue: no quotes, no speaker names, no directions. Anything else is left for the person to pick.
   return part.some((x) => /^[^.?!,"“]{1,60}:|^\d+\s*-\s*\d+\s*s|^[[(]/.test(x)) ? "" : part.join("\n");

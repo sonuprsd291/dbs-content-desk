@@ -1,4 +1,5 @@
 import { all, insert, one, patch, run } from "./db.ts";
+import { BLANK } from "./cut.ts";
 import { aiOn } from "./ai.ts";
 import { learned, playbookOf, refFull, skillsOf } from "./learn.ts";
 import * as write from "./write.ts";
@@ -22,7 +23,7 @@ export function settle(id: number) {
   const r = one("SELECT * FROM reels WHERE id=?", id), v = r && videoOf(r); if (!v) return;
   const voice = v.clips.some((c: { voice?: unknown }) => c.voice), way = voice ? "voice" : r.way || (v.clips.length ? "film" : "");
   // A script with an open blank is never approved by itself.
-  const stage = !r.script || /\[ADD/i.test(r.script) ? r.stage : settled(r.stage, { voice, clips: v.clips.length, made: !!v.at && !v.stale });
+  const stage = !r.script || BLANK.test(r.script) ? r.stage : settled(r.stage, { voice, clips: v.clips.length, made: !!v.at && !v.stale });
   if (way !== r.way || stage !== r.stage) patch("reels", id, { way, stage });
 }
 /** Reels from before there was a choice. */
@@ -32,7 +33,7 @@ export function settleOld() {
 export function reelCards(profileId: number) {
   return all("SELECT * FROM reels WHERE profile_id=? AND archived='' ORDER BY date='', date, id", profileId).map((r) => {
     const f = reelFull(r), n = f.shots?.shots ?? [];
-    return { id: r.id, topic: r.topic, page: r.page, date: r.date, stage: r.stage, way: r.way, sent: J(r.hub_sent, null), at_time: r.at_time, buffer: r.buffer, skill_id: r.skill_id, ref_id: r.ref_id, script: !!r.script, blank: /\[ADD/i.test(r.script), edit: !!r.edit, clips: f.video?.clips.length ?? 0, made: !!f.video?.at, stale: !!f.video?.stale, unclear: f.video?.clips.find((c) => c.voice)?.voice?.check?.unclear.length ?? 0, viral: f.viral, shots: n.length, done: n.filter((x) => x.done).length, url: r.url, posted_at: r.posted_at, views: r.views, saves: r.saves, leads: r.leads };
+    return { id: r.id, topic: r.topic, page: r.page, date: r.date, stage: r.stage, way: r.way, sent: J(r.hub_sent, null), at_time: r.at_time, buffer: r.buffer, skill_id: r.skill_id, ref_id: r.ref_id, script: !!r.script, blank: BLANK.test(r.script), edit: !!r.edit, clips: f.video?.clips.length ?? 0, made: !!f.video?.at, stale: !!f.video?.stale, unclear: f.video?.clips.find((c) => c.voice)?.voice?.check?.unclear.length ?? 0, viral: f.viral, shots: n.length, done: n.filter((x) => x.done).length, url: r.url, posted_at: r.posted_at, views: r.views, saves: r.saves, leads: r.leads };
   });
 }
 export function addReel(p: any, b: { topic: string; skill_id?: number | null; ref_id?: number | null; page?: string; date?: string; notes?: string; script?: string; stage?: string }) {

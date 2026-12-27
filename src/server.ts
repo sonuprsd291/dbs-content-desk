@@ -1,4 +1,5 @@
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
+import { BLANK } from "./cut.ts";
 import { createReadStream, createWriteStream } from "node:fs";
 import { copyFile, mkdir, readdir, rm, stat } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
@@ -180,7 +181,7 @@ function editPost(post: any, b: any) {
   if (redraw) { o.render = "queued"; o.rev = post.rev + 1; }
   if (b.status !== undefined) {
     if (!["check", "kept", "posted"].includes(b.status)) throw new Bad("Unknown status.");
-    if (["kept", "posted"].includes(b.status) && /\[ADD/i.test([o.title ?? post.title, o.caption ?? post.caption, o.slides ?? post.slides, o.body ?? post.body].join(" "))) throw new Bad("Fill in the part marked [ADD] first.");
+    if (["kept", "posted"].includes(b.status) && BLANK.test([o.title ?? post.title, o.caption ?? post.caption, o.slides ?? post.slides, o.body ?? post.body].join(" "))) throw new Bad("Fill in the part marked [ADD] first.");
     o.status = b.status;
     if (b.status === "posted") o.posted_at = post.posted_at || localDay(new Date());
     else o.posted_at = null;
@@ -295,7 +296,7 @@ async function editReel(r: any, action: string, b: any) {
     const at = R.STAGES.indexOf(b.stage); if (at < 0) throw new Bad("Unknown stage.");
     if (at >= 2 && at > R.STAGES.indexOf(r.stage)) {
       if (!cur.script) throw new Bad("Write the script first.");
-      if (/\[ADD/i.test(cur.script)) throw new Bad("Fill in the part marked [ADD] first.");
+      if (BLANK.test(cur.script)) throw new Bad("Fill in the part marked [ADD] first.");
     }
     if (b.stage === "scheduled" && !(o.date ?? r.date)) throw new Bad("Choose the date first.");
     o.stage = b.stage; o.posted_at = b.stage === "posted" ? r.posted_at || localDay(new Date()) : null;
@@ -314,7 +315,7 @@ async function editVideo(r: any, b: any) {
   if (b.voice) {
     await mustBeReady(r.profile_id, true);
     const text = str(b.voice.text, 3000), name = str(b.voice.name, 60), api = str(b.voice.api, 20);
-    if (!text) throw new Bad("Write the words to speak first."); if (/\[ADD/i.test(text)) throw new Bad("Fill in the [ADD: ...] parts first."); 
+    if (!text) throw new Bad("Write the words to speak first."); if (BLANK.test(text)) throw new Bad("Fill in the [ADD: ...] parts first."); 
     if (!Object.hasOwn(SERVICES, api)) throw new Bad("Choose a voice service."); if (!hasKey(api)) throw new Bad(`Add your ${SERVICES[api].name} key in Settings first.`);
     if (!SERVICES[api].voices(one("SELECT language FROM profiles WHERE id=?", r.profile_id).language).some((x) => x[0] === name)) throw new Bad("Choose a voice.");
     L.job(key, "Making the voice", then(() => V.makeVoice(id, text, api, name, L.step(key)))); return { ok: true };

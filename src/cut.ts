@@ -104,3 +104,6 @@ export function strangeNumbers(post: string, known: string): string[] {
   for (const w of known.toLowerCase().split(/[^a-z]+/)) if (NUM_WORDS[w]) have.add(NUM_WORDS[w]);
   return [...new Set(digits(post))].filter((n) => !have.has(n));
 }
+
+/** A part only the person can fill in: "[ADD: …]", also when it stands in the middle of a bracket. */
+export const BLANK = /\[[Aa][Dd][Dd]\b|\bADD:/;

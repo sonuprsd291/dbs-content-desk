@@ -5,7 +5,7 @@ import path from "node:path";
 import { z } from "zod";
 import { HONEST, about, aiOn, ask } from "./ai.ts";
 import { brandOf } from "./brand.ts";
-import { strangeNumbers, toLines, type Word } from "./cut.ts";
+import { strangeNumbers, toLines, type Word, BLANK } from "./cut.ts";
 import { DATA, ROOT, all, one, patch, setSetting, setting } from "./db.ts";
 import { ground, keyWord, type Brand } from "./design.ts";
 import { colours, lookText, type Look } from "./look.ts";
@@ -104,7 +104,7 @@ export function plainPlan(v: Video, p: any, reel: any) {
   const hook = /words on screen:\s*(.+)/i.exec(reel.script)?.[1] ?? /on screen[^:\n]*:\s*(.+)/i.exec(reel.script)?.[1] ?? reel.topic;
   const pics = voiceOf(v) ? v.clips.filter((c) => !c.voice) : [], n = heardIn(v).reduce((a, c) => a + linesOf(c).length, 0);
   v.items = heardIn(v).flatMap((c) => linesOf(c).map((l, i) => ({ id: `${c.id}-${i}`, text: l.text, key: l.text ? keyWord(l.text) : "", zoom: (!i ? "none" : i % 4 === 2 ? "punch" : "none") as Item["zoom"], cover: pics.length ? pics[Math.floor((i * Math.max(pics.length, Math.ceil(n / 3))) / n) % pics.length].id : null })));
-  Object.assign(v, { hook: /\[ADD/i.test(hook) ? reel.topic : hook.trim().slice(0, 90), hookUntil: "", scenes: [], ask: askOf(p), note: voiceOf(v) ? "Your clips are shown in the order you added them, over the AI voice." : "Pauses are cut and captions are added. Every line you said is still in.", by: "rules" });
+  Object.assign(v, { hook: BLANK.test(hook) ? reel.topic : hook.trim().slice(0, 90), hookUntil: "", scenes: [], ask: askOf(p), note: voiceOf(v) ? "Your clips are shown in the order you added them, over the AI voice." : "Pauses are cut and captions are added. Every line you said is still in.", by: "rules" });
 }
 
 // ---------- Claude as the editor ----------

@@ -48,3 +48,9 @@ test("questions: no repeats until all are used, good themes first", () => {
   assert.equal(new Set(used).size, n);
   assert.ok(!used.slice(0, 5).includes(pick("service", "english", used.slice(0, 5), [], 1)[0].text));
 });
+test("a missing detail is found anywhere in a script, and normal words are not mistaken for one", async () => {
+  const { BLANK } = await import("../src/cut.ts"), { readFileSync } = await import("node:fs");
+  assert.ok(readFileSync(new URL("../public/common.js", import.meta.url), "utf8").includes(`BLANK = ${BLANK}`)); // the page uses the same rule
+  for (const t of ["[ADD: price]", "[add: price]", '["Search terms" on screen: ADD: a real screenshot]']) assert.ok(BLANK.test(t), t);
+  for (const t of ["Add: a comment", "[address on screen]", "ADDRESS: Delhi", "Please add job words"]) assert.ok(!BLANK.test(t), t);
+});

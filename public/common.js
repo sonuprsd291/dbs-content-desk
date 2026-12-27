@@ -24,6 +24,8 @@ export function icon(name) {
   const ns = "http://www.w3.org/2000/svg", e = document.createElementNS(ns, "svg"), p = document.createElementNS(ns, "path");
   e.setAttribute("viewBox", "0 0 24 24"); e.setAttribute("class", "ic"); e.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICONS[name]); e.append(p); return e;
 }
+/** A part only the person can fill in. The same rule is in src/cut.ts. */
+export const BLANK = /\[[Aa][Dd][Dd]\b|\bADD:/;
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 export async function call(url, body) {
   let r;
