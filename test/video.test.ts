@@ -166,3 +166,5 @@ test("acted scenes: every one draws with one to four rows, moves only what is th
   }
 });
 test("backgrounds: the next one is another colour family where the mood allows it", () => { let b = "glow"; const seen = ["answer", "answer", "answer", "neutral", "neutral"].map((m) => (b = K.pickFloor(m, b))); assert.deepEqual(seen, ["light", "blue", "light", "blue", "light"]); });
+test("backgrounds: a long run of problem scenes is never all dark", () => { let b = "glow"; const seen = Array.from({ length: 6 }, () => (b = K.pickFloor("problem", b))); for (let i = 1; i < 6; i++) assert.ok(!(["night", "deep"].includes(seen[i]) && ["night", "deep"].includes(seen[i - 1])), seen.join()); });
+test("a direction in brackets inside a spoken line is never read aloud", () => { assert.equal(A.spoken("SCRIPT\nOWNER: Who is this?\nGOOGLE: [from outside] Sir, [smiles] new lead!\n\nSOUND\nx"), "OWNER: Who is this?\nGOOGLE: Sir, new lead!"); });

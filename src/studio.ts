@@ -16,7 +16,7 @@ export function floors(b: Brand): Record<string, Floor> {
   const make = (name: string, bg: string, box: string, dark: boolean): Floor => ({ name, bg, ink: dark ? W : NIGHT, soft: dark ? "rgba(255,255,255,.78)" : "#4A5468", box, onBox: box === W ? blue : on(box), line: dark ? "rgba(255,255,255,.13)" : mix(b.main, W, 0.86), dark });
   return { blue: make("blue", blue, pop, true), glow: make("glow", mix(blue, deep, 0.35), pop, true), night: make("night", NIGHT, tag, true), deep: make("deep", deep, pop, true), light: make("light", mix(b.main, W, 0.94), dayBox, false), pale: make("pale", "#FBFCFE", dayBox, false), burst: make("burst", blue, pop, true) };
 }
-const MOOD: Record<string, string[]> = { problem: ["night", "deep"], answer: ["light", "blue"], brand: ["burst", "blue"], neutral: ["blue", "light", "deep"] };
+const MOOD: Record<string, string[]> = { problem: ["night", "blue", "deep"], answer: ["light", "blue"], brand: ["burst", "blue"], neutral: ["blue", "light", "deep"] };
 const FAMILY: Record<string, string> = { blue: "brand", glow: "brand", burst: "brand", night: "dark", deep: "dark", light: "light", pale: "light" };
 /** The background follows the point: dark for the problem, light for the answer. The next one is of another kind where the mood allows it, so a cut is always seen. */
 export const pickFloor = (mood: string, before: string) => { const all = MOOD[mood] ?? MOOD.neutral; return all.find((x) => FAMILY[x] !== FAMILY[before]) ?? all.find((x) => x !== before)!; };
@@ -131,7 +131,7 @@ export function studioScene(l: Look, b: Brand, f: Floor, id: string, x: Scene, l
     const n = Math.min(4, rows.length), top = x.title ? titled.length * (tall ? 135 : 60) + (tall ? 80 : 20) + (example ? (tall ? 90 : 50) : 0) : 0, h = q.h - top - 30, grid = tall && (n > 3 || (n > 2 && h > 820)), cols = grid ? 2 : n, lay = grid ? 2 : 1;
     const s = Math.round(Math.min((q.w - (cols - 1) * 70) / cols, h / lay - 110, tall ? (n === 1 ? 560 : 410) : 250)), gap = 70;
     const one = rows.slice(0, n).map((y) => {
-      const g = `${id}-c${y.i}`, tilt = [-5, 5, 4, -4][y.i], col = tagOf(y.mark), wide = s + (n === 1 ? 260 : 50), fs = Math.min(tall ? (n === 1 ? 64 : 44) : 32, wide / (Math.max(4, y.text.length) * 0.66)); fly(`#${g}`, y.t, tilt, y.i % 2 ? 220 : -220);
+      const g = `${id}-c${y.i}`, tilt = [-5, 5, 4, -4][y.i], col = tagOf(y.mark), wide = s + (n === 1 ? 200 : 0), fs = Math.min(tall ? (n === 1 ? 64 : 44) : 32, wide / (Math.max(4, y.text.length) * 0.76)); fly(`#${g}`, y.t, tilt, y.i % 2 ? 220 : -220);
       js.push(`tl.fromTo("#${g}-g",{xPercent:-50,scale:0},{xPercent:-50,scale:1,duration:.24,ease:"back.out(2.2)"},${n3(y.t + 0.2)});`);
       return `<div class="card" id="${g}" style="width:${s}px;height:${s}px;${grid && n === 3 ? ["", "margin-top:90px", ""][y.i] : !grid && tall && n === 2 && y.i ? "margin-top:130px" : ""}">${y.text ? `<div class="tag" id="${g}-g" style="top:${-Math.round(fs * 0.95)}px;font-size:${Math.round(fs)}px;background:${col.bg};color:${col.fg}">${esc(caps(y.text))}</div>` : ""}${live(g, y.icon, Math.round(s * (y.value ? 0.56 : 0.68)), y.t)}${y.value ? `<p style="font-size:${Math.round(Math.min(s * 0.11, (s - 40) / (y.value.length * 0.6)))}px;margin-top:${Math.round(s * 0.05)}px">${esc(y.value)}</p>` : ""}${y.mark === "bad" && !WRONG.includes(y.icon!) ? cross(`${g}-x`, y.t + 0.5) : ""}</div>`;
     }).join("");

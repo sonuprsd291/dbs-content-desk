@@ -159,8 +159,8 @@ export function spoken(script: string) {
   const rest = all.slice(a + 1), z = rest.findIndex((x) => /^\W*(SOUND|MUSIC|SHOT NOTES|CAPTION|CTA|HASHTAGS)\W*$/.test(x.trim()));
   const part = (z < 0 ? rest : rest.slice(0, z)).map((x) => x.trim()).filter((x) => x && !BLANK.test(x)), quoted = part.flatMap((x) => /^["“](.+)["”]$/.exec(x)?.[1] ?? []);
   if (quoted.length || a < 0) return quoted.join("\n");
-  // A scene: every line has a name. Two timed directions in a row mean a moment where nobody speaks.
-  const scene = part.flatMap((x, i) => (ROLE.test(x) ? [x] : /^\[\d/.test(x) && /^\[\d/.test(part[i + 1] ?? "") ? ["..."] : []));
+  // A scene: every line has a name. A direction in brackets beside the words is never spoken. Two timed directions in a row mean a moment where nobody speaks.
+  const scene = part.map((x) => (ROLE.test(x) ? x.replace(/\s*\[[^\]]*\]\s*/g, " ").trim() : x)).flatMap((x, i) => (ROLE.test(x) ? [x] : /^\[\d/.test(x) && /^\[\d/.test(part[i + 1] ?? "") ? ["..."] : []));
   if (scene.some((x) => x !== "...")) return scene.join("\n");
   // A plain monologue: no quotes, no speaker names, no directions. Anything else is left for the person to pick.
   return part.some((x) => /^[^.?!,"“]{1,60}:|^\d+\s*-\s*\d+\s*s|^[[(]/.test(x)) ? "" : part.join("\n");
