@@ -41,18 +41,19 @@ CREATE TABLE IF NOT EXISTS reels (
   for (const t of ["reels", "refs", "profiles"]) add(t, { archived: text }); // when it was archived, or empty
   db.exec("CREATE TABLE IF NOT EXISTS hidden (profile_id INTEGER NOT NULL REFERENCES profiles(id), topic TEXT NOT NULL, PRIMARY KEY (profile_id, topic))"); // ideas put away
   db.exec("CREATE TABLE IF NOT EXISTS ideas (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REFERENCES profiles(id), topic TEXT NOT NULL, why TEXT NOT NULL DEFAULT '', skill_id INTEGER, ref_id INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))"); // asked for on the Ideas page
+  db.exec("CREATE TABLE IF NOT EXISTS thoughts (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REFERENCES profiles(id), text TEXT NOT NULL, more TEXT NOT NULL DEFAULT '', result TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')))"); // the person's own ideas, as they wrote them
   add("reels", { video: text, way: text }); // video: the clips and their edit. way: film, voice, or empty while nothing is chosen
 }
 upgradeLearn();
 
 // ---------- longer work runs in the background; the screen shows it ----------
-type Job = { label: string; error: string; busy: boolean };
+type Job = { label: string; error: string; busy: boolean; at: number };
 const jobs = new Map<string, Job>();
 export const jobsOf = () => Object.fromEntries(jobs);
 export const busy = (key: string) => !!jobs.get(key)?.busy;
 export function job(key: string, label: string, fn: () => Promise<unknown>) {
   if (busy(key)) return;
-  const j: Job = { label, error: "", busy: true };
+  const j: Job = { label, error: "", busy: true, at: Date.now() };
   jobs.set(key, j);
   void fn().then(() => jobs.delete(key), (e) => { j.busy = false; j.error = explain(e); console.error(key, j.error); });
 }

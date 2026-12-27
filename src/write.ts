@@ -163,6 +163,20 @@ ${HONEST}\n${DATA_NOTE}`;
   const user = `${about(p)}\n${lessonText(l, ["viral"])}\n<formats>\n${skills.map((s) => `${s.id}: ${s.name}. ${s.use_when}`).join("\n")}\n</formats>\n<references>\n${refs.map((r) => `${r.id}: ${r.title} (${r.format})`).join("\n")}\n</references>\n<topics_that_exist>\n${already.join("\n") || "none"}\n</topics_that_exist>\nFocus this time: ${focus || "the audience's most common worry"}`;
   return (await ask("week", p.id, system, user, Topics)).reels.slice(0, n);
 }
+const ThoughtOut = z.object({ understood: z.string(), worry: z.string(), ask: z.string(), ways: z.array(z.object({ type: z.enum(["reel", "carousel", "picture", "story", "text", "video"]), topic: z.string(), opening: z.string(), why: z.string(), skill_id: z.number().nullable(), ref_id: z.number().nullable() })) });
+export type Thought = z.infer<typeof ThoughtOut>;
+/** The person's own rough idea: what they mean, whom it is for, and three ways to make it. */
+export async function thinkOn(p: any, l: Learned, idea: string, more: string, before: Thought | null, skills: any[], refs: any[]): Promise<Thought> {
+  const system = `A person wrote down a rough idea for their own content. It can be a few words, misspelled, in Hindi or English. Work out what they mean, then think it through for their business.
+understood: what they mean, said back to them in one or two short, simple sentences. Do not praise it. If the idea is weak or hard to prove, say why in plain words here.
+worry: which worry, question or service of the profile it touches, in at most 12 words. Empty if none fits; do not force one.
+ask: one short question, only when the answer would really change what is made. Otherwise empty.
+ways: exactly 3 ways to make it that differ in angle, not only in wording. Keep the person's own idea at the centre of each. type: the kind of content that suits that angle; at least one is a reel. topic: one line in the profile's language that already contains the hook idea and is clear enough to write from without anything else. opening: the first line, or the first picture. why: what makes this angle work for this audience, in at most 15 words. skill_id and ref_id: for a reel, a format and a reference from the lists that show how to build it, or null. Never take a topic, a claim or words from a reference.
+understood, worry, ask and why are in simple English.
+${HONEST}\n${DATA_NOTE}`;
+  const user = `${about(p)}\n${lessonText(l, ["viral"])}\n<formats>\n${skills.map((s) => `${s.id}: ${s.name}. ${s.use_when}`).join("\n")}\n</formats>\n<references>\n${refs.map((r) => `${r.id}: ${r.title} (${r.format})`).join("\n")}\n</references>\n<their_idea>\n${idea}\n</their_idea>${more ? `\n<they_added>\n${more}\n</they_added>` : ""}${before ? `\n<your_last_thoughts>\n${JSON.stringify(before)}\n</your_last_thoughts>\nThink again with what they added. Give new ways where the old ones no longer fit.` : ""}`;
+  const x = await ask("think", p.id, system, user, ThoughtOut); return { ...x, ways: x.ways.slice(0, 3) };
+}
 const HooksOut = z.object({ hooks: z.array(z.object({ text: z.string(), pattern: z.string(), why: z.string(), ref_id: z.number().nullable() })) });
 export async function writeHooks(p: any, l: Learned, topic: string, pattern: string) {
   const system = `You write 10 different openings for one Reel topic. text: what is said or shown in the first two seconds, at most 14 words, in the profile's language, as a person would say it. pattern: the kind of opening. why: what makes the right person stop, at most 12 words. ref_id: the id of the listed reference whose opening it is built like, or null. All ten must feel different.

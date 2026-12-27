@@ -3,12 +3,12 @@ import { brandView, brandSteps, pickFile, thumbUrl } from "./brand.js";
 import { TYPE, calendarView, hubCard, schedule, sentLine } from "./calendar.js";
 import { BAR, MENU, counts, follow, ideasView, isKey, isList, land, listPage, pages, partFor, things, todayView } from "./desk.js";
 import { learnView } from "./learn.js";
-import { NOTE, newReel, setPart } from "./reels.js";
+import { NOTE, newReel, next, setPart, toNext } from "./reels.js";
 import { act, call, calm, h, icon, mmss, recorder, send, toast, working as working1 } from "./common.js";
 const app = document.getElementById("app");
 const enc = encodeURIComponent;
 const read = () => { const r = location.hash.slice(1).split("/"); return r[0] ? r : ["today"]; };
-let s = null, route = read(), tab = route[0];
+let s = null, shown = null, route = read(), tab = route[0];
 let rec = null, editing = null, dlg = null, drawn = "", seen = "";
 
 const ink = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)); const l = .2126 * r + .7152 * g + .0722 * b; return 1.05 / (l + .05) >= (l + .05) / .05 ? "#fff" : "#0E131A"; };
@@ -22,14 +22,25 @@ async function refresh(force) {
   const key = JSON.stringify(next);
   if (!force && key === drawn) return;
   const busy = rec?.busy() || editing || dlg?.open || [...document.querySelectorAll("video")].some((v) => !v.paused) || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
-  const before = s; s = next; drawn = key;
+  const ended = s ? Object.keys(s.jobs).filter((k) => s.jobs[k].busy && !next.jobs[k]?.busy) : [], was = s, before = shown; s = next; drawn = key;
   // Never redraw under someone who is recording, typing or watching.
-  if (!force && busy) { badge(); return; }
+  if (!force && busy) { badge(); drawn = ""; ended.forEach((k) => tell(k, was)); return; } // drawn as soon as the person is free
   if (s.profile) {
     const to = before?.profile?.id === s.profile.id ? follow(before, s, route) : land(s, isKey(route[1]) && before ? [route[0]] : route);
     if (to.join("/") !== route.join("/")) { const other = to[1] !== route[1]; place(to); if (other) { setPart(partFor(s, route) ?? "script"); if (route[1]?.[0] === "r") { s = await load(); drawn = JSON.stringify(s); } } }
   }
-  draw();
+  const up = ended.map((k) => tell(k, was, true)).some(Boolean);
+  shown = s; draw(); if (up) scrollTo(0, 0);
+}
+/** Says that something is finished and what comes next. Returns true when the open item now shows that next step. */
+function tell(key, was, show) {
+  const [what, id] = key.split(":"), bad = s.jobs[key]?.error, x = what === "reel" ? s.reels.find((r) => r.id === +id) : what === "post" ? s.posts.find((p) => p.id === +id) : null, k = `${what[0]}${id}`, here = route[1] === k;
+  if (what === "think" || what === "ideas") { if (what === "ideas" ? +id === s.profile?.id : s.thoughts?.some((t) => t.id === +id)) toast(bad || (what === "ideas" ? "10 new ideas are ready." : "Claude has thought about your idea."), tab === "ideas" ? null : "Open", () => go("ideas")); return false; }
+  if (!x) return false;
+  const old = (what === "reel" ? was.reels : was.posts).find((y) => y.id === +id), n = what === "reel" ? (here && show && !bad ? toNext(ctx(), x) : next(ctx(), x)) : null;
+  const say = bad ? `It stopped: ${bad}` : x.sent && !old?.sent ? "It is in Marketing Hub." : n ? `Done. Next: ${n.text}.` : x.status === "check" ? "Written. Check it now." : "Done.";
+  toast(say, here ? null : "Open", () => go(`open/${k}`));
+  return here && show && !bad;
 }
 const toCheck = () => s.posts.filter((p) => p.status === "check");
 /** `part`: which part of a Reel to show. Without it, the part that belongs to the page. */
@@ -149,7 +160,7 @@ function postView(p) {
   const decide = (status, text, x, y) => act(async () => { await call(`/api/posts/${p.id}`, { status }); await leave(card, x, y); await refresh(true); toast(text, "Undo", async () => { await post(p.id, { status: "check" }); await go(`open/p${p.id}`); }); });
   const card = h("article", { className: "card review" + (p.type === "reel" && p.render === "ready" ? "" : " wide") }, media(p),
     h("div", { className: "body" }, h("span", { className: "tag" }, `${TYPE[p.type]}${p.length ? `, ${mmss(p.length)}` : ""}`), p.due ? h("p", { className: "soft" }, `${p.day_name ? `For ${p.day_name}. ` : ""}Post it on ${dayText(p.due)}.`) : null, p.type === "video" ? h("h2", null, p.title) : null, p.warn.map((w) => h("p", { className: "warn" }, w)), h("p", { className: "caption" }, p.caption), p.type === "story" && p.body ? h("p", { className: "soft caption" }, `Stickers\n${p.body}`) : null, working2(p),
-      h("div", { className: "row actions" }, h("button", { className: "btn main grow", disabled: p.render !== "ready", onclick: decide("kept", "Kept. It is in Publish now.", 0, 60) }, "Keep"),
+      h("div", { className: "row actions" }, h("button", { className: "btn main grow", disabled: p.render !== "ready", onclick: decide("kept", "Kept. Next: schedule it, or post it.", 0, 60) }, "Keep"),
         h("button", { className: "btn", onclick: () => { editing = p.id; draw(); scrollTo(0, 0); } }, "Change"))));
   return card;
 }
@@ -216,7 +227,7 @@ function resultRow(p) {
 // ---------- Profiles and settings ----------
 function openDialog(...kids) {
   dlg?.remove();
-  dlg = h("dialog", { onclose: () => dlg.remove(), onclick: (e) => e.target === dlg && dlg.close() }, h("div", null, ...kids));
+  const me = dlg = h("dialog", { onclose: () => me.remove(), onclick: (e) => e.target === me && me.close() }, h("div", null, ...kids));
   document.body.append(dlg); dlg.showModal();
 }
 const closer = () => h("button", { className: "btn", onclick: () => dlg.close() }, "Close");
@@ -236,7 +247,7 @@ function profileForm(p, done) {
     h("label", { className: "row" }, h("input", { type: "checkbox", checked: !!v.is_client, onchange: (e) => { v.is_client = e.target.checked; }, style: { width: "22px", height: "22px" } }), h("span", { className: "grow" }, "This is a client who answers or approves on their phone")),
     err, h("button", { className: "btn main" }, "Save profile"));
 }
-const WORK = { study: "Studying references", playbook: "Updating the playbook", week: "Choosing topics", hooks: "Writing hooks", script: "Writing scripts", revise: "Changing scripts", check: "Scoring scripts", shots: "Planning shots", edit: "Planning edits", video: "Editing videos", voice: "Making AI voices", voicetext: "Hindi letters for AI voices", voicecheck: "Listening to AI voices", posts: "Making posts from answers", questions: "Writing questions", day: "Making festival posts", post: "Writing posts", mix: "Planning the calendar" };
+const WORK = { think: "Thinking about your ideas", study: "Studying references", playbook: "Updating the playbook", week: "Choosing topics", hooks: "Writing hooks", script: "Writing scripts", revise: "Changing scripts", check: "Scoring scripts", shots: "Planning shots", edit: "Planning edits", video: "Editing videos", voice: "Making AI voices", voicetext: "Hindi letters for AI voices", voicecheck: "Listening to AI voices", posts: "Making posts from answers", questions: "Writing questions", day: "Making festival posts", post: "Writing posts", mix: "Planning the calendar" };
 const usd = (n) => (n && n < 0.01 ? "under $0.01" : `$${n.toFixed(2)}`), uses = (n) => `${n} ${n === 1 ? "use" : "uses"}`;
 function claudeCard(c, redo) {
   const key = h("input", { type: "password", autocomplete: "off", spellcheck: false, placeholder: "sk-ant-...", ariaLabel: "API key" });
@@ -314,5 +325,5 @@ async function settings() {
 addEventListener("beforeunload", (e) => { if (rec?.busy()) e.preventDefault(); });
 addEventListener("hashchange", () => { if (s?.profile && read().join("/") !== route.join("/")) void go(read().join("/")); });
 const first = () => refresh(true).catch((e) => app.replaceChildren(h("main", null, h("h1", null, "Content Desk is not running"), h("p", null, e.message), h("button", { className: "btn main", onclick: first }, "Try again"))));
-await first(); if (s?.profile) await go(route.join("/"));
+await first(); if (s?.profile) { setPart(partFor(s, route) ?? "script"); await go(route.join("/")); }
 setInterval(() => { if (!document.hidden && s) refresh().catch(() => {}); }, 2500);

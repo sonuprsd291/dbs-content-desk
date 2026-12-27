@@ -1,4 +1,4 @@
-import { act, call, h, icon, mmss, send, toast, working } from "./common.js";
+import { act, call, calm, h, icon, mmss, send, toast, working } from "./common.js";
 import { hideIdea } from "./archive.js";
 import { five } from "./learn.js";
 import { newItem, schedule, sentLine } from "./calendar.js";
@@ -16,37 +16,42 @@ export const total = (v) => (v?.gates?.length ? { score: v.total ?? v.gates.redu
 const strong = (v) => { const t = total(v); return t && !v.stale && t.score / t.max >= 0.8; };
 const page = (x) => (x ? x[0].toUpperCase() + x.slice(1) : "");
 
+/** The card on top of every open item: which step this is, what to do, and the button for it. `open(i)` shows an earlier or later step. */
+export const guide = (steps, at, open, ...kids) => h("section", { className: "card guide" }, h("ol", { className: "stages", ariaLabel: "Steps" }, steps.map((k, i) => { const go = open?.(i); return h("li", { className: i < at ? "done" : i === at ? "now" : "", ariaCurrent: i === at ? "step" : null }, go ? h("button", { onclick: go }, k) : h("span", null, k)); })),
+  h("h2", null, at < steps.length ? `Step ${at + 1} of ${steps.length}: ${steps[at]}` : "All steps are done"), ...kids);
 /** The one thing to do next. r can be a list row or the open Reel. */
-function next(c, r) {
+export function next(c, r) {
   const set = (b, text) => async () => { await call(`/api/reels/${r.id}`, b); await c.refresh(true); if (text) toast(text); };
   const make = (step) => async () => { await call(`/api/reels/${r.id}/make`, { step }); await c.refresh(true); };
-  const at = (t) => () => c.go(`reels/${r.id}`, t);
+  const at = (t, to) => async () => { await c.go(`reels/${r.id}`, t); if (!to) return; const e = document.querySelector(to); e?.scrollIntoView({ block: "center", behavior: calm() ? "auto" : "smooth" }); if (e?.matches("input")) e.focus({ preventScroll: true }); };
   const shots = Array.isArray(r.shots?.shots) ? r.shots.shots.length : r.shots || 0, done = Array.isArray(r.shots?.shots) ? r.shots.shots.filter((x) => x.done).length : r.done || 0;
-  if (!r.script) return { text: c.s.ai ? "Write the script" : "Start the script", tab: "script", run: make("script") };
-  if (KEYS.indexOf(r.stage) < 2 && (r.blank ?? /\[ADD/i.test(r.script))) return { text: "Fill in the blanks", tab: "script", run: async () => { await at("script")(); const a = document.querySelector("textarea.script"), i = a?.value.search(/\[ADD/i); a?.focus(); a?.setSelectionRange(i, a.value.indexOf("]", i) + 1); } };
-  if (KEYS.indexOf(r.stage) < 2) return !r.viral || r.viral.stale ? { text: "Score the script", tab: "score", run: c.s.ai ? make("check") : at("score") } : strong(r.viral) ? { text: "Approve the script", tab: "script", run: set({ stage: "approved" }) } : { text: "Fix the weak parts", tab: "score", run: c.s.ai ? make("fix") : at("script") };
+  if (!r.script) return { text: c.s.ai ? "Write the script" : "Start the script", hint: c.s.ai ? "Claude writes it from your topic and your customers' worries. You can change every word." : "It starts as an outline for you to fill in.", tab: "script", run: make("script") };
+  if (KEYS.indexOf(r.stage) < 2 && (r.blank ?? /\[ADD/i.test(r.script))) return { text: "Fill in the blanks", hint: "Some places are marked [ADD]. Only you know these facts, so type them in.", tab: "script", run: async () => { await at("script")(); const a = document.querySelector("textarea.script"), i = a?.value.search(/\[ADD/i); a?.focus(); a?.setSelectionRange(i, a.value.indexOf("]", i) + 1); } };
+  if (KEYS.indexOf(r.stage) < 2) return !r.viral || r.viral.stale ? { text: "Score the script", hint: "This checks if the opening and the story hold people. Aim for 80 or more.", tab: "score", run: c.s.ai ? make("check") : at("score") } : strong(r.viral) ? { text: "Approve the script", hint: "The score is good. Read it once, and approve it if it sounds like you.", tab: "script", run: set({ stage: "approved" }) } : { text: "Fix the weak parts", hint: "The score is under 80. Fix the weak parts, or approve it if you like it as it is.", tab: "score", run: c.s.ai ? make("fix") : at("script"), also: { text: "Approve it anyway", run: set({ stage: "approved" }) } };
   const clips = r.video?.clips.length ?? r.clips ?? 0, made = r.video ? !!r.video.at : !!r.made, stale = made && !!(r.video?.stale ?? r.stale);
-  const video = { text: stale ? "Make the video again" : "Make my video", tab: "edit", run: async () => { await call(`/api/reels/${r.id}/video`, {}); part = "edit"; await c.refresh(true); } };
+  const video = { text: stale ? "Make the video again" : "Make my video", hint: stale ? "Something changed after the video was made." : "The app cuts it and adds the captions.", tab: "edit", run: async () => { await call(`/api/reels/${r.id}/video`, {}); part = "edit"; await c.refresh(true); } };
   if (r.stage === "approved" && !r.way) return { text: "Choose how to make it", tab: "script", run: at("script"), choose: [["film", "Film it myself", "You get a list of shots and add your clips."], ["voice", "Use an AI voice", "No filming. The app makes the whole video."]].map(([k, t, why]) => ({ t, why, run: async () => { await call(`/api/reels/${r.id}`, { way: k }); part = k === "voice" ? "voice" : "shots"; await c.refresh(true); } })) };
-  if (r.stage === "approved" && r.way === "voice") return { text: "Make the voice", tab: "voice", run: async () => { if (part === "voice" && document.getElementById("voice")) return document.querySelector("#makevoice, #voice .addkey")?.click(); await at("voice")(); } };
-  if (r.stage === "approved") { const also = clips ? video : null; return !shots ? { text: "Plan the shots", tab: "shots", run: make("shots"), also } : done < shots ? { text: done ? `Film the other ${shots - done} shots` : `Film ${shots} shots`, tab: "shots", run: at("shots"), also } : { text: "Filming is done", tab: "shots", run: async () => { part = "edit"; await set({ stage: "shot" }, "Next, the video.")(); }, also }; }
+  if (r.stage === "approved" && r.way === "voice") return { text: "Make the voice", hint: "Choose a voice below, then press this. Nothing to film.", tab: "voice", run: async () => { if (part === "voice" && document.getElementById("voice")) return document.querySelector("#makevoice, #voice .addkey")?.click(); await at("voice")(); } };
+  if (r.stage === "approved") { const also = clips ? video : null; return !shots ? { text: "Plan the shots", hint: "You get a list of what to film and what to say.", tab: "shots", run: make("shots"), also } : done < shots ? { text: done ? `Film the other ${shots - done} shots` : `Film ${shots} shots`, hint: "Film with your phone. Tick each shot below when you have it.", tab: "shots", run: at("shots", ".shot:not(.did)"), also } : { text: "Filming is done", hint: "Every shot is ticked. Next you add the clips.", tab: "shots", run: async () => { part = "edit"; await set({ stage: "shot" }, "Next, the video.")(); }, also }; }
   if (r.stage === "shot") {
-    if (!clips) return { text: "Add your clips", tab: "edit", run: async () => { const pick = () => document.querySelector("#clips .btn"); if (part === "edit" && pick()) return pick().click(); await at("edit")(); pick()?.focus(); } };
+    if (!clips) return { text: "Add your clips", hint: "Choose everything you filmed, in any order.", tab: "edit", run: async () => { const pick = () => document.querySelector("#clips .btn"); if (part === "edit" && pick()) return pick().click(); await at("edit")(); pick()?.focus(); } };
     const bad = r.video ? r.video.clips.find((x) => x.voice)?.voice.check?.unclear.length ?? 0 : r.unclear ?? 0;
-    return bad && !(r.video && part === "voice") ? { text: bad === 1 ? "Listen to the unclear line" : `Listen to ${bad} unclear lines`, tab: "voice", run: at("voice"), also: video } : video;
+    return bad && !(r.video && part === "voice") ? { text: bad === 1 ? "Listen to the unclear line" : `Listen to ${bad} unclear lines`, hint: "Play it below. If it sounds right, make the video.", tab: "voice", run: at("voice", "#voice"), also: video } : video;
   }
   if (r.stage === "edited" || r.stage === "scheduled") {
-    const posted = { text: "I posted it", tab: "details", run: async () => { part = "details"; await set({ stage: "posted" }, "Posted. Add the views in a few days, so we learn from it.")(); } };
+    const posted = { text: "I posted it", hint: "Press this when it is live.", tab: "details", run: async () => { part = "details"; await set({ stage: "posted" }, "Posted. Add the views in a few days, so we learn from it.")(); } };
     if (!made) return posted;
-    const plan = { text: r.sent ? "Send again" : "Schedule and post", tab: "edit", run: () => schedule(c, `/api/reels/${r.id}/hub`, { date: r.date, time: r.at_time, sent: r.sent }) };
+    const plan = { text: r.sent ? "Send again" : "Schedule and post", hint: "Watch the video first. Then choose the day and the time.", tab: "edit", run: () => schedule(c, `/api/reels/${r.id}/hub`, { date: r.date, time: r.at_time, sent: r.sent }) };
     if (r.video && c.s.hub.on && !stale) return r.sent && !r.sent.full ? posted : r.sent ? { ...posted, also: plan } : { ...plan, also: posted };
-    return r.video ? { text: "Download the video", tab: "edit", run: async () => { location.href = `/cut/${r.id}/video?dl`; }, also: posted } : { text: "Watch and post it", tab: "edit", run: at("edit") };
+    return r.video ? { text: "Download the video", hint: "Watch it first. Then download it and post it.", tab: "edit", run: async () => { location.href = `/cut/${r.id}/video?dl`; }, also: posted } : { text: "Watch and post it", tab: "edit", run: at("edit") };
   }
-  return r.views == null ? { text: "Add the views", tab: "details", run: at("details") } : null;
+  return r.views == null ? { text: "Add the views", hint: "Copy the numbers from Instagram after a few days. The next scripts learn from them.", tab: "details", run: at("details", ".nums input") } : null;
 }
 
 let part = "script", order = "film";
 export const setPart = (p) => { part = p; };
+/** When work ends, the open Reel shows the part its next step is about. The voice stays, so it can be listened to. */
+export const toNext = (c, r) => { const n = next(c, r); if (n?.tab && part !== "voice") part = n.tab; return n; };
 export function reelRow(c, r) {
   const n = next(c, r), j = c.s.jobs[`reel:${r.id}`], late = r.date && r.date < today() && r.stage !== "posted";
   const ref = c.s.refs.find((x) => x.id === r.ref_id);
@@ -112,11 +117,13 @@ export function editor(c, id) {
   const V0 = r.video?.clips.some((x) => x.voice), T = [["script", "Script"], ["score", "Score"], r.script && r.way !== "voice" ? ["shots", "Shots"] : null, r.way === "voice" || V0 ? ["voice", "Voice"] : null, r.way || r.video ? ["edit", "Video"] : null, ["details", "Details"]].filter(Boolean), at = stepAt(r);
   if (!T.some(([k]) => k === part)) part = "script";
   return [h("h2", { className: "open-title" }, r.topic),
-    h("section", { className: "card" }, h("ol", { className: "stages", ariaLabel: "Steps" }, stepsOf(r).map((k, i) => h("li", { className: i < at ? "done" : i === at ? "now" : "", ariaCurrent: i === at ? "step" : null }, h("span", null, k)))),
-      j ? working(c, `reel:${id}`) : null, n?.choose && !j?.busy ? [h("h2", null, "How will you make it?"), h("div", { className: "ways" }, n.choose.map((x) => h("button", { className: "btn", onclick: act(x.run) }, h("b", null, x.t), h("span", { className: "soft small block" }, x.why))))] : n && !j?.busy ? h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(n.run) }, n.text), n.also ? h("button", { className: "btn", onclick: act(n.also.run) }, n.also.text) : null, h("span", { className: "soft small" }, [page(r.page), r.buffer ? "Spare Reel" : r.date ? day(r.date) : "", t ? `${t.score} of ${t.max}${r.viral.stale ? " before the last change" : ""}` : ""].filter(Boolean).join(", "))) : null,
+    guide(stepsOf(r), at, (i) => { const k = ["script", r.way === "voice" ? "voice" : "shots", "edit", r.video?.at ? "edit" : "details", "details"][i]; return T.some(([x]) => x === k) ? () => { part = k; c.draw(); } : null; },
+      j ? working(c, `reel:${id}`) : null, j?.busy ? null : n?.choose ? [h("p", { className: "soft" }, "The script is approved. How will you make it?"), h("div", { className: "ways" }, n.choose.map((x) => h("button", { className: "btn", onclick: act(x.run) }, h("b", null, x.t), h("span", { className: "soft small block" }, x.why))))]
+        : n ? [n.hint ? h("p", { className: "soft" }, n.hint) : null, h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(n.run) }, n.text), n.also ? h("button", { className: "btn", onclick: act(n.also.run) }, n.also.text) : null, h("span", { className: "soft small" }, [page(r.page), r.buffer ? "Spare Reel" : r.date ? day(r.date) : "", t ? `${t.score} of ${t.max}${r.viral.stale ? " before the last change" : ""}` : ""].filter(Boolean).join(", ")))] : null,
       sentLine(r.sent), !s.ai && at < 1 ? h("p", { className: "soft small" }, "Claude is off. Turn it on in Settings to get full scripts, checks and plans written from everything learned.") : null),
     h("div", { className: "seg" }, T.map(([k, x]) => h("label", null, h("input", { type: "radio", name: "part", checked: part === k, onchange: () => { part = k; c.draw(); } }), h("span", null, x)))),
-    ...({ script: scriptPart, score: scorePart, shots: shotsPart, voice: voicePart, edit: videoPart, details: detailsPart })[part](c, r, save, !!j?.busy)];
+    ...({ script: scriptPart, score: scorePart, shots: shotsPart, voice: voicePart, edit: videoPart, details: detailsPart })[part](c, r, save, !!j?.busy),
+    n && !j?.busy && ["script", "score", "shots"].includes(part) ? h("div", { className: "row nextrow" }, h("span", { className: "soft grow" }, "Next step"), h("button", { className: "btn", onclick: n.choose ? () => scrollTo(0, 0) : act(n.run) }, n.text)) : null];
 }
 const copy = (text) => act(async () => { await navigator.clipboard.writeText(text()); toast("Copied."); });
 const maker = (c, r) => (step, more = {}) => async () => { await call(`/api/reels/${r.id}/make`, { step, ...more }); await c.refresh(true); };

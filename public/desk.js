@@ -2,7 +2,7 @@
 import { act, call, h, toast, working } from "./common.js";
 import { awayRow, erase, hideIdea, putAway } from "./archive.js";
 import { TYPE, fill, newItem, planForm } from "./calendar.js";
-import { day, editor, filmView, hooksView, ideaRow, nameOf, plus, reelRow, today, total } from "./reels.js";
+import { day, editor, filmView, guide, hooksView, ideaRow, nameOf, plus, reelRow, today, total } from "./reels.js";
 
 export const MENU = [
   ["Create", [["today", "Today"], ["plan", "Calendar"], ["ideas", "Ideas"], ["write", "Writing"]]],
@@ -15,7 +15,7 @@ export const NAMES = Object.fromEntries(MENU.flatMap(([, a]) => a));
 export const BAR = ["today", "plan", "write", "check"];
 const LISTS = {
   write: "Topics and scripts, from the first idea until you approve them.", shots: "Plan every shot before you film. Reels show here once they have a script.",
-  edit: "Add your clips or the AI voice, and the app makes the video.", check: "Look at what was made. Keep it, change it or drop it.", publish: "Ready to go out. Give it a date and a time.",
+  edit: "Add your clips or the AI voice, and the app makes the video.", check: "Look at what was made. Keep it, or change it.", publish: "Ready to go out. Give it a date and a time.",
 };
 export const isList = (tab) => Object.hasOwn(LISTS, tab);
 export const isKey = (x) => /^[rp]\d+$/.test(x ?? "");
@@ -45,7 +45,7 @@ const listOf = (s, at) => things(s).filter((x) => x.on(at)).sort((a, b) => a.spa
 /** The numbers in the menu. */
 export function counts(s) {
   const now = today(), n = Object.fromEntries(Object.keys(LISTS).map((k) => [k, listOf(s, k).filter((x) => !x.spare).length]));
-  return { ...n, today: things(s).filter((x) => !x.done && !x.spare && x.date && x.date <= now).length, ideas: s.ideas.length, learn: s.refs.length, book: s.skills.length };
+  return { ...n, today: things(s).filter((x) => !x.done && !x.spare && x.date && x.date <= now).length, ideas: s.ideas.length + s.thoughts.length, learn: s.refs.length, book: s.skills.length };
 }
 
 /** How far each page of the profile is, when there is more than one. */
@@ -67,13 +67,13 @@ export function land(s, r) {
   if (isList(a) && b !== "together" && !things(s).some((x) => x.key === b)) { const first = wide() && listOf(s, a)[0]; return first ? [a, first.key] : [a]; }
   return r;
 }
-/** When a step is done, the open item goes on to its next page. After a decision in Check or Publish the next item opens instead. */
+/** When a step is done, the open item goes on to its next page. After the last one the next item opens instead. */
 export function follow(before, after, r) {
   if (!isList(r[0]) || !isKey(r[1])) return r;
   const a = things(before).find((x) => x.key === r[1]), b = things(after).find((x) => x.key === r[1]);
   if (!b) return land(after, [r[0]]);
   if (!a || a.stage !== r[0]) return r;
-  if (r[0] === "check" ? b.stage !== "check" : b.type !== "reel" && b.done && !a.done) return land(after, [r[0]]);
+  if (b.key[0] === "p" && b.done && !a.done) return land(after, [r[0]]);
   return b.stage !== a.stage ? [b.stage, r[1]] : r;
 }
 /** Which part of a Reel belongs to a page. */
@@ -102,6 +102,15 @@ function item(c, x) {
     h("span", { className: "what" }, h("b", null, x.title), h("span", { className: "pills" }, chip(TYPE[x.type], `k k-${x.type}`), x.page ? chip(x.page[0].toUpperCase() + x.page.slice(1), "") : null, c.s.jobs[x.job]?.busy ? chip("Working on it", "") : chip(text, tone))));
 }
 const kind = {};
+/** The same steps for a post as for a Reel: where it is, and what to do now. */
+function postGuide(c, x) {
+  const p = x.raw, { s } = c, at = { plan: 1, check: 2, kept: 3 }[p.status] ?? (p.views == null ? 4 : 5), busy = s.jobs[x.job]?.busy, left = p.status === "kept" ? listOf(s, "check") : [];
+  const short = p.status === "plan" && ["carousel", "picture", "story"].includes(p.type) ? s.brand.steps.filter((y) => !y.ok) : [];
+  const text = busy ? "" : p.status === "plan" ? (short.length ? `This one needs your brand first: ${short.map((y) => y.need.toLowerCase()).join(", ")}. Or change the kind to a text post.` : s.ai ? "Check the topic below, then press Write it." : "Claude is off, so it starts with your topic for you to fill in.")
+    : p.status === "check" ? (p.render === "ready" ? "Read every word. Press Keep if it is right, or Change." : "") : p.status === "kept" ? (p.sent && !p.sent.full ? "It is in Marketing Hub. Press I posted it when it is live." : "Choose a day and time, or post it yourself and press I posted it.") : p.views == null ? "Add the numbers after a few days. The next questions learn from them." : "";
+  return guide(["Topic", "Writing", "Check", "Post", "Results"], at, null, text ? h("p", { className: short.length ? "warn" : "soft" }, text) : null, short.length ? h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.go("brand") }, "Open Brand")) : null,
+    left.length ? h("div", { className: "row" }, h("button", { className: "btn link", onclick: () => c.go(`check/${left[0].key}`) }, `Check the next one (${left.length})`)) : null);
+}
 /** `one(x)` draws a post on the Check and Publish pages. */
 export function listPage(c, one, top) {
   const at = c.route[0], { s } = c;
@@ -116,7 +125,7 @@ export function listPage(c, one, top) {
     top,
     all.length ? h("div", { className: "desk-list" }, types.length > 1 ? h("select", { ariaLabel: "Show", onchange: (e) => { kind[at] = e.target.value; c.draw(); } }, h("option", { value: "" }, `Everything (${all.length})`), types.map((t) => h("option", { value: t, selected: t === only }, `${TYPE[t]} (${all.filter((y) => y.type === t).length})`))) : null, chooseBar(c, list), rows)
       : !x ? h("section", { className: "card empty desk-none" }, h("h2", null, none[0]), h("p", { className: "soft" }, none[1]), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.go(none[3]) }, none[2]))) : null,
-    x ? h("div", { className: "desk-detail" }, h("div", { className: "phoneonly" }, h("button", { className: "btn link back", onclick: () => c.go(at) }, NAMES[at])), x.type === "reel" && x.key[0] === "r" ? editor(c, x.raw.id) : x.raw.status === "plan" ? planForm(c, x.raw) : one(x.raw), awayRow(c, asThing(x))) : null)];
+    x ? h("div", { className: "desk-detail" }, h("div", { className: "phoneonly" }, h("button", { className: "btn link back", onclick: () => c.go(at) }, NAMES[at])), x.key[0] === "r" ? editor(c, x.raw.id) : [postGuide(c, x), x.raw.status === "plan" ? planForm(c, x.raw) : one(x.raw)], awayRow(c, asThing(x))) : null)];
 }
 
 // ---------- today ----------
@@ -143,6 +152,19 @@ export function todayView(c) {
 }
 
 // ---------- ideas ----------
+function ownIdea(c) {
+  const { s } = c, box = h("textarea", { rows: 3, maxLength: 2000, placeholder: "Write it any way you like, in Hindi or English. Rough is fine.", ariaLabel: "Your own idea" });
+  return h("section", { className: "card" }, h("h2", null, "Your own idea"), h("p", { className: "soft" }, s.ai ? "Claude works out what you mean and gives you three ways to make it." : "Claude is off. Your idea is saved, and Claude can think about it later."), box,
+    h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { if (!box.value.trim()) return box.focus(); await call(`/api/profiles/${s.profile.id}/thoughts`, { text: box.value }); box.blur(); await c.refresh(true); }) }, s.ai ? "Think about it" : "Save it")));
+}
+/** One own idea, with what Claude made of it. */
+function thought(c, t) {
+  const key = `think:${t.id}`, x = t.result, busy = c.s.jobs[key]?.busy, more = h("input", { type: "text", maxLength: 2000, placeholder: x?.ask ? "Your answer" : "Add something, or say what is wrong", ariaLabel: x?.ask || "Add something to this idea" });
+  const again = act(async () => { if (!c.s.ai) return c.needClaude("Thinking about an idea"); if (x && !more.value.trim()) return more.focus(); await call(`/api/thoughts/${t.id}`, { more: more.value }); more.blur(); await c.refresh(true); });
+  return h("section", { className: "card thought" }, h("h2", null, t.text), t.more ? h("p", { className: "soft small caption" }, `You added: ${t.more}`) : null,
+    x ? [h("p", null, x.understood), x.worry ? h("p", { className: "soft small" }, `For: ${x.worry}`) : null, x.ways.map((w) => h("div", { className: "row off away" }, h("span", { className: "grow" }, h("span", { className: `pill k k-${w.type}` }, TYPE[w.type]), h("span", { className: "block" }, w.topic), w.opening ? h("span", { className: "small block" }, `Opens with: ${w.opening}`) : null, h("span", { className: "soft small block" }, w.why)), h("button", { className: "btn", disabled: busy, onclick: () => newItem(c, "", { type: w.type, topic: w.topic, skill_id: w.skill_id, ref_id: w.ref_id, notes: `My idea: ${t.text}${w.opening ? `\nOpen with: ${w.opening}` : ""}`.slice(0, 2000) }) }, "Use it")))] : null,
+    working(c, key), busy ? null : [x ? h("label", { className: "field" }, x.ask ? h("span", null, x.ask) : null, more) : null, h("div", { className: "row" }, h("button", { className: "btn", onclick: again }, x ? "Think again" : "Think about it"), h("button", { className: "btn link", onclick: () => c.sure("Delete this idea?", "What you wrote and the three ways are deleted. Anything you already made from it stays. This cannot be undone.", "Delete", async () => { await call(`/api/thoughts/${t.id}/remove`, {}); await c.refresh(true); }) }, "Delete"))]);
+}
 function ideaMaker(c) {
   const { s } = c, key = `ideas:${s.profile.id}`, about = h("input", { type: "text", maxLength: 300, placeholder: "Optional: a service, an offer or a worry", ariaLabel: "What should the ideas be about?" });
   return h("section", { className: "card" }, h("h2", null, "Get new ideas"), h("p", { className: "soft" }, "From your customers' worries and your services. References only show how to build the Reel."), about,
@@ -152,5 +174,5 @@ export function ideasView(c, questions) {
   const { s } = c, v = c.route[1] ?? "refs";
   return [h("div", { className: "row" }, h("h1", { className: "grow" }, "Ideas"), h("button", { className: "btn", onclick: () => newItem(c) }, "New")),
     h("div", { className: "seg" }, [["refs", "Topics"], ["hooks", "Hooks"], ["questions", "Questions"]].map(([k, t]) => h("label", null, h("input", { type: "radio", name: "ideas", checked: v === k, onchange: () => c.go(k === "refs" ? "ideas" : "ideas/" + k) }), h("span", null, t)))),
-    ...(v === "hooks" ? hooksView(c) : v === "questions" ? questions() : [ideaMaker(c), s.ideas.length ? h("section", { className: "card" }, h("h2", null, "Ideas to use"), h("p", { className: "soft" }, "Make each one a Reel, a carousel or anything else."), s.ideas.map((x) => ideaRow(c, x))) : null])];
+    ...(v === "hooks" ? hooksView(c) : v === "questions" ? questions() : [ownIdea(c), ...s.thoughts.map((t) => thought(c, t)), ideaMaker(c), s.ideas.length ? h("section", { className: "card" }, h("h2", null, "Ideas to use"), h("p", { className: "soft" }, "Make each one a Reel, a carousel or anything else."), s.ideas.map((x) => ideaRow(c, x))) : null])];
 }

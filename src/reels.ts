@@ -116,6 +116,13 @@ export function storedIdeas(p: any, n = 60): Pick[] {
   for (let i = 0; out.length < n && lists.some((l) => l[i]); i++) for (const l of lists) if (l[i] && out.length < n) out.push(l[i]);
   return out;
 }
+export const thoughtsOf = (id: number) => all("SELECT * FROM thoughts WHERE profile_id=? ORDER BY id DESC LIMIT 100", id).map((x) => ({ id: x.id, text: x.text, more: x.more, result: J(x.result, null) as write.Thought | null }));
+/** Thinks about the person's own idea. What they wrote is never changed. */
+export async function think(id: number) {
+  const t = one("SELECT * FROM thoughts WHERE id=?", id), p = one("SELECT * FROM profiles WHERE id=?", t.profile_id), skills = skillsOf(p.id), refs = all("SELECT id, title, format FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived=''", p.id);
+  const x = await write.thinkOn(p, learned(p, `${t.text} ${t.more}`), t.text, t.more, J(t.result, null), skills, refs);
+  patch("thoughts", id, { result: JSON.stringify({ ...x, ways: x.ways.map((w) => ({ ...w, skill_id: skills.some((s) => s.id === w.skill_id) ? w.skill_id : null, ref_id: refs.some((r) => r.id === w.ref_id) ? w.ref_id : null })) }) });
+}
 /** Ten new ideas for the Ideas page. */
 export async function makeIdeas(p: any, focus: string) {
   const got = await weekPicks(p, 10, focus); if (!got.length) throw new Error("No new ideas came back. Try again.");

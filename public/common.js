@@ -38,18 +38,23 @@ export function toast(text, action, fn) {
   toastEl?.remove(); clearTimeout(toastTimer);
   toastEl = h("div", { className: "toast", role: "status" }, h("span", null, text), action && h("button", { onclick: () => { toastEl.remove(); fn(); } }, action));
   document.body.append(toastEl);
-  toastTimer = setTimeout(() => toastEl.remove(), action ? 8000 : 4000);
+  toastTimer = setTimeout(() => toastEl.remove(), action || text.length > 60 ? 9000 : 4000);
 }
 /** Runs a button's work once, and shows what went wrong. */
 export const act = (fn) => async (ev) => {
   const b = ev?.currentTarget; if (b?.disabled) return;
+  if (toastEl && !toastEl.querySelector("button")) toastEl.remove(); // an old message is not about this
   if (b) b.disabled = true;
   try { await fn(ev); } catch (e) { toast(e.message); } finally { if (b) b.disabled = false; }
 };
+/** How long something has been running, counted on the screen only. */
+const passed = (at) => mmss(Math.max(0, (Date.now() - at) / 1000));
+const since = (at) => { const e = h("span", { className: "soft small since", ariaHidden: "true" }, passed(at)); e.dataset.at = at; return e; };
+setInterval(() => { for (const e of document.querySelectorAll(".since")) e.textContent = passed(+e.dataset.at); }, 1000);
 /** Shows work that is still running, or why it stopped. */
 export function working(c, key) {
   const j = c.s.jobs[key]; if (!j) return null;
-  return j.busy ? h("p", { className: "busy", role: "status" }, j.label) : h("div", { className: "row" }, h("p", { className: "err grow", role: "alert" }, j.error), h("button", { className: "btn link", onclick: act(async () => { await call(`/api/jobs/${encodeURIComponent(key)}/clear`, {}); await c.refresh(true); }) }, "OK"));
+  return j.busy ? h("div", { className: "field" }, h("p", { className: "busy" }, h("span", { role: "status" }, j.label), since(j.at)), h("p", { className: "soft small" }, "You can leave this page. It carries on.")) : h("div", { className: "row" }, h("p", { className: "err grow", role: "alert" }, j.error), h("button", { className: "btn link", onclick: act(async () => { await call(`/api/jobs/${encodeURIComponent(key)}/clear`, {}); await c.refresh(true); }) }, "OK"));
 }
 export const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 

@@ -121,7 +121,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
     hub: { on: H.hubOn(), linked: !!p.hub_id, ...H.hubCalendar(p) }, weeks, themes: goodThemes(p.id), reels: R.reelCards(p.id), skills: L.skillsOf(p.id), jobs: L.jobsOf(), results: L.results(p.id),
-    reel: reel ? R.reelFull(reel) : null, ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), look: { ...L.lookOf(p), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: LOOK }, canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), ideas: R.storedIdeas(p, 12), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(),
+    reel: reel ? R.reelFull(reel) : null, ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), look: { ...L.lookOf(p), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: LOOK }, canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(),
   };
 }
 const lanHost = () => Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal && /^(192\.168|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(i.address))?.address ?? "";
@@ -233,6 +233,7 @@ async function newReels(p: any, b: any) {
   if (b.write) await start(ids[0], "script", "");
   return { ids };
 }
+const think = (id: number) => L.job(`think:${id}`, "Thinking about your idea, about a minute", () => R.think(id));
 /** Without Claude a step is done at once. With Claude it runs in the background and the screen shows it. */
 async function start(id: number, step: R.Step, how: string) {
   if (L.busy(`reel:${id}`)) throw new Bad("Something is already being made for this Reel.");
@@ -433,6 +434,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     }
     if (action === "late") return json(res, { moved: R.moveLate(id) });
     if (action === "week") { const n = Math.min(12, Math.max(1, Number(b.n) || 5)); try { return json(res, { picks: await R.weekPicks(p, n, str(b.focus, 300)) }); } catch (e) { throw new Bad(explain(e)); } }
+    if (action === "thoughts") {
+      const text = str(b.text, 2000); if (!text) throw new Bad("Write your idea first.");
+      if (aiOn()) await mustBeReady(id, true);
+      const tid = insert("thoughts", { profile_id: id, text }); if (aiOn()) think(tid); return json(res, { id: tid });
+    }
     if (action === "ideas") {
       if (!aiOn()) throw new Bad("New ideas need Claude. Turn it on in Settings.");
       await mustBeReady(id, true); if (L.busy(`ideas:${id}`)) throw new Bad("New ideas are already being made.");
@@ -474,6 +480,13 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       patch("refs", id, o);
     }
     return json(res, { ok: true });
+  }
+  if (what === "thoughts") {
+    const t = need("thoughts", id); if (L.busy(`think:${id}`)) throw new Bad("Wait until it is finished.");
+    if (action === "remove") { L.clearJob(`think:${id}`); run("DELETE FROM thoughts WHERE id=?", id); return json(res, { ok: true }); }
+    if (!aiOn()) throw new Bad("This needs Claude. Turn it on in Settings."); await mustBeReady(t.profile_id, true);
+    const more = str(b.more, 2000); if (more) patch("thoughts", id, { more: [t.more, more].filter(Boolean).join("\n").slice(-6000) });
+    think(id); return json(res, { ok: true });
   }
   if (what === "lessons" && action === "remove") { run("DELETE FROM lessons WHERE id=?", need("lessons", id).id); return json(res, { ok: true }); }
   if (what === "hooks" && action === "remove") { run("DELETE FROM hooks WHERE id=?", need("hooks", id).id); return json(res, { ok: true }); }

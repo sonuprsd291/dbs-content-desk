@@ -87,7 +87,7 @@ let held = null;
 
 /** Pick the kind, say what it is about, give it a day. */
 export function newItem(c, date = "", from = {}) {
-  let type = from.topic ? "reel" : "carousel"; const topic = h("textarea", { rows: 2, value: from.topic ?? "", maxLength: 300, placeholder: "One situation or one question your customer has" }), d = h("input", { type: "date", min: today(), value: date });
+  let type = from.type ?? (from.topic ? "reel" : "carousel"); const topic = h("textarea", { rows: 2, value: from.topic ?? "", maxLength: 300, placeholder: "One situation or one question your customer has" }), d = h("input", { type: "date", min: today(), value: date });
   const save = (write) => act(async () => {
     if (!topic.value.trim()) return topic.focus();
     if (type === "reel") { c.dlg().close(); return newReel(c, { ...from, topic: topic.value, date: d.value }); }

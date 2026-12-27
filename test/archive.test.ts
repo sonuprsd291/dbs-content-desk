@@ -59,3 +59,8 @@ test("new ideas show first, and used or archived ones do not come back", () => {
   assert.deepEqual(R.storedIdeas(p, 9).slice(0, 2).map((x) => x.topic), ["Worry two", "Worry one"]);
   A.hideIdea(pid, "Worry one"); R.addReel(p, { topic: "Worry two" }); assert.ok(!R.storedIdeas(p, 9).some((x) => /Worry/.test(x.topic)));
 });
+test("running work tells when it started, and is gone when it is done", async () => {
+  let end = () => {}; L.job("test:1", "Working", () => new Promise<void>((r) => { end = r; }));
+  const j = L.jobsOf()["test:1"]; assert.ok(j.busy && Math.abs(Date.now() - j.at) < 1000);
+  end(); await new Promise((r) => setTimeout(r, 5)); assert.equal(L.jobsOf()["test:1"], undefined);
+});
