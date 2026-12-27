@@ -1,8 +1,8 @@
-# Content Hub
+# Content Desk
 
-Answer a few questions, get posts to check.
+From an idea to a finished post, for every kind of content.
 
-**Start:** double-click `Start Content Hub.command`, or run `npm start` and open http://localhost:4310
+**Start:** double-click `Start Content Desk.command`, or run `npm start` and open http://localhost:4310
 
 Needs a Mac on macOS 26 or later, Node 24 or later, ffmpeg and the Xcode command line tools.
 
@@ -33,6 +33,16 @@ Settings has a model for each job; every job starts on Claude Opus 5.6. If a req
 | `src/import-desk.ts` | Brings in the old Content Desk |
 | `public/` | The screens and the client page |
 
+## The way through
+
+The menu follows the work. Every page lists what is waiting there, with the open item beside it (on a phone it opens on its own), and an item moves to the next page by itself.
+
+- **Create:** Today, Calendar, Ideas (from references, hooks, questions), Writing.
+- **Produce:** Pre-production (shots, for Reels you film), Editing (voice, clips, video), Check, Publish.
+- **Learn:** References, Playbook, Results. **Set up:** Brand.
+
+Code: `public/desk.js`. Old links still open the right page.
+
 ## Brand first
 
 No post is made for a profile until its Brand page has all five: logo and design, a folder with their own photos or clips, 3 posts they like, who it is for, and what they do with at least 3 real customer questions. The server refuses recordings before that, from the phone link too.
@@ -46,7 +56,7 @@ No post is made for a profile until its Brand page has all five: logo and design
 
 ## Calendar: every kind of content
 
-The first page. Reels, carousels, pictures, stories, text posts and long videos on one calendar, with festivals and what is already planned in Marketing Hub.
+Reels, carousels, pictures, stories, text posts and long videos on one calendar, with festivals and what is already planned in Marketing Hub.
 
 - **New** picks the kind, the topic and the day. **Plan ahead** suggests a mix for the coming weeks. Nothing is written until you ask for it.
 - Carousels, pictures and stories are drawn in the brand's design, so they need the finished Brand page. Text posts and long videos (title, description, script) need everything except the photo folder.
@@ -77,16 +87,17 @@ The loop: a reference is studied, the studies become the playbook, every script,
 
 - **Learn, References:** add a video, up to 6 screenshots, or a link with a note. New videos in the chosen folder are picked up within a minute; the folder is only read. Cuts, first cut, shot length and loudness are measured on this Mac. The study has five parts: opening, storytelling, visuals, music and sound, editing.
 - **Learn, Playbook:** rules by part with the references that show them, formats, what makes people share, voice and edit style. Your own rules come before all others. "Update" reads every study again and keeps the old version in the database.
+- **Film:** (Pre-production) tick the Reels to film in one sitting. You get one shoot order for all of them, one list of what to bring, and see which Reels still need a shot plan.
 - **Reels:** five named steps. After the script is approved you choose: **film it** (Script, Film, Video, Post, Results) or **AI voice** (Script, Voice, Video, Post, Results). The step moves on by itself when the voice or the video is ready, and goes back when a change makes the video old. The script gets a score out of 100. A script with an `[ADD: ...]` mark cannot be approved.
 - **Without Claude:** everything stored can be read and used, ideas come from the studies, and scripts, shots and edit plans start as outlines to fill in. New studies, hooks and full scripts need Claude.
 - **Video:** add everything filmed and press "Make my video". Speech is read on this Mac. Claude picks the takes, order, zooms, hook and cards from the words only; it never gets the picture or sound. ffmpeg cuts and mixes, HyperFrames draws the words and the closing card. Result: 1080 x 1920, 30 fps, -14 LUFS. Without Claude every line stays, pauses are cut and captions are added.
 - **AI voice (optional):** a service chosen in Settings or in the Reel reads the quoted words of the script. Keys are kept in `~/.config/content-hub/voice.env`; only the words are sent. Google Gemini: free within its limits while billing is off, and Google may read free-tier text. Sarvam AI: ₹100 credit, then ₹20 per 10,000 characters (Bulbul V4 Flash); it may train on text unless you opt out in the account; Hinglish is first put into Hindi letters by Claude. ElevenLabs: needs a paid plan for API and business use. Sarvam AI was tested with a real key on a full Reel (26 December 2026); Google and ElevenLabs only with stand-ins.
 - **Voice check:** every new AI voice, and every change of its speed, is listened to by Whisper on this computer. Claude's small model compares the text that was heard with the script; the sound is never sent. A line is shown only when it was unclear every time it was heard (up to three times). "Say it again" replaces only that line (the lines next to it are spoken too, so the tone fits), listens to it, and keeps the old one when two takes are not clearer. It needs `brew install whisper-cpp` and the file `ggml-large-v3-turbo-q5_0.bin` (574 MB, MIT licence) from https://huggingface.co/ggerganov/whisper.cpp in `data/models/`. Without them the voice still works and the app says it was not checked. It cannot judge feeling.
 - **Claude models:** once a day the app reads Claude's model list and price page (free) and suggests; it never switches by itself. Best value comes from one comparison on 26 December 2026, on one real script, judged without seeing the names: writing Opus (Sonnet close; Haiku generic and made up a personal story), checking Sonnet (as thorough as Opus at about half the cost; Haiku too lenient), editing Sonnet (same cut as Opus for 40% less; Haiku lost half a sentence), Hindi letters Haiku (all equal). Studying references was not compared. One script is a small test: run it again before trusting it for other kinds of content.
-- **Edit by hand:** opens the HyperFrames editor on this Mac. "Use my edit" keeps that work; changing lines in Content Hub afterwards replaces it.
+- **Edit by hand:** opens the HyperFrames editor on this Mac. "Use my edit" keeps that work; changing lines in Content Desk afterwards replaces it.
 - **Video files:** `data/edits/<reel>/`. The first upload is replaced by a clean copy, so keep the originals. Deleting the Reel deletes this folder.
 - **Music:** sound is measured and seen as a picture, not heard. Songs are not named.
-- **Content Desk:** `npm run import:desk -- "<exported file>.json" "<folder with the videos>"`. It can be run again without doubling anything.
+- **The old Content Desk:** `npm run import:desk -- "<exported file>.json" "<folder with the videos>"`. It can be run again without doubling anything.
 
 ## How it keeps learning
 - **References come in** from the folder chosen on the Brand page (checked every minute), from a pasted link (needs `yt-dlp`, never uses a login), or as a video or screenshots.

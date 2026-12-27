@@ -37,7 +37,7 @@ export function brandView(c) {
   const showSample = act(async () => { sample = await call(`/api/profiles/${id}/sample`, {}); await c.refresh(true); });
 
   const refs = s.refs;
-  const go = h("section", { className: "card" }, h("h2", null, "The brand is ready"), h("p", { className: "soft" }, "Your customers' questions are waiting on the Answer page."), h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => c.go("answer") }, "Answer a question")));
+  const go = h("section", { className: "card" }, h("h2", null, "The brand is ready"), h("p", { className: "soft" }, "Your customers' questions are waiting in Ideas, under Questions."), h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => c.go("answer") }, "Answer a question")));
 
   const out = [h("h1", null, `${p.name}: the brand`), h("section", { className: "card" }, h("p", null, "Every post is made from what is on this page. No post is made until all five are done."), steps), go,
     card("look", NAMES.look, "Used on every slide and reel.",
@@ -57,7 +57,7 @@ export function brandView(c) {
       h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { toast("Choose the folder in the Mac window."); const x = await call(`/api/profiles/${id}/refsfolder`, {}); if (!x.cancelled) toast("Saved. New Reels are picked up within a minute."); await c.refresh(true); }) }, p.refs_folder ? "Change folder" : "Choose folder"), h("button", { className: "btn", type: "button", onclick: () => c.go("learn") }, refs.length ? "See what was learned" : "Or paste a link"))),
     card("audience", NAMES.audience, "The more exact this is, the less general the posts are.",
       text("audience", "Who are they?", "Clinic owners in Delhi who get walk-ins but no online bookings", 2), text("pains", "What worries them before they buy?", "They paid an agency before and got nothing", 3), text("cta", "What should they do after watching?", "Send a message with the word PRICE")),
-    card("niche", NAMES.niche, "Each customer question becomes something you answer on the Answer page.",
+    card("niche", NAMES.niche, "Each customer question becomes something you answer in Ideas, under Questions.",
       text("niche", "What exactly do you do?", "SEO and Meta ads for clinics", 2), text("offers", "What do you sell?", "", 2), text("asks", "What do customers ask you?", "How much does it cost?\nHow long does it take?", 6, "One question on each line, in their words."),
       text("voice", "How do you speak?", "Short sentences, like on a call", 3), text("avoid", "Words to avoid", "guaranteed, cheapest"), text("handle", "Instagram name", "without the @"), text("website", "Website", "example.com")), productsCard(c)];
   paint();

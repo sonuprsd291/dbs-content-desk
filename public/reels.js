@@ -1,9 +1,9 @@
 import { act, call, h, icon, mmss, send, toast, working } from "./common.js";
 import { five } from "./learn.js";
-import { schedule, sentLine } from "./calendar.js";
+import { newItem, schedule, sentLine } from "./calendar.js";
 export const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-const plus = (d, n) => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() + n); return new Date(x - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
-const day = (d) => new Date(d + "T00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+export const plus = (d, n) => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() + n); return new Date(x - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+export const day = (d) => new Date(d + "T00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
 const STAGE = { idea: "Idea", scripted: "Script written", approved: "Approved", shot: "Filmed", edited: "Edited", scheduled: "Scheduled", posted: "Posted" };
 const KEYS = Object.keys(STAGE);
 /** The same place has another name when an AI voice speaks. */
@@ -11,7 +11,7 @@ export const nameOf = (r, k = r.stage) => (k === "approved" ? (r.way === "voice"
 /** What a person sees as steps, and which one is now. */
 const stepsOf = (r) => ["Script", r.way === "voice" ? "Voice" : r.way === "film" ? "Film" : "Film or voice", "Video", "Post", "Results"];
 const stepAt = (r) => (r.stage === "posted" ? (r.views == null ? 4 : 5) : [0, 0, 1, 2, 3, 3][KEYS.indexOf(r.stage)]);
-const total = (v) => (v?.gates?.length ? { score: v.total ?? v.gates.reduce((a, g) => a + g.score, 0), max: v.total ? 100 : v.gates.reduce((a, g) => a + g.max, 0) } : null);
+export const total = (v) => (v?.gates?.length ? { score: v.total ?? v.gates.reduce((a, g) => a + g.score, 0), max: v.total ? 100 : v.gates.reduce((a, g) => a + g.max, 0) } : null);
 const strong = (v) => { const t = total(v); return t && !v.stale && t.score / t.max >= 0.8; };
 const page = (x) => (x ? x[0].toUpperCase() + x.slice(1) : "");
 
@@ -19,7 +19,7 @@ const page = (x) => (x ? x[0].toUpperCase() + x.slice(1) : "");
 function next(c, r) {
   const set = (b, text) => async () => { await call(`/api/reels/${r.id}`, b); await c.refresh(true); if (text) toast(text); };
   const make = (step) => async () => { await call(`/api/reels/${r.id}/make`, { step }); await c.refresh(true); };
-  const at = (t) => async () => { part = t; await c.go(`reels/${r.id}`); };
+  const at = (t) => () => c.go(`reels/${r.id}`, t);
   const shots = Array.isArray(r.shots?.shots) ? r.shots.shots.length : r.shots || 0, done = Array.isArray(r.shots?.shots) ? r.shots.shots.filter((x) => x.done).length : r.done || 0;
   if (!r.script) return { text: c.s.ai ? "Write the script" : "Start the script", tab: "script", run: make("script") };
   if (KEYS.indexOf(r.stage) < 2 && (r.blank ?? /\[ADD/i.test(r.script))) return { text: "Fill in the blanks", tab: "script", run: async () => { await at("script")(); const a = document.querySelector("textarea.script"), i = a?.value.search(/\[ADD/i); a?.focus(); a?.setSelectionRange(i, a.value.indexOf("]", i) + 1); } };
@@ -44,43 +44,48 @@ function next(c, r) {
   return r.views == null ? { text: "Add the views", tab: "details", run: at("details") } : null;
 }
 
-let part = "script", show = "todo", order = "film", lastOpen = 0;
-export function reelsView(c) {
-  if (/^\d+$/.test(c.route[1] ?? "")) return editor(c, Number(c.route[1]));
-  const v = c.route[1] || "next";
-  return [h("div", { className: "row" }, h("h1", { className: "grow" }, "Reels"), h("button", { className: "btn", onclick: () => planWeek(c) }, "Plan a week"), h("button", { className: "btn main", onclick: () => newReel(c) }, "New Reel")),
-    h("div", { className: "seg" }, [["next", "What to do"], ["all", `All (${c.s.reels.length})`], ["hooks", "Hooks"]].map(([k, t]) => h("label", null, h("input", { type: "radio", name: "reels", checked: v === k, onchange: () => c.go("reels/" + k) }), h("span", null, t)))),
-    ...(v === "all" ? allView(c) : v === "hooks" ? hooksView(c) : nextView(c))];
-}
-function row(c, r) {
+let part = "script", order = "film";
+export const setPart = (p) => { part = p; };
+export function reelRow(c, r) {
   const n = next(c, r), j = c.s.jobs[`reel:${r.id}`], late = r.date && r.date < today() && r.stage !== "posted";
   const ref = c.s.refs.find((x) => x.id === r.ref_id);
   return h("article", { className: "item reel" }, ref?.pic ? h("img", { src: `/ref/${ref.id}/cover`, alt: "", title: `Built like: ${ref.title}` }) : h("span", { className: "nopic" }, icon("clip")),
-    h("div", null, h("button", { className: "name", onclick: () => { part = n?.tab ?? "details"; void c.go(`reels/${r.id}`); } }, r.topic),
+    h("div", null, h("button", { className: "name", onclick: () => c.go(`reels/${r.id}`, n?.tab ?? "details") }, r.topic),
       h("p", { className: "soft small" }, [nameOf(r), page(r.page), r.buffer ? "Spare Reel" : r.date ? day(r.date) : "No date"].filter(Boolean).join(", "), late ? h("span", { className: "err" }, "  Late") : null),
       j ? working(c, `reel:${r.id}`) : n ? h("div", { className: "row" }, h("button", { className: "btn", onclick: act(n.run) }, n.text)) : null));
 }
-function nextView(c) {
-  const { s } = c, now = today(), open = s.reels.filter((r) => r.stage !== "posted" && !r.buffer), late = open.filter((r) => r.date && r.date < now), t = open.filter((r) => r.date === now), week = open.filter((r) => r.date > now && r.date <= plus(now, 7)), views = s.reels.filter((r) => r.stage === "posted" && r.views == null);
-  const spare = s.reels.filter((r) => r.buffer && r.stage !== "posted");
-  const group = (title, a, extra) => (a.length ? h("section", { className: "card" }, h("h2", null, title), extra, a.flatMap((r, i) => [i ? h("hr") : null, row(c, r)])) : null);
-  const film = open.filter((r) => r.stage === "approved" && r.way !== "voice" && r.shots), left = film.reduce((a, r) => a + r.shots - r.done, 0);
-  return [film.length > 1 && left ? h("section", { className: "card" }, h("h2", null, "Film these together"), h("p", { className: "soft" }, `${left} shots left in ${film.length} Reels. One sitting saves setting up twice.`), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => { show = "film"; void c.go("reels/all"); } }, "Show them"))) : null,
-    group(`Late (${late.length})`, late, late.length > 1 ? h("div", { className: "row" }, h("span", { className: "soft grow" }, "One a day from tomorrow, on free days."), h("button", { className: "btn", onclick: act(async () => { const x = await call(`/api/profiles/${s.profile.id}/late`, {}); await c.refresh(true); toast(`${x.moved} Reels have new dates.`); }) }, "Give them new dates")) : null),
-    group("Today", t), group("Next 7 days", week), group("Add the views", views.slice(0, 5)),
-    !late.length && !t.length && !week.length ? h("section", { className: "card" }, h("h2", null, s.reels.length ? "Nothing is planned for the next 7 days" : "No Reels yet"), h("p", { className: "soft" }, spare.length ? `You have ${spare.length} spare Reels for a day like this.` : "Pick an idea below, or write your own."), spare.length ? h("div", { className: "row" }, h("button", { className: "btn", onclick: () => { show = "buffer"; void c.go("reels/all"); } }, "Show spare Reels")) : null) : null,
-    s.ideas.length ? h("section", { className: "card" }, h("h2", null, "Ideas from your references"), h("p", { className: "soft" }, "Each is built like a Reel you saved, but about your business."), s.ideas.slice(0, 5).map((x) => idea(c, x)), s.ideas.length > 5 ? h("details", null, h("summary", null, "More ideas"), s.ideas.slice(5).map((x) => idea(c, x))) : null) : h("section", { className: "card" }, h("p", { className: "soft" }, "Study a few Reels you like and ideas for your business show up here."), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.go("learn") }, "Add a reference")))];
-}
-const idea = (c, x) => h("div", { className: "row off" }, h("span", { className: "grow" }, x.topic, h("span", { className: "soft small block" }, x.why)), h("button", { className: "btn", onclick: () => newReel(c, x) }, "Use it"));
-function allView(c) {
-  const F = { todo: ["Not posted", (r) => r.stage !== "posted" && !r.buffer], write: ["To write", (r) => KEYS.indexOf(r.stage) < 2 && !r.buffer], film: ["To film", (r) => r.stage === "approved" && r.way !== "voice"], voice: ["Needs the voice", (r) => r.stage === "approved" && r.way === "voice"], edit: ["Needs the video", (r) => r.stage === "shot"], post: ["To post", (r) => ["edited", "scheduled"].includes(r.stage)], buffer: ["Spare Reels", (r) => r.buffer && r.stage !== "posted"], posted: ["Posted", (r) => r.stage === "posted"] };
-  const a = c.s.reels.filter(F[show][1]);
-  return [h("section", { className: "card" }, h("div", { className: "row" }, h("select", { ariaLabel: "Show", onchange: (e) => { show = e.target.value; c.draw(); } }, Object.entries(F).map(([k, [t, f]]) => h("option", { value: k, selected: k === show }, `${t} (${c.s.reels.filter(f).length})`)))), a.length ? a.flatMap((r, i) => [i ? h("hr") : null, row(c, r)]) : h("p", { className: "soft" }, "Nothing here."))];
+export const ideaRow = (c, x) => h("div", { className: "row off" }, h("span", { className: "grow" }, x.topic, h("span", { className: "soft small block" }, x.why)), h("button", { className: "btn", onclick: () => newItem(c, "", x) }, "Use it"));
+// ---------- filming several in one sitting ----------
+/** Some shots have a part in another setup too. */
+const both = (a) => (a.length ? h("p", { className: "warn small" }, `Part of this shot is filmed in: ${a.map((x) => x.name).join(", ")}. Tick it when both are done.`) : null);
+let film = { key: "", plan: null, error: "" }, openAt = null;
+export function filmView(c) {
+  const { s } = c, slot = `film:${s.profile.id}`, all = s.reels.filter((r) => r.script && r.way !== "voice" && ["scripted", "approved"].includes(r.stage)).sort((a, b) => (a.date || "9").localeCompare(b.date || "9"));
+  const has = all.filter((r) => r.shots), none = all.filter((r) => !r.shots);
+  let on; try { on = JSON.parse(localStorage[slot]); } catch { on = null; }
+  on = (Array.isArray(on) ? on : [has.find((r) => r.done < r.shots)?.id]).filter((id) => has.some((r) => r.id === id));
+  const key = `${s.profile.id}:${on}`, load = async () => { try { const plan = on.length ? await call(`/api/profiles/${s.profile.id}/film`, { ids: on }) : null; if (film.key === key) film = { key, plan, error: "" }; } catch (e) { film = { key, plan: null, error: e.message }; } };
+  if (film.key !== key) { film = { key, plan: null, error: "" }; openAt = null; void load().then(() => c.route[1] === "together" && c.draw()); }
+  const pick = (id, yes) => { localStorage[slot] = JSON.stringify(yes ? [...on, id] : on.filter((x) => x !== id)); c.draw(); };
+  const info = (r) => h("span", { className: "grow" }, r.topic, h("span", { className: "soft small block" }, [page(r.page), r.buffer ? "Spare Reel" : r.date ? day(r.date) : "No date", r.shots ? (r.done === r.shots ? "All shots filmed" : r.done ? `${r.shots - r.done} of ${r.shots} shots left` : `${r.shots} shots`) : ""].filter(Boolean).join(", ")));
+  const P = film.plan, shots = P ? [...new Map(P.setups.flatMap((u) => u.shots.map((x) => [`${u.reel}-${x.n}`, x]))).values()] : [], done = shots.filter((x) => x.done).length, need = P ? [["Props", P.props], ["Clothes", P.wardrobe], ["Kit", P.kit]].filter(([, a]) => a.length) : [];
+  const now = P ? P.setups.findIndex((u) => u.shots.some((x) => !x.done)) : -1, at = openAt ?? now;
+  return [has.length ? h("section", { className: "card" }, h("h2", null, "Which Reels do you film today?"), has.map((r) => h("label", { className: "row tick off" }, h("input", { type: "checkbox", checked: on.includes(r.id), onchange: (e) => pick(r.id, e.target.checked) }), info(r)))) : null,
+    !all.length ? h("section", { className: "card" }, h("p", { className: "soft" }, "Reels show here once they have a script.")) : null,
+    film.error ? h("p", { className: "err", role: "alert" }, film.error) : on.length && !P ? h("p", { className: "busy", role: "status" }, "Getting the shots") : null,
+    P ? h("section", { className: "card" }, h("h2", null, `${done} of ${shots.length} shots filmed`), h("p", { className: "soft" }, on.length > 1 ? `${P.setups.length} setups in ${on.length} Reels. Similar places and clothes come one after another where possible.` : `${P.setups.length === 1 ? "1 setup" : `${P.setups.length} setups`}. Film them in this order.`),
+      need.length ? h("details", null, h("summary", null, icon("check"), "What to bring"), h("div", { className: "field" }, need.map(([t, a]) => h("div", null, h("b", null, t), h("ul", { className: "list" }, a.map((x) => h("li", null, x))))))) : null) : null,
+    ...(P ? P.setups.map((u, i) => {
+      const left = u.shots.filter((x) => !x.done).length;
+      return h("section", { className: "card setup" }, h("button", { className: "setup-head", ariaExpanded: String(i === at), onclick: () => { openAt = i === at ? -2 : i; c.draw(); } }, h("span", { className: `num2${left ? "" : " ok"}` }, left ? i + 1 : "✓"), h("span", { className: "grow" }, h("b", null, u.name), on.length > 1 ? h("span", { className: "soft small block" }, u.topic) : null, h("span", { className: "soft small block" }, left ? `${left === u.shots.length ? "" : `${left} of `}${u.shots.length} ${u.shots.length === 1 ? "shot" : "shots"}${left === u.shots.length ? "" : " left"}` : "Filmed"))),
+        i === at ? [[u.location, u.look].filter(Boolean).map((x) => h("p", { className: "soft" }, x)), u.notes ? h("p", null, u.notes) : null, u.shots.flatMap((x) => [h("hr"), both(P.setups.filter((o) => o !== u && o.reel === u.reel && o.shots.some((y) => y.n === x.n))), shotCard(u.reel, x, async () => { openAt = left === 1 && !x.done ? null : i; await load(); await c.refresh(true); })])] : null);
+    }) : []),
+    none.length ? h("section", { className: "card" }, h("h2", null, `No shot plan yet (${none.length})`), s.ai ? null : h("p", { className: "soft" }, "Claude is off. Turn it on in Settings to plan shots."), none.map((r) => h("div", { className: "off" }, h("div", { className: "row" }, info(r), h("button", { className: "btn", disabled: !!s.jobs[`reel:${r.id}`]?.busy, onclick: act(maker(c, r)("shots")) }, "Plan the shots")), working(c, `reel:${r.id}`)))) : null];
 }
 
 // ---------- hooks ----------
 const PATTERN = ["Name a pain", "Number, then the real number", "Give a task", "Attack a belief", "POV or before and after", "A question", "A character in a scene", "Real price or proof"];
-function hooksView(c) {
+export function hooksView(c) {
   const { s } = c, id = s.profile.id, topic = h("input", { type: "text", maxLength: 300, placeholder: "What is the Reel about?", ariaLabel: "What is the Reel about?" }), kind = h("select", { ariaLabel: "Kind of hook" }, h("option", { value: "" }, "Mix of all kinds"), PATTERN.map((x) => h("option", { value: x }, x)));
   const groups = [...new Set(s.hooks.map((x) => x.topic))], openers = s.book?.voice.openers ?? [];
   return [h("section", { className: "card" }, h("h2", null, "Write 10 hooks"), topic, h("div", { className: "row" }, kind, h("button", { className: "btn", disabled: s.jobs[`hooks:${id}`]?.busy, onclick: act(async () => { if (!topic.value.trim()) return topic.focus(); if (!s.ai) return c.needClaude("Writing hooks"); await call(`/api/profiles/${id}/hooks`, { topic: topic.value, pattern: kind.value }); topic.blur(); await c.refresh(true); }) }, "Write hooks")), working(c, `hooks:${id}`)),
@@ -94,35 +99,18 @@ const refPick = (c, v, on) => h("label", { className: "field" }, h("span", null,
 const pagePick = (c, v, on) => { const all = [...new Set([...c.s.reels, ...c.s.skills].map((x) => x.page).filter(Boolean))]; return all.length ? h("label", { className: "field" }, h("span", null, "Page"), h("select", { onchange: (e) => on(e.target.value) }, h("option", { value: "" }, "Any"), all.map((x) => h("option", { value: x, selected: x === v }, page(x))))) : null; };
 export function newReel(c, from = {}) {
   const v = { topic: "", skill_id: null, ref_id: null, page: "", date: "", notes: "", ...from }, topic = h("textarea", { rows: 2, value: v.topic, maxLength: 300, placeholder: "One situation or one claim" });
-  const go = (write) => act(async () => { if (!topic.value.trim()) return topic.focus(); const { ids } = await call(`/api/profiles/${c.s.profile.id}/reels`, { ...v, topic: topic.value, write }); c.dlg().close(); part = "script"; await c.go(`reels/${ids[0]}`); });
-  c.openDialog(h("h2", null, "New Reel"), h("label", { className: "field" }, h("span", null, "What is it about?"), topic), formatPick(c, v.skill_id, (x) => { v.skill_id = x; }), refPick(c, v.ref_id, (x) => { v.ref_id = x; }), pagePick(c, v.page, (x) => { v.page = x; }), h("label", { className: "field" }, h("span", null, "Post it on"), h("input", { type: "date", min: today(), onchange: (e) => { v.date = e.target.value; } })), v.notes ? h("p", { className: "soft small" }, v.notes) : null,
+  const go = (write) => act(async () => { if (!topic.value.trim()) return topic.focus(); const { ids } = await call(`/api/profiles/${c.s.profile.id}/reels`, { ...v, topic: topic.value, write }); c.dlg().close(); await c.go(`reels/${ids[0]}`, "script"); });
+  c.openDialog(h("h2", null, "New Reel"), h("label", { className: "field" }, h("span", null, "What is it about?"), topic), formatPick(c, v.skill_id, (x) => { v.skill_id = x; }), refPick(c, v.ref_id, (x) => { v.ref_id = x; }), pagePick(c, v.page, (x) => { v.page = x; }), h("label", { className: "field" }, h("span", null, "Post it on"), h("input", { type: "date", min: today(), value: v.date, onchange: (e) => { v.date = e.target.value; } })), v.notes ? h("p", { className: "soft small" }, v.notes) : null,
     c.s.ai ? null : h("p", { className: "soft small" }, "Claude is off, so the script starts as the format's outline for you to fill in."),
     h("div", { className: "row" }, h("button", { className: "btn main", onclick: go(true) }, c.s.ai ? "Write the script" : "Start the script"), h("button", { className: "btn", onclick: go(false) }, "Save as an idea")));
 }
-function planWeek(c) {
-  const { s } = c, focus = h("input", { type: "text", maxLength: 300, placeholder: "Example: clinic owners before New Year" }), n = h("input", { type: "number", min: 1, max: 12, value: s.profile.weekly }), from = h("input", { type: "date", value: plus(today(), 1), min: today() });
-  const out = h("div", { className: "field" });
-  const find = h("button", { className: "btn main", onclick: act(async () => {
-    find.textContent = s.ai ? "Choosing topics, about a minute" : "Choosing topics";
-    try {
-      const { picks } = await call(`/api/profiles/${s.profile.id}/week`, { n: n.value, focus: focus.value }); if (!picks.length) { out.replaceChildren(h("p", { className: "soft" }, "No unused ideas are left. Study a new reference first.")); return; }
-      const taken = new Set(s.reels.filter((r) => r.stage !== "posted").map((r) => r.date)); let d = plus(from.value || today(), -1);
-      const rows = picks.map((x) => { do d = plus(d, 1); while (taken.has(d)); return { ...x, date: d, on: true }; });
-      const add = h("button", { className: "btn main", onclick: act(async () => { const list = rows.filter((x) => x.on); if (!list.length) return toast("Tick at least one."); await call(`/api/profiles/${s.profile.id}/reels`, { list }); c.dlg().close(); await c.go("reels/next"); toast(`${list.length} added.`); }) }, "Add these");
-      out.replaceChildren(...rows.map((x) => h("label", { className: "row off tick" }, h("input", { type: "checkbox", checked: true, onchange: (e) => { x.on = e.target.checked; } }), h("span", { className: "grow" }, x.topic, h("span", { className: "soft small block" }, [day(x.date), s.skills.find((k) => k.id === x.skill_id)?.name, x.why].filter(Boolean).join(". "))))), h("div", { className: "row" }, add)); find.hidden = true;
-    } finally { find.textContent = "Find topics"; }
-  }) }, "Find topics");
-  c.openDialog(h("h2", null, "Plan a week"), s.ai ? h("label", { className: "field" }, h("span", null, "Anything special this week?"), focus) : h("p", { className: "soft" }, "Takes the best unused ideas from your references."), h("div", { className: "nums" }, h("label", { className: "field" }, h("span", null, "How many"), n), h("label", { className: "field wide2" }, h("span", null, "Starting"), from)), h("div", { className: "row" }, find), out);
-}
-
 // ---------- one Reel ----------
-function editor(c, id) {
-  const { s } = c, r = s.reel; if (!r || r.id !== id) return [h("p", { className: "soft" }, "This Reel is not there any more."), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.go("reels") }, "All Reels"))];
-  if (lastOpen !== id) lastOpen = id;
+export function editor(c, id) {
+  const { s } = c, r = s.reel; if (!r || r.id !== id) return h("p", { className: "busy", role: "status" }, "Opening the Reel");
   const n = next(c, r), j = s.jobs[`reel:${id}`], t = total(r.viral), save = (b) => call(`/api/reels/${id}`, b);
-  const V0 = r.video?.clips.some((x) => x.voice), T = [["script", "Script"], ["score", "Score"], r.way === "film" || (!r.way && r.shots) ? ["shots", "Shots"] : null, r.way === "voice" || V0 ? ["voice", "Voice"] : null, r.way || r.video ? ["edit", "Video"] : null, ["details", "Details"]].filter(Boolean), at = stepAt(r);
+  const V0 = r.video?.clips.some((x) => x.voice), T = [["script", "Script"], ["score", "Score"], r.script && r.way !== "voice" ? ["shots", "Shots"] : null, r.way === "voice" || V0 ? ["voice", "Voice"] : null, r.way || r.video ? ["edit", "Video"] : null, ["details", "Details"]].filter(Boolean), at = stepAt(r);
   if (!T.some(([k]) => k === part)) part = "script";
-  return [h("div", null, h("button", { className: "btn link back", onclick: () => c.go("reels") }, "All Reels")), h("h1", null, r.topic),
+  return [h("h2", { className: "open-title" }, r.topic),
     h("section", { className: "card" }, h("ol", { className: "stages", ariaLabel: "Steps" }, stepsOf(r).map((k, i) => h("li", { className: i < at ? "done" : i === at ? "now" : "", ariaCurrent: i === at ? "step" : null }, h("span", null, k)))),
       j ? working(c, `reel:${id}`) : null, n?.choose && !j?.busy ? [h("h2", null, "How will you make it?"), h("div", { className: "ways" }, n.choose.map((x) => h("button", { className: "btn", onclick: act(x.run) }, h("b", null, x.t), h("span", { className: "soft small block" }, x.why))))] : n && !j?.busy ? h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(n.run) }, n.text), n.also ? h("button", { className: "btn", onclick: act(n.also.run) }, n.also.text) : null, h("span", { className: "soft small" }, [page(r.page), r.buffer ? "Spare Reel" : r.date ? day(r.date) : "", t ? `${t.score} of ${t.max}${r.viral.stale ? " before the last change" : ""}` : ""].filter(Boolean).join(", "))) : null,
       sentLine(r.sent), !s.ai && at < 1 ? h("p", { className: "soft small" }, "Claude is off. Turn it on in Settings to get full scripts, checks and plans written from everything learned.") : null),
@@ -150,7 +138,7 @@ function scorePart(c, r, save, busy) {
   const own = gates.length ? h("details", { open: !c.s.ai && !v }, h("summary", null, icon("check"), "Score it yourself"), h("div", { className: "field" }, h("p", { className: "soft small" }, "Tick only what is really true."), gates.map((g) => h("label", { className: "row off tick" }, h("input", { type: "checkbox", checked: yes.has(g.name), onchange: (e) => { e.target.checked ? yes.add(g.name) : yes.delete(g.name); } }), h("span", { className: "grow" }, h("b", null, `${g.name} (${g.max})`), h("span", { className: "soft small block" }, g.test)))), h("div", { className: "row" }, h("button", { className: "btn", disabled: !r.script, onclick: act(async () => { await call(`/api/reels/${r.id}/scores`, { yes: [...yes] }); await c.refresh(true); }) }, "Save my score")))) : null;
   return [h("section", { className: "card" }, t ? [h("p", null, h("span", { className: "big" }, t.score), h("span", { className: "soft" }, ` of ${t.max}. ${t.score / t.max >= 0.8 ? "Ready to make." : "Make it at 80 or more."}`)), v.stale ? h("p", { className: "warn" }, "The script changed after this score. Score it again.") : null,
     v.gates.map((g) => h("div", { className: "gate" }, h("div", { className: "row" }, h("b", { className: "grow" }, g.name), h("span", { className: "soft small" }, `${g.score} of ${g.max}`)), h("div", { className: "bar" }, h("i", { style: { width: `${(g.score / g.max) * 100}%` } })), g.fix ? h("p", { className: "small" }, g.fix) : null)),
-    v.total && v.gates.length < 8 ? h("p", { className: "soft small" }, "Checks with full points were not saved in Content Desk.") : null, h("p", { className: "soft small" }, v.by === "you" ? "Your own score." : "This is Claude's judgement, not a promise of views.")] : h("p", { className: "soft" }, r.script ? "No score yet. It takes a minute and saves wasted work." : "Write the script first."),
+    v.total && v.gates.length < 8 ? h("p", { className: "soft small" }, "Checks with full points were not saved in the old Content Desk.") : null, h("p", { className: "soft small" }, v.by === "you" ? "Your own score." : "This is Claude's judgement, not a promise of views.")] : h("p", { className: "soft" }, r.script ? "No score yet. It takes a minute and saves wasted work." : "Write the script first."),
     c.s.ai && r.script ? h("div", { className: "row" }, t && !v.stale && v.gates.some((g) => g.fix) ? h("button", { className: "btn", disabled: busy, onclick: act(make("fix")) }, "Fix the weak parts") : null, h("button", { className: "btn", disabled: busy, onclick: act(make("check")) }, t ? "Score again" : "Score the script")) : null), own ? h("section", { className: "card" }, own) : null];
 }
 
@@ -169,21 +157,26 @@ function frame(x) {
   return svg;
 }
 const SIZE = { ECU: "Detail", CU: "Close", MCU: "Medium close", MS: "Medium", MWS: "Medium wide", MLS: "Medium wide", WS: "Wide", FS: "Full", LS: "Wide", EWS: "Very wide" };
+/** One shot: tick it when it is filmed, open it for the framing, or change it. */
+function shotCard(id, x, after) {
+  const f = {}, inp = (k, t) => h("label", { className: "field" }, h("span", null, t), (f[k] = h(k === "action" || k === "comp" ? "textarea" : "input", { ...(k === "action" || k === "comp" ? { rows: 2 } : { type: "text" }), value: x[k] ?? "" })));
+  const line = (t, v) => (v ? h("p", { className: "small" }, h("b", null, `${t}: `), v) : null);
+  return h("article", { className: "item shot" + (x.done ? " did" : "") }, frame(x), h("div", null, h("label", { className: "row tick" }, h("input", { type: "checkbox", checked: !!x.done, onchange: act(async (e) => { await call(`/api/reels/${id}/shot`, { n: x.n, done: e.target.checked }); await after(); }) }), h("b", { className: "grow" }, `${x.n}. ${x.clip}`), h("span", { className: "soft small" }, x.time ? `${x.time}s` : "")),
+    h("p", { className: "soft small" }, [SIZE[x.size] ?? x.size, x.angle && `${x.angle}`, x.move].filter(Boolean).join(", ")), h("p", null, x.action), line("Say", x.line), line("On screen", x.text),
+    h("details", null, h("summary", null, "Framing, light and changes"), h("div", { className: "field" }, line("Framing", x.comp), line("Light", x.light), line("Place", x.scene), line("Props", x.props), h("details", null, h("summary", null, "Change this shot"), h("div", { className: "field" }, inp("action", "What happens"), inp("line", "Say"), inp("text", "On screen"), inp("size", "Size"), inp("angle", "Angle"), inp("move", "Camera move"), inp("comp", "Framing"), inp("light", "Light"), h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { await call(`/api/reels/${id}/shot`, { n: x.n, ...Object.fromEntries(Object.entries(f).map(([k, e]) => [k, e.value])) }); document.activeElement?.blur(); await after(); toast("Saved."); }) }, "Save"))))))));
+}
 function shotsPart(c, r, save, busy) {
   const p = r.shots, make = maker(c, r);
   if (!p) return [h("section", { className: "card" }, h("p", { className: "soft" }, r.script ? "Every shot with its size, light, words and place, in the order that films fastest." : "Write the script first."), r.script ? h("div", { className: "row" }, h("button", { className: "btn", disabled: busy, onclick: act(make("shots")) }, "Plan the shots")) : null)];
-  const shot = (x) => {
-    const f = {}, inp = (k, t) => h("label", { className: "field" }, h("span", null, t), (f[k] = h(k === "action" || k === "comp" ? "textarea" : "input", { ...(k === "action" || k === "comp" ? { rows: 2 } : { type: "text" }), value: x[k] ?? "" })));
-    const line = (t, v) => (v ? h("p", { className: "small" }, h("b", null, `${t}: `), v) : null);
-    return h("article", { className: "item shot" + (x.done ? " did" : "") }, frame(x), h("div", null, h("label", { className: "row tick" }, h("input", { type: "checkbox", checked: !!x.done, onchange: act(async (e) => { await call(`/api/reels/${r.id}/shot`, { n: x.n, done: e.target.checked }); await c.refresh(true); }) }), h("b", { className: "grow" }, `${x.n}. ${x.clip}`), h("span", { className: "soft small" }, x.time ? `${x.time}s` : "")),
-      h("p", { className: "soft small" }, [SIZE[x.size] ?? x.size, x.angle && `${x.angle}`, x.move].filter(Boolean).join(", ")), h("p", null, x.action), line("Say", x.line), line("On screen", x.text),
-      h("details", null, h("summary", null, "Framing, light and changes"), h("div", { className: "field" }, line("Framing", x.comp), line("Light", x.light), line("Place", x.scene), line("Props", x.props), h("details", null, h("summary", null, "Change this shot"), h("div", { className: "field" }, inp("action", "What happens"), inp("line", "Say"), inp("text", "On screen"), inp("size", "Size"), inp("angle", "Angle"), inp("move", "Camera move"), inp("comp", "Framing"), inp("light", "Light"), h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { await call(`/api/reels/${r.id}/shot`, { n: x.n, ...Object.fromEntries(Object.entries(f).map(([k, e]) => [k, e.value])) }); document.activeElement?.blur(); await c.refresh(true); toast("Saved."); }) }, "Save")))))))); };
+  const shot = (x) => shotCard(r.id, x, () => c.refresh(true));
   const get = (n) => p.shots.find((x) => x.n === n), done = p.shots.filter((x) => x.done).length;
   const need = [["Props", p.props], ["Clothes", p.wardrobe], ["Kit", p.kit]].filter(([, a]) => a?.length);
   return [h("section", { className: "card" }, h("h2", null, `${done} of ${p.shots.length} shots filmed`), p.summary ? h("p", null, p.summary) : null,
     p.shots.length > 1 ? h("div", { className: "seg" }, [["film", "Filming order"], ["video", "Video order"]].map(([k, t]) => h("label", null, h("input", { type: "radio", name: "order", checked: order === k, onchange: () => { order = k; c.draw(); } }), h("span", null, t)))) : null,
     need.length ? h("details", null, h("summary", null, icon("check"), "What to bring"), h("div", { className: "field" }, need.map(([t, a]) => h("div", null, h("b", null, t), h("ul", { className: "list" }, a.map((x) => h("li", null, x))))))) : null),
-    ...(order === "film" ? p.setups.map((u) => h("section", { className: "card" }, h("h2", null, u.name), [u.location, u.look].filter(Boolean).map((x) => h("p", { className: "soft" }, x)), u.notes ? h("details", null, h("summary", null, "Notes for this setup"), h("p", null, u.notes)) : null, u.shots.map(get).filter(Boolean).flatMap((x, i) => [i ? h("hr") : null, shot(x)]))) : [h("section", { className: "card" }, p.shots.flatMap((x, i) => [i ? h("hr") : null, shot(x)]))]),
+    order === "film" && p.setups.length > 1 && matchMedia("(min-width: 900px)").matches ? [h("div", { className: "row" }, h("h2", { className: "grow" }, "Shoot order"), h("span", { className: "soft small" }, "Film each setup back to back. This is not the order in the video.")),
+      h("div", { className: "setups" }, p.setups.map((u, i) => h("button", { className: "card setup-card", title: "Go to these shots", onclick: () => document.getElementById(`setup-${i}`)?.scrollIntoView({ block: "start" }) }, h("span", { className: "row" }, h("span", { className: "num2" }, i + 1), h("b", { className: "grow" }, u.name)), [u.location, u.look].filter(Boolean).length ? h("span", { className: "soft small" }, [u.location, u.look].filter(Boolean).join(". ")) : null, h("span", { className: "pill k k-reel" }, `Shots ${u.shots.join(", ")}`), u.notes ? h("span", { className: "small" }, u.notes) : null)))] : null,
+    ...(order === "film" ? p.setups.map((u, ui) => h("section", { className: "card", id: `setup-${ui}` }, h("h2", null, u.name), [u.location, u.look].filter(Boolean).map((x) => h("p", { className: "soft" }, x)), u.notes ? h("details", { open: !matchMedia("(min-width: 900px)").matches }, h("summary", null, "Notes for this setup"), h("p", null, u.notes)) : null, u.shots.map(get).filter(Boolean).flatMap((x, i) => [i ? h("hr") : null, both(p.setups.filter((o) => o !== u && o.shots.includes(x.n))), shot(x)]))) : [h("section", { className: "card" }, p.shots.flatMap((x, i) => [i ? h("hr") : null, shot(x)]))]),
     h("div", { className: "row" }, h("button", { className: "btn link", disabled: busy, onclick: () => c.sure("Plan the shots again?", "Your changes and ticks on this plan are replaced.", "Plan again", make("shots")) }, "Plan the shots again"))];
 }
 /** What each voice service costs, in one line. */
@@ -260,5 +253,5 @@ function detailsPart(c, r, save) {
     r.way ? h("label", { className: "field" }, h("span", null, "How it is made"), h("select", { onchange: act2(async (e) => { try { await save({ way: e.target.value }); } finally { await c.refresh(true); } }) }, [["film", "I film it"], ["voice", "AI voice"]].map(([k, t]) => h("option", { value: k, selected: k === r.way }, t)))) : null,
     f("notes", "Notes", { rows: 3 }), h("label", { className: "row tick" }, h("input", { type: "checkbox", checked: !!r.buffer, onchange: act(async (e) => { await save({ buffer: e.target.checked }); await c.refresh(true); }) }), h("span", { className: "grow" }, "Spare Reel, for a day when nothing is ready"))),
     r.stage === "posted" ? h("section", { className: "card" }, h("h2", null, "How did it do?"), h("p", { className: "soft" }, "Next scripts and the playbook learn from these numbers."), f("url", "Link to the post", { type: "text" }), h("div", { className: "nums" }, n("views", "Views"), n("saves", "Saves"), n("leads", "Enquiries"))) : null,
-    h("div", { className: "row" }, h("button", { className: "btn link", onclick: () => c.sure("Delete this Reel?", "Its script, shots, edit plan and the copies of your clips are deleted too.", "Delete", async () => { await call(`/api/reels/${r.id}/remove`, {}); await c.go("reels"); }) }, "Delete this Reel"))];
+    h("div", { className: "row" }, h("button", { className: "btn link", onclick: () => c.sure("Delete this Reel?", "Its script, shots, edit plan and the copies of your clips are deleted too.", "Delete", async () => { await call(`/api/reels/${r.id}/remove`, {}); await c.go(c.route[0]); }) }, "Delete this Reel"))];
 }

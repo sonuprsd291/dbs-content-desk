@@ -12,6 +12,8 @@ export function h(tag, props, ...kids) {
   return e;
 }
 const ICONS = {
+  today: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400", ideas: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900c.6.500 1 1.200 1 2.100h5c0-.9.4-1.600 1-2.100A6 6 0 0 0 12 3z", write: "M4 20l1-4L16.500 4.500l3 3L8 19zM14 7l3 3", shots: "M4 9h16v11H4zM4 9l15.500-4M8 8l2 -2.500M13 6.700l2-2.500",
+  edit: "M6.500 5a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM6.500 14a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM8.700 8.700L20 17M8.700 15.300L20 7", publish: "M4 12l16-8-5 16-3.500-6.500zM11.500 13.500L20 4", book: "M5 4h14v16H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12M9 8h6", menu: "M4 7h16M4 12h16M4 17h16",
   reels: "M4 5h16v14H4zM4 9h16M9 5l-2 4M15 5l-2 4M10.500 12v4.500l4-2.250z", learn: "M4 5.500c3-1.500 5.500-1 8 1 2.500-2 5-2.500 8-1V19c-3-1.500-5.500-1-8 1-2.500-2-5-2.500-8-1zM12 6.500V20",
   plan: "M4 6h16v14H4zM4 10.500h16M8.500 3.500v4M15.500 3.500v4", answer: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3", check: "M4 12.500l5 5L20 6.500", results: "M4 20V11M10 20V4M16 20v-6M21 20H3",
   settings: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4", down: "M6 9l6 6 6-6", clip: "M4 6h11v12H4zM15 10.500l5-3v9l-5-3", brand: "M12 3c4 5 6.500 8 6.500 11.500a6.500 6.500 0 0 1-13 0C5.500 11 8 8 12 3z", ask: "M4 5h16v11H9l-5 4zM12 8v5M9.500 10.500h5",
@@ -24,7 +26,7 @@ export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 export async function call(url, body) {
   let r;
   try { r = await fetch(url, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }); }
-  catch { throw new Error("Could not reach Content Hub. Is it still running?"); }
+  catch { throw new Error("Could not reach Content Desk. Is it still running?"); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "Something went wrong. Please try again.");
   return j;

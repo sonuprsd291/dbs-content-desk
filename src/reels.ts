@@ -9,7 +9,7 @@ export const STAGES = ["idea", "scripted", "approved", "shot", "edited", "schedu
 const J = (v: string, d: any) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
 const day = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 export type Reel = { id: number; profile_id: number; topic: string; script: string; notes: string; stage: string; way: string; page: string; date: string; skill_id: number | null; ref_id: number | null; edit: string; at_time: string; sent: any; buffer: number; url: string; posted_at: string | null; views: number | null; saves: number | null; leads: number | null; viral: Viral | null; shots: Shots | null; video: ReturnType<typeof forScreen>; voiceStart: ReturnType<typeof voiceStart> };
-export const reelFull = (r: any): Reel => ({ ...r, sent: J(r.hub_sent, null), viral: J(r.viral, null) as Viral | null, shots: J(r.shots, null) as Shots | null, video: forScreen(videoOf(r)), voiceStart: voiceStart(r) });
+export const reelFull = (r: any): Reel => ({ ...r, sent: J(r.hub_sent, null), viral: J(r.viral, null) as Viral | null, shots: fullPlan(J(r.shots, null)), video: forScreen(videoOf(r)), voiceStart: voiceStart(r) });
 
 /** Where a Reel stands after its voice, clips or video changed. A finished video is ready to post; a changed one has to be made again. */
 export function settled(stage: string, x: { voice: boolean; clips: number; made: boolean }): string {
@@ -123,3 +123,29 @@ export async function weekPicks(p: any, n: number, focus: string): Promise<Pick[
   return got.map((x) => ({ ...x, skill_id: skills.some((s) => s.id === x.skill_id) ? x.skill_id : null, ref_id: refs.some((r) => r.id === x.ref_id) ? x.ref_id : null }));
 }
 export const removeReel = (id: number) => run("DELETE FROM reels WHERE id=?", id);
+
+// ---------- filming several Reels in one sitting ----------
+/** Older plans can leave a shot out of every setup. It gets a setup of its own, so it is not forgotten on the day. */
+export function fullPlan(s: Shots | null): Shots | null {
+  if (!s) return s;
+  const rest = s.shots.map((x) => x.n).filter((n) => !s.setups.some((u) => u.shots.includes(n)));
+  return rest.length ? { ...s, setups: [...s.setups, { name: s.setups.length ? "Other shots" : "All shots", location: "", look: "", notes: "", shots: rest }] } : s;
+}
+const wordsOf = (u: { name: string; location: string; look: string }) => new Set(`${u.name} ${u.location} ${u.look}`.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []);
+/** One order for the setups of several Reels. Each Reel keeps its own order; the next setup is the one most like the current place and clothes. */
+export function mergeSetups<T extends { name: string; location: string; look: string }>(lists: T[][]): T[] {
+  const left = lists.map((l) => [...l]).filter((l) => l.length), out: T[] = [];
+  while (left.length) {
+    const now = out.length ? wordsOf(out.at(-1)!) : new Set<string>();
+    const like = left.map(([u]) => { const w = wordsOf(u), same = [...w].filter((x) => now.has(x)).length; return same / (w.size + now.size - same || 1); });
+    const i = like.indexOf(Math.max(...like)); out.push(left[i].shift()!); if (!left[i].length) left.splice(i, 1);
+  }
+  return out;
+}
+/** Shots, order and things to bring for the chosen Reels of one profile. */
+export function filmPlan(p: any, ids: number[]) {
+  const list = all("SELECT * FROM reels WHERE profile_id=? AND stage!='posted'", p.id).filter((r) => ids.includes(r.id)).map(reelFull).filter((r) => r.shots?.shots.length).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  const once = (k: "props" | "wardrobe" | "kit") => [...new Map(list.flatMap((r) => r.shots![k] ?? []).map((x) => [x.trim().toLowerCase(), x.trim()])).values()].filter(Boolean);
+  const setups = mergeSetups(list.map((r) => r.shots!.setups.map((u) => ({ ...u, reel: r.id, topic: r.topic, shots: u.shots.map((n) => r.shots!.shots.find((x) => x.n === n)).filter((x) => !!x) }))));
+  return { setups: setups.filter((u) => u.shots.length), props: once("props"), wardrobe: once("wardrobe"), kit: once("kit") };
+}

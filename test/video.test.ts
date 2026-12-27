@@ -42,6 +42,8 @@ const A = await import("../src/voice.ts");
 test("only the quoted words of the script are spoken", () => {
   const s = 'HOOK\nFirst line: "no"\n\nSCRIPT\n0-4s\n[Look up]\n"Suno zara? Bhai, yehi."\nScreen par: FREE\n"Sir, \'theek hai\'."\n\nSOUND\n"not this"';
   assert.equal(A.spoken(s), "Suno zara? Bhai, yehi.\nSir, 'theek hai'."); assert.deepEqual(A.voiceLines(A.spoken(s)), ["Suno zara?", "Bhai, yehi.", "Sir, 'theek hai'."]);
+  assert.equal(A.spoken('HOOK\nx\n\nSCRIPT\nThe shop was shut. "Come back later."\nSo we left.\n\nSHOT NOTES\nno'), 'The shop was shut. "Come back later."\nSo we left.');
+  assert.equal(A.spoken("SCRIPT\nGuard (not looking): Yes?\nVisitor: Hello."), ""); assert.equal(A.spoken("just notes"), "");
   assert.ok(A.voiceLines("ek do teen chaar ".repeat(20)).every((x) => x.length <= 60));
 });
 test("voice lines start and end at real pauses", () => {

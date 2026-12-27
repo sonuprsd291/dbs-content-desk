@@ -128,7 +128,10 @@ export async function speak(p: any, id: string, lines: string[], voice: string, 
 export function spoken(script: string) {
   const all = script.split("\n"), a = all.findIndex((x) => /^\W*SCRIPT\W*$/.test(x.trim()));
   const rest = all.slice(a + 1), z = rest.findIndex((x) => /^\W*(SOUND|MUSIC|SHOT NOTES|CAPTION|CTA|HASHTAGS)\W*$/.test(x.trim()));
-  return (z < 0 ? rest : rest.slice(0, z)).map((x) => /^["“](.+)["”]\s*$/.exec(x.trim())?.[1] ?? "").filter((x) => x && !/\[ADD/i.test(x)).join("\n");
+  const part = (z < 0 ? rest : rest.slice(0, z)).map((x) => x.trim()).filter((x) => x && !/\[ADD/i.test(x)), quoted = part.flatMap((x) => /^["“](.+)["”]$/.exec(x)?.[1] ?? []);
+  if (quoted.length || a < 0) return quoted.join("\n");
+  // A plain monologue: no quotes, no speaker names, no directions. Anything else is left for the person to pick.
+  return part.some((x) => /^[^.?!,"“]{1,60}:|^\d+\s*-\s*\d+\s*s|^[[(]/.test(x)) ? "" : part.join("\n");
 }
 /** Caption-sized lines: a sentence each, and a long sentence split at a comma or a space near the middle. */
 export function voiceLines(text: string): string[] {

@@ -26,7 +26,7 @@ export async function startHub(port: number) {
   const m: any = await fetch(HUB + "/.well-known/oauth-authorization-server", { signal: AbortSignal.timeout(15_000) }).then((r) => r.json()).catch(() => { throw new Error("Marketing Hub did not answer. Check the internet and try again."); });
   for (const k of ["authorization_endpoint", "token_endpoint", "registration_endpoint"]) if (!URL.canParse(m[k]) || new URL(m[k]).origin !== HUB) throw new Error("Marketing Hub gave an unexpected sign-in address.");
   const back = `http://localhost:${port}/hub/back`;
-  const r = await post(m.registration_endpoint, JSON.stringify({ client_name: "Content Hub", redirect_uris: [back], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }), "application/json"), c: any = await r.json().catch(() => ({}));
+  const r = await post(m.registration_endpoint, JSON.stringify({ client_name: "Content Desk", redirect_uris: [back], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }), "application/json"), c: any = await r.json().catch(() => ({}));
   if (!r.ok || !c.client_id) throw new Error("Marketing Hub did not accept the connection. Try again later.");
   waiting = { state: randomBytes(16).toString("hex"), verifier: randomBytes(32).toString("base64url"), client: c.client_id, back, token: m.token_endpoint, at: Date.now() };
   const u = new URL(m.authorization_endpoint);

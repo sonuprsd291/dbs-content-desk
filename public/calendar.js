@@ -50,8 +50,8 @@ function clientsView(c) {
 function items(c) {
   const { s } = c;
   return [
-    ...s.reels.filter((r) => !r.buffer || r.stage === "posted").map((r) => ({ type: "reel", title: r.topic, date: r.stage === "posted" ? r.posted_at : r.date, state: nameOf(r), done: r.stage === "posted", ready: ["edited", "scheduled"].includes(r.stage), sent: r.sent, open: () => c.go(`reels/${r.id}`), move: (date) => call(`/api/reels/${r.id}`, { date }) })),
-    ...s.posts.map((p) => ({ type: p.type, title: p.title, date: p.status === "posted" ? p.posted_at : p.due, state: { plan: s.jobs[`post:${p.id}`]?.busy ? "Being written" : "Planned", check: p.render === "ready" ? "Check it" : p.render === "failed" ? "Could not be made" : "Being made", kept: "Ready", posted: "Posted" }[p.status], done: p.status === "posted", ready: p.status === "kept", sent: p.sent, open: () => (p.status === "check" ? c.go("check") : postDialog(c, p)), move: (due) => call(`/api/posts/${p.id}`, { due }) })),
+    ...s.reels.filter((r) => !r.buffer || r.stage === "posted").map((r) => ({ type: "reel", title: r.topic, date: r.stage === "posted" ? r.posted_at : r.date, state: nameOf(r), done: r.stage === "posted", ready: ["edited", "scheduled"].includes(r.stage), sent: r.sent, open: () => c.go(`open/r${r.id}`), move: (date) => call(`/api/reels/${r.id}`, { date }) })),
+    ...s.posts.map((p) => ({ type: p.type, title: p.title, date: p.status === "posted" ? p.posted_at : p.due, state: { plan: s.jobs[`post:${p.id}`]?.busy ? "Being written" : "Planned", check: p.render === "ready" ? "Check it" : p.render === "failed" ? "Could not be made" : "Being made", kept: "Ready", posted: "Posted" }[p.status], done: p.status === "posted", ready: p.status === "kept", sent: p.sent, open: () => c.go(`open/p${p.id}`), move: (due) => call(`/api/posts/${p.id}`, { due }) })),
     ...s.hub.posts.map((x) => ({ type: "hub", title: x.text || "Post in Marketing Hub", date: x.date, state: `Marketing Hub${x.status ? `, ${x.status.replace(/_/g, " ")}` : ""}`, done: x.status === "published", open: () => c.openDialog(h("h2", null, long(x.date)), h("p", { className: "caption" }, x.text), h("p", { className: "soft" }, "This post lives in Marketing Hub. Change it there."), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.dlg().close() }, "Close"))) })),
   ];
 }
@@ -86,31 +86,29 @@ export function calendarView(c) {
 let held = null;
 
 /** Pick the kind, say what it is about, give it a day. */
-function newItem(c, date = "") {
-  let type = "carousel"; const topic = h("textarea", { rows: 2, maxLength: 300, placeholder: "One situation or one question your customer has" }), d = h("input", { type: "date", min: today(), value: date });
+export function newItem(c, date = "", from = {}) {
+  let type = from.topic ? "reel" : "carousel"; const topic = h("textarea", { rows: 2, value: from.topic ?? "", maxLength: 300, placeholder: "One situation or one question your customer has" }), d = h("input", { type: "date", min: today(), value: date });
   const save = (write) => act(async () => {
     if (!topic.value.trim()) return topic.focus();
-    if (type === "reel") { c.dlg().close(); return newReel(c, { topic: topic.value, date: d.value }); }
+    if (type === "reel") { c.dlg().close(); return newReel(c, { ...from, topic: topic.value, date: d.value }); }
     const { items: [x] } = await call(`/api/profiles/${c.s.profile.id}/items`, { list: [{ type, topic: topic.value, date: d.value }] });
-    try { if (write) await call(`/api/posts/${x.id}/write`, {}); } finally { c.dlg().close(); if (d.value) month = d.value.slice(0, 7); await c.refresh(true); }
+    if (d.value) month = d.value.slice(0, 7);
+    try { if (write) await call(`/api/posts/${x.id}/write`, {}); } finally { c.dlg().close(); if (write) await c.go(`open/p${x.id}`); else await c.refresh(true); }
     if (!write) toast("Added to your calendar.");
   });
   c.openDialog(h("h2", null, "New content"), h("fieldset", { className: "field" }, h("legend", null, "What kind?"), h("div", { className: "kinds" }, Object.entries(TYPE).map(([k, t]) => h("label", null, h("input", { type: "radio", name: "kind", checked: k === type, onchange: () => { type = k; } }), h("span", null, h("b", null, t), h("span", { className: "soft small block" }, WHAT[k])))))),
     h("label", { className: "field" }, h("span", null, "What is it about?"), topic), h("label", { className: "field" }, h("span", null, "Post it on"), d),
     h("div", { className: "row" }, h("button", { className: "btn main", onclick: save(true) }, c.s.ai ? "Write it" : "Start it"), h("button", { className: "btn", onclick: save(false) }, "Only plan it")));
 }
-function postDialog(c, p) {
-  const f = {}, plan = p.status === "plan", url = `/api/posts/${p.id}`;
-  const save = async () => { if (plan || f.date.value !== p.due) await call(url, { due: f.date.value, ...(plan ? { topic: f.topic.value, type: f.type.value } : {}) }); };
-  const date = p.status === "posted" ? null : h("label", { className: "field" }, h("span", null, "Post it on"), (f.date = h("input", { type: "date", value: p.due, disabled: !!p.sent })));
-  const done = async () => { c.dlg().close(); await c.refresh(true); };
-  if (plan) return c.openDialog(h("h2", null, "Planned"), h("label", { className: "field" }, h("span", null, "What kind?"), (f.type = h("select", null, Object.entries(TYPE).filter(([k]) => k !== "reel").map(([k, t]) => h("option", { value: k, selected: k === p.type }, t))))), h("label", { className: "field" }, h("span", null, "What is it about?"), (f.topic = h("textarea", { rows: 3, maxLength: 300, value: p.topic || p.title }))), date,
-    h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(async () => { await save(); await call(url + "/write", {}); await done(); }) }, c.s.ai ? "Write it" : "Start it"), h("button", { className: "btn", onclick: act(async () => { await save(); await done(); toast("Saved."); }) }, "Save"), h("button", { className: "btn link", onclick: act(async () => { await call(url, { status: "dropped" }); await done(); toast("Removed."); }) }, "Remove")));
-  c.openDialog(h("h2", null, TYPE[p.type] ?? p.type), h("b", null, p.title), sentLine(p.sent), h("p", { className: "caption" }, p.caption), date,
-    h("div", { className: "row" }, p.status === "posted" ? null : h("button", { className: "btn main", onclick: () => { c.dlg().close(); c.go("check"); } }, "Open in Check"), date && !p.sent ? h("button", { className: "btn", onclick: act(async () => { await save(); await done(); toast("Saved."); }) }, "Save the date") : null, h("button", { className: "btn link", onclick: () => c.dlg().close() }, "Close")));
+/** A planned item that is not written yet. */
+export function planForm(c, p) {
+  const f = {}, url = `/api/posts/${p.id}`, save = () => call(url, { due: f.date.value, topic: f.topic.value, type: f.type.value });
+  if (c.s.jobs[`post:${p.id}`]?.busy) return h("section", { className: "card" }, h("h2", null, p.title), working(c, `post:${p.id}`));
+  return h("section", { className: "card" }, h("h2", null, p.title), working(c, `post:${p.id}`), h("label", { className: "field" }, h("span", null, "What is it about?"), (f.topic = h("textarea", { rows: 3, maxLength: 300, value: p.topic || p.title }))), h("div", { className: "two-in" }, h("label", { className: "field" }, h("span", null, "What kind?"), (f.type = h("select", null, Object.entries(TYPE).filter(([k]) => k !== "reel").map(([k, t]) => h("option", { value: k, selected: k === p.type }, t))))), h("label", { className: "field" }, h("span", null, "Post it on"), (f.date = h("input", { type: "date", value: p.due })))),
+    h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(async () => { await save(); await call(url + "/write", {}); await c.refresh(true); }) }, c.s.ai ? "Write it" : "Start it"), h("button", { className: "btn", onclick: act(async () => { await save(); await c.refresh(true); toast("Saved."); }) }, "Save"), h("button", { className: "btn link", onclick: act(async () => { await call(url, { status: "dropped" }); await c.refresh(true); toast("Removed."); }) }, "Remove")));
 }
 /** Fills the coming weeks with a mix. Nothing is written or made until it is asked for. */
-function fill(c) {
+export function fill(c) {
   const { s } = c, on = new Set(["reel", "carousel", "picture", "story", "text"]), num = (v, max) => h("input", { type: "number", min: 1, max, value: v }), week = num(s.profile.weekly, 7), weeks = num(2, 4), from = h("input", { type: "date", min: today(), value: plus(today(), 1) }), focus = h("input", { type: "text", maxLength: 300, placeholder: "Example: clinic owners before New Year" }), out = h("div", { className: "field" });
   const find = h("button", { className: "btn main", onclick: act(async () => {
     find.textContent = s.ai ? "Choosing topics, about a minute" : "Choosing topics";
@@ -118,7 +116,7 @@ function fill(c) {
       const k = Math.min(7, Math.max(1, +week.value || 3)), { items: got } = await call(`/api/profiles/${s.profile.id}/mix`, { n: k * Math.min(4, Math.max(1, +weeks.value || 1)), types: [...on], focus: focus.value });
       if (!got.length) return out.replaceChildren(h("p", { className: "soft" }, "No unused ideas are left. Study a new reference first."));
       const taken = new Set(items(c).map((x) => x.date)), rows = got.map((x, i) => { let d = plus(from.value || today(), Math.floor((i * 7) / k)); while (taken.has(d)) d = plus(d, 1); taken.add(d); return { ...x, date: d, on: true }; });
-      const add = h("button", { className: "btn main", onclick: act(async () => { const list = rows.filter((x) => x.on); if (!list.length) return toast("Tick at least one."); await call(`/api/profiles/${s.profile.id}/items`, { list }); c.dlg().close(); month = list[0].date.slice(0, 7); await c.go("plan"); await c.refresh(true); toast(`${list.length} added to your calendar.`); }) }, "Add these");
+      const add = h("button", { className: "btn main", onclick: act(async () => { const list = rows.filter((x) => x.on); if (!list.length) return toast("Tick at least one."); await call(`/api/profiles/${s.profile.id}/items`, { list }); c.dlg().close(); month = list[0].date.slice(0, 7); await c.refresh(true); await c.go("plan"); toast(`${list.length} added to your calendar.`); }) }, "Add these");
       out.replaceChildren(...rows.map((x) => h("div", { className: "pickrow" }, h("input", { type: "checkbox", checked: true, ariaLabel: `Use: ${x.topic}`, onchange: (e) => { x.on = e.target.checked; } }), h("div", { className: "field" }, h("span", { className: "tag" }, TYPE[x.type]), h("textarea", { rows: 2, value: x.topic, ariaLabel: "Topic", onchange: (e) => { x.topic = e.target.value; } }), h("span", { className: "soft small" }, x.why), h("input", { type: "date", value: x.date, ariaLabel: "Date", onchange: (e) => { x.date = e.target.value; } })))), h("div", { className: "row" }, add));
     } finally { find.textContent = "Find topics"; }
   }) }, "Find topics");

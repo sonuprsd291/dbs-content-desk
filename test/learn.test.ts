@@ -75,3 +75,11 @@ test("a story frame fills the phone and keeps the design", async () => {
   const b: any = { name: "A", handle: "", website: "", main: "#1746FF", dark: "", accent: "", look: "photo", logo: null, logoDark: null, font: "" };
   const f: any = frame(slide(b, "Hello", 0, 3, "", "/x.jpg")); assert.equal(f.h, 1920); assert.equal(f.layers[0].h, 1920); assert.ok(f.layers.filter((l: any) => l.type === "text").every((l: any) => l.y >= 250 && l.y + l.h <= 1670));
 });
+test("filming several Reels keeps each Reel's order and puts similar places together", async () => {
+  const { mergeSetups, fullPlan } = await import("../src/reels.ts");
+  const plan: any = { shots: [{ n: 1 }, { n: 2 }, { n: 3 }], setups: [{ name: "Desk", shots: [1] }] };
+  assert.deepEqual(fullPlan(plan)!.setups.map((x) => x.shots), [[1], [2, 3]]); assert.equal(fullPlan(null), null); assert.equal(fullPlan({ ...plan, shots: [{ n: 1 }] })!.setups.length, 1);
+  const u = (name: string, location: string) => ({ name, location, look: "" });
+  const a = [u("A1", "office desk window"), u("A2", "street outside")], b = [u("B1", "kitchen shelf"), u("B2", "street outside")], d = [u("C1", "office desk window")];
+  assert.deepEqual(mergeSetups([a, b, d]).map((x) => x.name), ["A1", "C1", "A2", "B1", "B2"]); assert.deepEqual(mergeSetups([]), []);
+});

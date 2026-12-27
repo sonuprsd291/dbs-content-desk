@@ -1,14 +1,15 @@
 import { act, call, h, icon, send, toast, working } from "./common.js";
 const num = (n) => (n == null ? "" : n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}K` : String(n));
-const tabs = (c) => h("div", { className: "seg", role: "tablist" }, [["refs", "References"], ["playbook", "Instructions"], ["style", "Style"], ["results", "Results"]].map(([k, t]) => h("label", null, h("input", { type: "radio", name: "learn", checked: (c.route[1] || "refs") === k, onchange: () => c.go("learn/" + k) }), h("span", null, t))));
+const tabs = (c) => h("div", { className: "seg" }, [["", "Instructions"], ["style", "Style"]].map(([k, t]) => h("label", null, h("input", { type: "radio", name: "learn", checked: (c.route[1] ?? "") === k, onchange: () => c.go(k ? "book/" + k : "book") }), h("span", null, t))));
 const list = (a) => h("ul", { className: "list" }, a.map((x) => h("li", null, x)));
 const cover = (r) => (r.pic ? h("img", { src: `/ref/${r.id}/cover`, alt: "", loading: "lazy" }) : h("span", { className: "nopic" }, icon("clip")));
 let filter = "all", sort = "new";
 
 export function learnView(c) {
   if (c.route[1] === "ref") return refView(c);
-  const v = c.route[1] === "playbook" ? bookView(c) : c.route[1] === "style" ? styleView(c) : c.route[1] === "results" ? c.results() : refsView(c);
-  return [h("h1", null, "Learn"), tabs(c), ...v];
+  if (c.route[0] === "results") return [h("h1", null, "Results"), ...c.results()];
+  if (c.route[0] === "book") return [h("h1", null, "Playbook"), tabs(c), ...(c.route[1] === "style" ? styleView(c) : bookView(c))];
+  return [h("h1", null, "References"), ...refsView(c)];
 }
 
 // ---------- references ----------

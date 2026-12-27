@@ -1,10 +1,10 @@
 #!/bin/zsh
-# Double-click to start Content Hub. Close this window to stop it.
+# Double-click to start Content Desk. Close this window to stop it.
 cd "${0:A:h}" || exit 1
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 P=${PORT:-4310}; URL="http://localhost:$P"
 show() { [[ -z "$NO_OPEN" ]] && open "$URL"; }
-if curl -s -o /dev/null -m 2 "$URL"; then echo "Content Hub is already running."; show; exit 0; fi
+if curl -s -o /dev/null -m 2 "$URL"; then echo "Content Desk is already running."; show; exit 0; fi
 [[ -d node_modules ]] || npm install --no-fund --no-audit || exit 1
 [[ -x bin/mediakit ]] || npm run -s build:native || exit 1
 (for i in {1..40}; do curl -s -o /dev/null -m 1 "$URL" && { show; break; }; sleep 0.25; done) &

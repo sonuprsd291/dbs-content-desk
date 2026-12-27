@@ -1,53 +1,73 @@
 import { brandView, brandSteps, pickFile, thumbUrl } from "./brand.js";
 import { TYPE, calendarView, hubCard, schedule, sentLine } from "./calendar.js";
+import { BAR, MENU, counts, follow, ideasView, isKey, isList, land, listPage, pages, partFor, things, todayView } from "./desk.js";
 import { learnView } from "./learn.js";
-import { NOTE, newReel, reelsView } from "./reels.js";
+import { NOTE, newReel, setPart } from "./reels.js";
 import { act, call, calm, h, icon, mmss, recorder, send, toast, working as working1 } from "./common.js";
 const app = document.getElementById("app");
 const enc = encodeURIComponent;
-const TABS = { plan: "Calendar", reels: "Reels", answer: "Answer", check: "Check", learn: "Learn", brand: "Brand" };
-const read = () => { const r = location.hash.slice(1).split("/"); return r[0] === "results" ? ["learn", "results"] : r[0] in TABS ? r : ["plan"]; };
+const read = () => { const r = location.hash.slice(1).split("/"); return r[0] ? r : ["today"]; };
 let s = null, route = read(), tab = route[0];
 let rec = null, editing = null, dlg = null, drawn = "", seen = "";
 
 const ink = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)); const l = .2126 * r + .7152 * g + .0722 * b; return 1.05 / (l + .05) >= (l + .05) / .05 ? "#fff" : "#0E131A"; };
 const dot = (p) => h("span", { className: "dot", ariaHidden: "true", style: { background: p.color, color: ink(p.color) } }, [...p.name][0].toUpperCase());
 
+const load = () => call(`/api/state?profile=${localStorage.profile || 0}${/^r\d+$/.test(route[1] ?? "") ? `&reel=${route[1].slice(1)}` : route[1] === "ref" ? `&ref=${route[2]}` : ""}`);
+const place = (r) => { route = r; tab = r[0]; if (location.hash.slice(1) !== r.join("/")) history.replaceState(null, "", "#" + r.join("/")); };
 async function refresh(force) {
-  const next = await call(`/api/state?profile=${localStorage.profile || 0}${tab === "reels" && /^\d+$/.test(route[1] ?? "") ? `&reel=${route[1]}` : route[1] === "ref" ? `&ref=${route[2]}` : ""}`);
+  const at = route.join("/"), next = await load();
+  if (at !== route.join("/")) return force ? refresh(true) : undefined; // another page was opened meanwhile
   const key = JSON.stringify(next);
   if (!force && key === drawn) return;
-  s = next; drawn = key;
+  const busy = rec?.busy() || editing || dlg?.open || [...document.querySelectorAll("video")].some((v) => !v.paused) || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+  const before = s; s = next; drawn = key;
   // Never redraw under someone who is recording, typing or watching.
-  if (!force && (rec?.busy() || editing || dlg?.open || [...document.querySelectorAll("video")].some((v) => !v.paused) || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName))) { badge(); return; }
+  if (!force && busy) { badge(); return; }
+  if (s.profile) {
+    const to = before?.profile?.id === s.profile.id ? follow(before, s, route) : land(s, isKey(route[1]) && before ? [route[0]] : route);
+    if (to.join("/") !== route.join("/")) { const other = to[1] !== route[1]; place(to); if (other) { setPart(partFor(s, route) ?? "script"); if (route[1]?.[0] === "r") { s = await load(); drawn = JSON.stringify(s); } } }
+  }
   draw();
 }
 const toCheck = () => s.posts.filter((p) => p.status === "check");
-const go = async (t) => {
-  route = t.split("/"); tab = route[0]; editing = null;
-  if (location.hash.slice(1) !== t) location.hash = t;
+/** `part`: which part of a Reel to show. Without it, the part that belongs to the page. */
+const go = async (t, part) => {
+  const want = t.split("/"), key = want[0] === "reels" && /^\d+$/.test(want[1] ?? "") ? `r${want[1]}` : isKey(want[1]) ? want[1] : null;
+  if (key && !things(s).some((x) => x.key === key)) s = await load(); // it was made a moment ago
+  const was = route.join("/"), to = land(s, want), same = to.join("/") === was; editing = null;
+  if (part || !same) setPart(part ?? partFor(s, to) ?? "script");
+  route = to; tab = to[0]; if (location.hash.slice(1) !== to.join("/")) location.hash = to.join("/");
   // One Reel or reference is fetched when it is opened. Everything else is already here.
-  if (/\d$/.test(t)) await refresh(true); else draw();
-  scrollTo(0, 0);
+  if (/^r\d+$/.test(to[1] ?? "") || to[1] === "ref") await refresh(true); else draw();
+  if (!same) scrollTo(0, 0);
 };
 const post = async (id, b) => { await call(`/api/posts/${id}`, b); await refresh(true); };
-function badge() { const n = document.querySelector("nav .n"), c = toCheck().length; if (n) { n.textContent = c; n.hidden = !c; } }
+function badge() { const n = counts(s); for (const e of document.querySelectorAll("nav [data-n]")) { e.textContent = n[e.dataset.n]; e.hidden = !n[e.dataset.n]; } }
 
 function draw() {
   rec?.stop(); rec = null;
-  if (!s.profile) return app.replaceChildren(h("main", { className: "first" }, brand(), h("section", { className: "card" }, h("div", null, h("h1", null, "Who are the posts for?"), h("p", { className: "soft" }, "You answer a few questions. Content Hub turns your answers into posts for you to check.")), profileForm(null, saved))));
-  const nav = h("nav", { ariaLabel: "Main" }, Object.entries(TABS).map(([k, t]) => h("button", { ariaCurrent: tab === k ? "page" : null, onclick: () => go(k) }, icon(k), t, k === "check" && h("span", { className: "n", hidden: !toCheck().length }, toCheck().length))));
+  if (!s.profile) return app.replaceChildren(h("main", { className: "first" }, brand(), h("section", { className: "card" }, h("div", null, h("h1", null, "Who are the posts for?"), h("p", { className: "soft" }, "You answer a few questions. Content Desk turns your answers into posts for you to check.")), profileForm(null, saved))));
+  const n = counts(s), link = ([k, t], after) => h("button", { ariaCurrent: tab === k ? "page" : null, onclick: () => { after?.(); void go(k); } }, icon(k), h("span", null, t), n[k] == null ? null : (() => { const e = h("span", { className: "n", hidden: !n[k] }, n[k]); e.dataset.n = k; return e; })());
+  const groups = (after) => MENU.map(([t, a]) => h("div", { className: "grp", role: "group", ariaLabel: t }, h("p", null, t), a.map((x) => link(x, after))));
+  const all = Object.fromEntries(MENU.flatMap(([, a]) => a));
+  const nav = h("nav", { className: "full", ariaLabel: "Main" }, groups());
+  const bar = h("nav", { className: "tabs", ariaLabel: "Main" }, BAR.map((k) => link([k, all[k]])), h("button", { ariaCurrent: BAR.includes(tab) ? null : "page", ariaHasPopup: "dialog", onclick: () => openDialog(h("nav", { className: "sheet", ariaLabel: "All pages" }, groups(() => dlg.close())), h("div", { className: "row" }, closer())) }, icon("menu"), h("span", null, "Menu")));
   const who = () => h("button", { className: "who", onclick: chooseProfile, title: "Change profile" }, dot(s.profile), h("span", { className: "nm" }, s.profile.name), icon("down"));
   const gear = () => h("button", { className: `iconbtn${s.tips ? " new" : ""}`, onclick: act(settings), title: s.tips ? "Settings, new suggestion" : "Settings", ariaLabel: "Settings" }, icon("settings"));
   const done = s.weeks.at(-1).count, goal = s.profile.weekly;
   // Movement only when the person gets something new to look at, not on every background update.
-  const key = [s.profile.id, route.join("/"), editing, tab === "answer" ? s.questions[0]?.id : tab === "check" ? shown()?.id : done].join(), fresh = key !== seen; seen = key;
+  const key = [s.profile.id, route.join("/"), editing, route[1] === "questions" ? s.questions[0]?.id : done].join(), fresh = key !== seen; seen = key;
+  const scroll = document.querySelector(".desk-list")?.scrollTop, had = app.dataset.tab === tab; app.dataset.tab = tab;
   app.replaceChildren(
     h("header", { className: "top phone" }, h("div", null, who(), h("span", { className: "spacer" }), gear())),
-    h("aside", { className: "side" }, brand(), nav, h("div", { className: "week" }, h("span", null, h("b", null, `${done} of ${goal}`), " posted this week"), goalBar(done, goal)), h("div", { className: "foot" }, who(), gear())),
-    h("main", { className: fresh && !document.hidden ? "enter" : "" }, tab === "brand" ? brandView(ctx()) : tab === "plan" ? calendarView(ctx()) : tab === "answer" ? answerView() : tab === "check" ? checkView() : tab === "learn" ? learnView(ctx()) : reelsView(ctx())));
+    h("aside", { className: "side" }, brand(), nav, bar, h("div", { className: "week" }, h("span", null, h("b", null, `${done} of ${goal}`), " posted this week"), goalBar(done, goal), pages(s).length ? h("span", { className: "pageline" }, `Reels live: ${pages(s).map((p) => `${p.name} ${p.posted}/${p.all}`).join(", ")}`) : null), h("div", { className: "foot" }, who(), gear())),
+    h("main", { className: fresh && !document.hidden ? "enter" : "" }, tab === "brand" ? brandView(ctx()) : tab === "plan" ? calendarView(ctx()) : tab === "ideas" ? ideasView(ctx(), answerView) : isList(tab) ? listPage(ctx(), postView, tab === "check" ? working() : null) : tab === "today" ? todayView(ctx()) : learnView(ctx())));
+  const list = document.querySelector(".desk-list"); if (list && had) list.scrollTop = scroll ?? 0;
+  const at = list?.querySelector("[aria-current=true]"); // the open item stays in sight
+  if (at && list.scrollHeight > list.clientHeight) { const a = at.getBoundingClientRect(), b = list.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) list.scrollTop += a.top - b.top - 60; }
 }
-const brand = () => h("div", { className: "brand" }, h("span", { className: "mark" }, h("img", { src: "/dbs-mark.svg", alt: "DBS" })), h("span", null, h("b", null, "Content Hub"), h("small", null, "Marketing With DBS")));
+const brand = () => h("div", { className: "brand" }, h("span", { className: "mark" }, h("img", { src: "/dbs-mark.svg", alt: "DBS" })), h("span", null, h("b", null, "Content Desk"), h("small", null, "Marketing With DBS")));
 const goalBar = (n, goal) => h("div", { className: "goal" + (n >= goal ? " full" : ""), ariaHidden: "true" }, Array.from({ length: goal }, (_, i) => h("i", { className: i < n ? "on" : "" })));
 /** Moves a card away after its choice is saved. Never waits on a hidden page. */
 const leave = (el, x, y) => (calm() ? null : Promise.race([el.animate([{}, { opacity: 0, transform: `translate(${x}px, ${y}px) scale(.96)` }], { duration: 220, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" }).finished, new Promise((r) => setTimeout(r, 300))]));
@@ -116,30 +136,23 @@ const media = (p) => {
     : h("div", { className: "slides", tabIndex: 0, role: "group", ariaLabel: "Slides" }, p.files.filter((f) => f.endsWith(".png")).map((f, i) => h("img", { src: "/media/" + f, alt: `Slide ${i + 1}: ${p.slides[i] ?? ""}` })));
 };
 const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-const queue = () => toCheck().sort((a, b) => (b.render === "ready") - (a.render === "ready") || (a.due || now).localeCompare(b.due || now) || a.id - b.id);
-const shown = () => (editing ? s.posts.find((x) => x.id === editing) : queue()[0]);
-function checkView() {
-  const list = queue(), p = shown(), kept = s.posts.filter((x) => x.status === "kept").sort((a, b) => (a.due || "0").localeCompare(b.due || "0"));
-  if (editing && p) return editView(p);
-  const busyNow = s.answers.some((x) => x.status !== "failed"), out = busyNow ? [working()] : [];
-  for (const x of s.posts) if (x.status === "check" && s.jobs[`post:${x.id}`]) out.push(h("section", { className: "card" }, h("b", null, x.title), working2(x)));
-  if (p) {
-    const decide = (status, text, x, y) => act(async () => { await call(`/api/posts/${p.id}`, { status }); await leave(card, x, y); await refresh(true); toast(text, "Undo", () => post(p.id, { status: "check" })); });
-    const card = h("article", { className: "card review" + (list.length > 1 ? " more" : "") + (list.length === 2 ? " two" : "") + (p.type === "reel" && p.render === "ready" ? "" : " wide") }, media(p),
-      h("div", { className: "body" }, h("span", { className: "tag" }, `${TYPE[p.type]}${p.length ? `, ${mmss(p.length)}` : ""}`), p.due ? h("p", { className: "soft" }, `${p.day_name ? `For ${p.day_name}. ` : ""}Post it on ${dayText(p.due)}.`) : null, p.type === "video" ? h("h2", null, p.title) : null, p.warn.map((w) => h("p", { className: "warn" }, w)), h("p", { className: "caption" }, p.caption), p.type === "story" && p.body ? h("p", { className: "soft caption" }, `Stickers\n${p.body}`) : null,
-        h("div", { className: "row actions" }, h("button", { className: "btn main grow", disabled: p.render !== "ready", onclick: decide("kept", "Kept. It is ready to post.", 0, 60) }, "Keep"),
-          h("button", { className: "btn", onclick: () => { editing = p.id; draw(); scrollTo(0, 0); } }, "Change"),
-          h("button", { className: "btn link", onclick: decide("dropped", "Dropped.", -80, 0) }, "Drop"))));
-    out.push(h("h1", null, list.length === 1 ? "1 post to check" : `${list.length} posts to check`), card);
-  }
-  else out.push(h("section", { className: kept.length ? "" : "card empty" }, kept.length ? null : h("span", { className: "glyph" }, icon("check")), h("h1", null, "Nothing to check"), h("p", { className: "soft" }, s.answers.length ? "Your posts will show here when they are made." : "New posts show here as soon as they are written."), !s.answers.length && !kept.length ? h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => go("answer") }, "Answer a question")) : null));
-  if (kept.length) out.push(h("section", { className: "card" }, h("h2", null, `Ready to post (${kept.length})`), kept.flatMap((x, i) => [i ? h("hr") : null, ready(x, !p && i === 0)])));
-  if (!busyNow) out.push(working());
-  return out;
+/** One post, on the Check or the Publish page. */
+function postView(p) {
+  if (editing === p.id) return editView(p);
+  if (p.status === "posted") return h("section", { className: "card" }, resultRow(p));
+  if (p.status === "kept") return h("article", { className: "card" }, media(p), h("p", { className: "caption" }, p.caption), h("hr"), ready(p, true));
+  if (s.jobs[`post:${p.id}`]?.busy) return h("section", { className: "card" }, h("h2", null, p.title), working2(p));
+  const decide = (status, text, x, y) => act(async () => { await call(`/api/posts/${p.id}`, { status }); await leave(card, x, y); await refresh(true); toast(text, "Undo", async () => { await post(p.id, { status: "check" }); await go(`open/p${p.id}`); }); });
+  const card = h("article", { className: "card review" + (p.type === "reel" && p.render === "ready" ? "" : " wide") }, media(p),
+    h("div", { className: "body" }, h("span", { className: "tag" }, `${TYPE[p.type]}${p.length ? `, ${mmss(p.length)}` : ""}`), p.due ? h("p", { className: "soft" }, `${p.day_name ? `For ${p.day_name}. ` : ""}Post it on ${dayText(p.due)}.`) : null, p.type === "video" ? h("h2", null, p.title) : null, p.warn.map((w) => h("p", { className: "warn" }, w)), h("p", { className: "caption" }, p.caption), p.type === "story" && p.body ? h("p", { className: "soft caption" }, `Stickers\n${p.body}`) : null, working2(p),
+      h("div", { className: "row actions" }, h("button", { className: "btn main grow", disabled: p.render !== "ready", onclick: decide("kept", "Kept. It is in Publish now.", 0, 60) }, "Keep"),
+        h("button", { className: "btn", onclick: () => { editing = p.id; draw(); scrollTo(0, 0); } }, "Change"),
+        h("button", { className: "btn link", onclick: decide("dropped", "Dropped.", -80, 0) }, "Drop"))));
+  return card;
 }
 const working2 = (p) => (s.jobs[`post:${p.id}`] ? working1(ctx(), `post:${p.id}`) : null);
 function ready(p, main) {
-  const thumb = p.type === "reel" ? p.files[1] : p.files[0], dl = p.type === "reel" || p.type === "picture" ? p.files[0] : p.files.at(-1);
+  const thumb = null, dl = p.type === "reel" || p.type === "picture" ? p.files[0] : p.files.at(-1);
   return h("div", { className: thumb ? "item" : "" }, thumb ? h("img", { src: "/media/" + thumb, alt: "" }) : null, h("div", null, h("div", null, h("strong", null, p.title), h("p", { className: "soft small" }, `${TYPE[p.type]}${p.day_name ? ` for ${p.day_name}` : ""}${p.due ? `. Post it on ${dayText(p.due)}` : ""}`)),
     p.render !== "ready" ? h("p", { className: "busy small" }, "Making it again") : null, sentLine(p.sent), working2(p),
     s.profile.is_client ? h("p", { className: p.client_state === "approved" ? "ok small" : p.client_state === "change" ? "warn" : "soft small" }, p.client_state === "approved" ? "Client approved" : p.client_state === "change" ? `Client asked: ${p.client_note}` : "Waiting for the client") : null,
@@ -166,7 +179,7 @@ function editView(p) {
     const paint = () => row.replaceChildren(...(photos[i] ? [h("img", { className: "pic", src: thumbUrl(s.profile.id, photos[i]), alt: "" }), h("button", { className: "btn link", type: "button", onclick: () => { delete photos[i]; paint(); } }, "Remove photo")] : [h("button", { className: "btn", type: "button", onclick: act(async () => { const f = await pickFile(ctx(), "photo"); if (f) { photos[i] = f; paint(); } }) }, "Add your photo")]));
     paint(); return row;
   };
-  return [h("h1", null, "Change this post"), p.client_note ? h("p", { className: "warn" }, `Client asked: ${p.client_note}`) : null,
+  return [h("h2", { className: "open-title" }, "Change this post"), p.client_note ? h("p", { className: "warn" }, `Client asked: ${p.client_note}`) : null,
     h("section", { className: "card" },
       s.ai && p.topic && p.status === "check" ? h("div", { className: "field" }, h("label", { className: "field" }, h("span", null, "Ask for a change"), how), h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { if (!how.value.trim()) return how.focus(); await call(`/api/posts/${p.id}/write`, { how: how.value }); editing = null; await refresh(true); }) }, "Change it"))) : null,
       p.type === "reel" || p.type === "video" ? h("label", { className: "field" }, h("span", null, p.type === "video" ? "Title" : "Words at the start of the video"), title) : null,
@@ -296,7 +309,7 @@ async function settings() {
 }
 
 addEventListener("beforeunload", (e) => { if (rec?.busy()) e.preventDefault(); });
-addEventListener("hashchange", () => { if (s && read().join("/") !== route.join("/")) void go(read().join("/")); });
-const first = () => refresh(true).catch((e) => app.replaceChildren(h("main", null, h("h1", null, "Content Hub is not running"), h("p", null, e.message), h("button", { className: "btn main", onclick: first }, "Try again"))));
-await first();
+addEventListener("hashchange", () => { if (s?.profile && read().join("/") !== route.join("/")) void go(read().join("/")); });
+const first = () => refresh(true).catch((e) => app.replaceChildren(h("main", null, h("h1", null, "Content Desk is not running"), h("p", null, e.message), h("button", { className: "btn main", onclick: first }, "Try again"))));
+await first(); if (s?.profile) await go(route.join("/"));
 setInterval(() => { if (!document.hidden && s) refresh().catch(() => {}); }, 2500);

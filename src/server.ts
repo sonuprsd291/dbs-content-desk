@@ -420,6 +420,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     }
     if (action === "lessons") { const text = str(b.text, 400); if (!text) throw new Bad("Write the rule first."); insert("lessons", { profile_id: id, text }); return json(res, { ok: true }); }
     if (action === "reels") return json(res, await plain(() => newReels(p, b)));
+    if (action === "film") return json(res, R.filmPlan(p, (Array.isArray(b.ids) ? b.ids : []).map(Number).slice(0, 30)));
     if (action === "mix") {
       const n = Math.min(31, Math.max(1, Number(b.n) || 7)), types = (Array.isArray(b.types) ? b.types : []).filter((x: any) => x === "reel" || Object.hasOwn(C.TYPES, x)); if (!types.length) throw new Bad("Tick at least one kind of content.");
       try { return json(res, { items: await C.planMix(p, types, n, str(b.focus, 300)) }); } catch (e) { throw new Bad(explain(e)); }
@@ -552,11 +553,11 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
     if (["/app.css", "/client.js", "/common.js", "/fonts/PlusJakartaSans.ttf", "/fonts/Inter.woff2", "/dbs-mark.svg", "/icon.svg"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
     if (publicSide) throw new Bad("Not found.", 404);
     if (url.pathname === "/") return await sendFile(req, res, path.join(PUBLIC, "index.html"));
-    if (url.pathname === "/hub/back") { let bad = ""; try { await H.finishHub(url.searchParams); } catch (e) { bad = (e as Error).message; } res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" }); return void res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Marketing Hub</title><link rel="stylesheet" href="/app.css"><main><h1>${bad ? "Not connected" : "Marketing Hub is connected"}</h1><p>${bad || "Go back to Content Hub to choose your clients."}</p><p><a class="btn main" href="/#plan${bad ? "" : "/clients"}">Open Content Hub</a></p></main>`); }
+    if (url.pathname === "/hub/back") { let bad = ""; try { await H.finishHub(url.searchParams); } catch (e) { bad = (e as Error).message; } res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" }); return void res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Marketing Hub</title><link rel="stylesheet" href="/app.css"><main><h1>${bad ? "Not connected" : "Marketing Hub is connected"}</h1><p>${bad || "Go back to Content Desk to choose your clients."}</p><p><a class="btn main" href="/#plan${bad ? "" : "/clients"}">Open Content Desk</a></p></main>`); }
     if (url.pathname === "/look/gsap.js") return await sendFile(req, res, V.previewFile("gsap.js"));
     const lk = /^\/look\/(\d+)\/(font|[0-3])$/.exec(url.pathname);
     if (lk) { const p = need("profiles", Number(lk[1])); if (lk[2] === "font") return await sendFile(req, res, V.previewFile("font", p)); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); return void res.end(V.preview(p, Number(lk[2]))); }
-    if (["/app.js", "/brand.js", "/plan.js", "/calendar.js", "/learn.js", "/reels.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
+    if (["/app.js", "/brand.js", "/plan.js", "/calendar.js", "/desk.js", "/learn.js", "/reels.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
     if (url.pathname.startsWith("/cut/")) {
       const [, , rid, k] = url.pathname.split("/"), r = need("reels", Number(rid)); if (!["video", "cover", "voice"].includes(k)) throw new Bad("Not found.", 404);
       return await sendFile(req, res, V.newestFile(r.id, k), url.searchParams.has("dl") ? `${r.topic.slice(0, 60)}.mp4` : "");
@@ -595,7 +596,7 @@ async function toggleShare() {
 }
 
 R.settleOld();
-http.createServer({ requestTimeout: 0 }, handler(false)).listen(PORT, "127.0.0.1", () => console.log(`Content Hub is ready: http://localhost:${PORT}`));
+http.createServer({ requestTimeout: 0 }, handler(false)).listen(PORT, "127.0.0.1", () => console.log(`Content Desk is ready: http://localhost:${PORT}`));
 toggleShare().catch((e) => console.error("Phone link could not start:", e.message));
 if (!media.kitReady()) console.error("The speech helper is missing. Run: npm run build:native");
 resume();

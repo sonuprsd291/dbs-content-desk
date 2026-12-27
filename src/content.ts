@@ -10,7 +10,7 @@ import { hubCan, sendToHub, type Media } from "./hub.ts";
 import { ff } from "./media.ts";
 import { withBook } from "./learn.ts";
 import { askOf, warnings, work } from "./pipeline.ts";
-import { addReel, storedIdeas } from "./reels.ts";
+import { addReel, storedIdeas, weekPicks } from "./reels.ts";
 import { newestFile } from "./video.ts";
 
 for (const [table, cols] of Object.entries({ posts: ["topic", "body", "hub_sent", "at_time"], reels: ["hub_sent", "at_time"], profiles: ["hub_id"] })) {
@@ -77,6 +77,7 @@ export function mixOf(types: string[], n: number) { const o = ORDER.filter((x) =
 export type Item = { type: string; topic: string; why: string; skill_id: number | null; ref_id: number | null };
 export async function planMix(p: any, types: string[], n: number, focus: string): Promise<Item[]> {
   const mix = mixOf(types, n), stored = storedIdeas(p, n);
+  if (mix.every((x) => x === "reel")) return (await weekPicks(p, n, focus)).map((x) => ({ ...x, type: "reel" })); // only Reels: each also gets its format and reference
   if (!aiOn()) return stored.map((x, i) => ({ ...x, type: mix[i] }));
   const have = [...all("SELECT topic t FROM reels WHERE profile_id=?", p.id), ...all("SELECT CASE topic WHEN '' THEN title ELSE topic END t FROM posts WHERE profile_id=? AND status!='dropped'", p.id)].map((x) => x.t);
   const system = `You plan the content calendar of one profile. You get numbered places, each with its kind of content. Return one topic for each place, in the same order.
