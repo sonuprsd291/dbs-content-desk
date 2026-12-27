@@ -54,3 +54,8 @@ test("the only profile stays; another is archived first, then deleted with every
   A.archive("profile", [two]); await A.erase("profile", [two]);
   assert.ok(!one("SELECT 1 FROM profiles WHERE id=?", two) && !one("SELECT 1 FROM reels WHERE profile_id=?", two)); assert.equal(all("SELECT id FROM reels WHERE profile_id=?", pid).length, mine);
 });
+test("new ideas show first, and used or archived ones do not come back", () => {
+  insert("ideas", { profile_id: pid, topic: "Worry one", why: "w" }); insert("ideas", { profile_id: pid, topic: "Worry two", why: "w" });
+  assert.deepEqual(R.storedIdeas(p, 9).slice(0, 2).map((x) => x.topic), ["Worry two", "Worry one"]);
+  A.hideIdea(pid, "Worry one"); R.addReel(p, { topic: "Worry two" }); assert.ok(!R.storedIdeas(p, 9).some((x) => /Worry/.test(x.topic)));
+});

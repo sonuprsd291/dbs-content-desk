@@ -156,8 +156,9 @@ export function applyGrowth(book: Playbook, g: Grown, ok: Set<number>): Playbook
 // ---------- create ----------
 const Topics = z.object({ reels: z.array(z.object({ topic: z.string(), skill_id: z.number().nullable(), ref_id: z.number().nullable(), why: z.string() })) });
 export async function weekTopics(p: any, l: Learned, n: number, focus: string, skills: any[], refs: any[], already: string[]) {
-  const system = `You choose topics for ${n} Reels. Each is one situation or one claim that this profile's audience knows from their own week, matched to one of the listed formats and one of the listed references.
-topic: one line in the profile's language that already contains the hook idea. why: who would send it to whom, in one short sentence. Mix formats. Do not repeat or reword a topic that exists. Use only ids from the lists.
+  const system = `You choose topics for ${n} Reels. Start from the profile: a worry its audience has, a question customers really ask, or a service it sells. Turn that into one situation or one claim this audience knows from their own week. Only then match it to one of the listed formats and one of the listed references.
+The references show how a Reel can be built. Never take a topic, a claim, a story or words from their titles. A topic that would fit any other business in this field is too general; make it one only this profile would post. Spread the topics over different worries and services.
+topic: one line in the profile's language that already contains the hook idea. why: which worry, question or service of the profile it answers, in one short sentence. Mix formats. Do not repeat or reword a topic that exists. Use only ids from the lists.
 ${HONEST}\n${DATA_NOTE}`;
   const user = `${about(p)}\n${lessonText(l, ["viral"])}\n<formats>\n${skills.map((s) => `${s.id}: ${s.name}. ${s.use_when}`).join("\n")}\n</formats>\n<references>\n${refs.map((r) => `${r.id}: ${r.title} (${r.format})`).join("\n")}\n</references>\n<topics_that_exist>\n${already.join("\n") || "none"}\n</topics_that_exist>\nFocus this time: ${focus || "the audience's most common worry"}`;
   return (await ask("week", p.id, system, user, Topics)).reels.slice(0, n);

@@ -433,6 +433,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     }
     if (action === "late") return json(res, { moved: R.moveLate(id) });
     if (action === "week") { const n = Math.min(12, Math.max(1, Number(b.n) || 5)); try { return json(res, { picks: await R.weekPicks(p, n, str(b.focus, 300)) }); } catch (e) { throw new Bad(explain(e)); } }
+    if (action === "ideas") {
+      if (!aiOn()) throw new Bad("New ideas need Claude. Turn it on in Settings.");
+      await mustBeReady(id, true); if (L.busy(`ideas:${id}`)) throw new Bad("New ideas are already being made.");
+      L.job(`ideas:${id}`, "Finding 10 ideas, about a minute", () => R.makeIdeas(p, str(b.focus, 300))); return json(res, { ok: true });
+    }
     if (action === "hooks") {
       const topic = str(b.topic, 300); if (!topic) throw new Bad("Write the topic first.");
       if (!aiOn()) throw new Bad("Writing hooks needs Claude. Turn it on in Settings.");

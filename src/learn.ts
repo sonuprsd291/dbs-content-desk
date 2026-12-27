@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS reels (
   }
   for (const t of ["reels", "refs", "profiles"]) add(t, { archived: text }); // when it was archived, or empty
   db.exec("CREATE TABLE IF NOT EXISTS hidden (profile_id INTEGER NOT NULL REFERENCES profiles(id), topic TEXT NOT NULL, PRIMARY KEY (profile_id, topic))"); // ideas put away
+  db.exec("CREATE TABLE IF NOT EXISTS ideas (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REFERENCES profiles(id), topic TEXT NOT NULL, why TEXT NOT NULL DEFAULT '', skill_id INTEGER, ref_id INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))"); // asked for on the Ideas page
   add("reels", { video: text, way: text }); // video: the clips and their edit. way: film, voice, or empty while nothing is chosen
 }
 upgradeLearn();

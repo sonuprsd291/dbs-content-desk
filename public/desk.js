@@ -143,10 +143,14 @@ export function todayView(c) {
 }
 
 // ---------- ideas ----------
+function ideaMaker(c) {
+  const { s } = c, key = `ideas:${s.profile.id}`, about = h("input", { type: "text", maxLength: 300, placeholder: "Optional: a service, an offer or a worry", ariaLabel: "What should the ideas be about?" });
+  return h("section", { className: "card" }, h("h2", null, "Get new ideas"), h("p", { className: "soft" }, "From your customers' worries and your services. References only show how to build the Reel."), about,
+    h("div", { className: "row" }, h("button", { className: "btn main", disabled: !!s.jobs[key]?.busy, onclick: act(async () => { if (!s.ai) return c.needClaude("Finding ideas"); await call(`/api/profiles/${s.profile.id}/ideas`, { focus: about.value }); about.blur(); await c.refresh(true); }) }, "Get 10 ideas")), working(c, key));
+}
 export function ideasView(c, questions) {
   const { s } = c, v = c.route[1] ?? "refs";
-  return [h("div", { className: "row" }, h("h1", { className: "grow" }, "Ideas"), h("button", { className: "btn main", onclick: () => newItem(c) }, "New")),
-    h("div", { className: "seg" }, [["refs", "From references"], ["hooks", "Hooks"], ["questions", "Questions"]].map(([k, t]) => h("label", null, h("input", { type: "radio", name: "ideas", checked: v === k, onchange: () => c.go(k === "refs" ? "ideas" : "ideas/" + k) }), h("span", null, t)))),
-    ...(v === "hooks" ? hooksView(c) : v === "questions" ? questions() : [s.ideas.length ? h("section", { className: "card" }, h("h2", null, "Ideas from your references"), h("p", { className: "soft" }, "Each is built like something you saved, but about your business. Make it a Reel, a carousel or anything else."), s.ideas.slice(0, 12).map((x) => ideaRow(c, x)), s.ideas.length > 12 ? h("details", null, h("summary", null, `${s.ideas.length - 12} more ideas`), s.ideas.slice(12).map((x) => ideaRow(c, x))) : null)
-      : h("section", { className: "card" }, h("p", { className: "soft" }, "Study a few posts you like and ideas for your business show up here."), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.go("learn") }, "Add a reference")))])];
+  return [h("div", { className: "row" }, h("h1", { className: "grow" }, "Ideas"), h("button", { className: "btn", onclick: () => newItem(c) }, "New")),
+    h("div", { className: "seg" }, [["refs", "Topics"], ["hooks", "Hooks"], ["questions", "Questions"]].map(([k, t]) => h("label", null, h("input", { type: "radio", name: "ideas", checked: v === k, onchange: () => c.go(k === "refs" ? "ideas" : "ideas/" + k) }), h("span", null, t)))),
+    ...(v === "hooks" ? hooksView(c) : v === "questions" ? questions() : [ideaMaker(c), s.ideas.length ? h("section", { className: "card" }, h("h2", null, "Ideas to use"), h("p", { className: "soft" }, "Make each one a Reel, a carousel or anything else."), s.ideas.map((x) => ideaRow(c, x))) : null])];
 }

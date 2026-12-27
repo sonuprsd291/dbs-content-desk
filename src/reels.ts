@@ -108,17 +108,22 @@ export async function makeHooks(p: any, topic: string, pattern: string) {
   for (const x of list.reverse()) insert("hooks", { profile_id: p.id, topic, text: x.text, pattern: x.pattern, why: x.why, ref_id: x.ref_id && ids.has(x.ref_id) ? x.ref_id : null });
 }
 export type Pick = { topic: string; skill_id: number | null; ref_id: number | null; why: string };
-/** Ideas already waiting in the studies, best liked references first, that no Reel uses yet. */
+/** Ideas nobody used yet: first the ones made from the customer's worries, then those waiting in the studies, best liked references first. */
 export function storedIdeas(p: any, n = 60): Pick[] {
   const used = all("SELECT topic, ref_id FROM reels WHERE profile_id=?", p.id), have = new Set([...used, ...all("SELECT topic FROM posts WHERE profile_id=? AND topic!=''", p.id), ...all("SELECT topic FROM hidden WHERE profile_id=?", p.id)].map((x) => x.topic.toLowerCase())), skills = skillsOf(p.id);
   const lists = all("SELECT * FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived='' ORDER BY COALESCE(likes,0) DESC", p.id).map((r) => ((J(r.study, {}).ideas ?? []) as string[]).filter((t) => !have.has(t.toLowerCase())).map((topic) => ({ topic, skill_id: skills.find((s) => s.refs.includes(r.id))?.id ?? null, ref_id: r.id, why: `Built like: ${r.title}` })));
-  const out: Pick[] = [];
+  const out: Pick[] = (all("SELECT topic, skill_id, ref_id, why FROM ideas WHERE profile_id=? ORDER BY id DESC", p.id) as Pick[]).filter((x) => !have.has(x.topic.toLowerCase())).slice(0, n);
   for (let i = 0; out.length < n && lists.some((l) => l[i]); i++) for (const l of lists) if (l[i] && out.length < n) out.push(l[i]);
   return out;
 }
+/** Ten new ideas for the Ideas page. */
+export async function makeIdeas(p: any, focus: string) {
+  const got = await weekPicks(p, 10, focus); if (!got.length) throw new Error("No new ideas came back. Try again.");
+  for (const x of got.reverse()) insert("ideas", { profile_id: p.id, topic: x.topic.trim().slice(0, 300), why: x.why.trim(), skill_id: x.skill_id, ref_id: x.ref_id });
+}
 export async function weekPicks(p: any, n: number, focus: string): Promise<Pick[]> {
   if (!aiOn()) return storedIdeas(p, n);
-  const skills = skillsOf(p.id), refs = all("SELECT id, title, format FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived=''", p.id), topics = all("SELECT topic FROM reels WHERE profile_id=?", p.id).map((x) => x.topic);
+  const skills = skillsOf(p.id), refs = all("SELECT id, title, format FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived=''", p.id), topics = ['reels', 'posts', 'ideas', 'hidden'].flatMap((t) => all(`SELECT topic FROM ${t} WHERE profile_id=? AND topic!=''`, p.id)).map((x) => x.topic);
   const got = await write.weekTopics(p, learned(p, focus || p.pains || ""), n, focus, skills, refs, topics);
   return got.map((x) => ({ ...x, skill_id: skills.some((s) => s.id === x.skill_id) ? x.skill_id : null, ref_id: refs.some((r) => r.id === x.ref_id) ? x.ref_id : null }));
 }
