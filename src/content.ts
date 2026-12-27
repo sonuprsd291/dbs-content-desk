@@ -6,14 +6,14 @@ import { z } from "zod";
 import { HONEST, about, aiOn, ask, liked } from "./ai.ts";
 import { closeRefs, photosFor } from "./brand.ts";
 import { MEDIA, all, db, insert, one, patch } from "./db.ts";
-import { hubCan, sendToHub, type Media } from "./hub.ts";
+import { hubCan, refOf, sendToHub, type Media } from "./hub.ts";
 import { ff } from "./media.ts";
 import { withBook } from "./learn.ts";
 import { askOf, warnings, work } from "./pipeline.ts";
 import { addReel, storedIdeas, weekPicks } from "./reels.ts";
 import { newestFile } from "./video.ts";
 
-for (const [table, cols] of Object.entries({ posts: ["topic", "body", "hub_sent", "at_time"], reels: ["hub_sent", "at_time"], profiles: ["hub_id"] })) {
+for (const [table, cols] of Object.entries({ posts: ["topic", "body", "hub_sent", "at_time", "hub_request"], reels: ["hub_sent", "at_time", "hub_request"], profiles: ["hub_id"] })) {
   const have = new Set(all<{ name: string }>(`PRAGMA table_info(${table})`).map((x) => x.name));
   for (const c of cols) if (!have.has(c)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
 }
@@ -112,7 +112,7 @@ export async function sendOn(table: "posts" | "reels", id: number, date: string,
         else if (f.endsWith(".png")) { const out = path.join(MEDIA, `send-${randomBytes(8).toString("hex")}.jpg`); tmp.push(out); await ff("-i", src, "-q:v", "2", "-pix_fmt", "yuvj420p", out); files.push({ file: out, type: "image/jpeg", role: "media" }); }
       }
     }
-    const sent = await sendToHub(p, { ref: `content-hub:${p.token.slice(0, 8)}:${table}:${id}`, kind: reel ? "reel" : r.type, text, date, time, media: files }, say);
+    const sent = await sendToHub(p, { ref: refOf(p, table, id), kind: reel ? "reel" : r.type, text, date, time, media: files }, say);
     patch(table, id, { hub_sent: JSON.stringify(sent) });
   } finally { await Promise.all(tmp.map((f) => rm(f, { force: true }))); }
 }

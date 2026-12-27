@@ -42,7 +42,7 @@ export function next(c, r) {
     const posted = { text: "I posted it", hint: "Press this when it is live.", tab: "details", run: async () => { part = "details"; await set({ stage: "posted" }, "Posted. Add the views in a few days, so we learn from it.")(); } };
     if (!made) return posted;
     const plan = { text: r.sent ? "Send again" : "Schedule and post", hint: "Watch the video first. Then choose the day and the time.", tab: "edit", run: () => schedule(c, `/api/reels/${r.id}/hub`, { date: r.date, time: r.at_time, sent: r.sent }) };
-    if (r.video && c.s.hub.on && !stale) return r.sent && !r.sent.full ? posted : r.sent ? { ...posted, also: plan } : { ...plan, also: posted };
+    if (r.video && c.s.hub.on && !stale) return r.sent && !r.sent.full && !r.sent.again ? posted : r.sent ? { ...posted, also: plan } : { ...plan, also: posted };
     return r.video ? { text: "Download the video", hint: "Watch it first. Then download it and post it.", tab: "edit", run: async () => { location.href = `/cut/${r.id}/video?dl`; }, also: posted } : { text: "Watch and post it", tab: "edit", run: at("edit") };
   }
   return r.views == null ? { text: "Add the views", hint: "Copy the numbers from Instagram after a few days. The next scripts learn from them.", tab: "details", run: at("details", ".nums input") } : null;

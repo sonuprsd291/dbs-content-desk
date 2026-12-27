@@ -55,7 +55,7 @@ async function pass(old = "") {
 }
 
 // ---------- asking the Hub ----------
-let session = "", ready = false, n = 0, tools: { at: number; media: boolean; status: boolean } | null = null;
+let session = "", ready = false, n = 0, tools: { at: number; media: boolean; status: boolean; refs: boolean; sync: boolean } | null = null;
 /** Reads a plain answer or an event stream. */
 export function answerOf(text: string, id: number) {
   const list = text.trimStart().startsWith("{") ? [text] : text.split(/\r?\n\r?\n/).map((e) => e.split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("\n"));
@@ -89,8 +89,12 @@ export async function hubCan() {
   if (tools && Date.now() - tools.at < 10 * 60_000) return tools;
   await hello();
   const list: any[] = (await rpc("tools/list", {})).tools ?? [], has = (x: string) => list.find((t) => t.name === x);
-  return (tools = { at: Date.now(), media: !!has("create_media_upload") && !!has("create_social_post")?.inputSchema?.properties?.media, status: !!has("social_post_status") });
+  return (tools = { at: Date.now(), media: !!has("create_media_upload") && !!has("create_social_post")?.inputSchema?.properties?.media, status: !!has("social_post_status"), refs: !!has("create_social_post")?.inputSchema?.properties?.external_ref, sync: !!has("content_hub_sync") });
 }
+/** How the Hub knows one post or Reel of this app, whatever changes in it. */
+export const refOf = (p: any, table: "posts" | "reels", id: number) => `content-hub:${p.token.slice(0, 8)}:${table}:${id}`;
+/** Used by link.ts: this app's list goes in, the open requests come back. */
+export const syncTool = (client: string, items: unknown[], taken: unknown[]): Promise<any> => tool("content_hub_sync", { client, items, taken });
 
 // ---------- clients ----------
 export async function hubClients() {
@@ -124,8 +128,8 @@ export function hubPost(x: any): HubPost {
   const pick = (...k: string[]) => s(k.map((y) => x?.[y]).find((y) => y != null && y !== ""));
   return { id: pick("id", "postId", "post_id"), date: IST(pick("scheduledAt", "scheduled_at", "scheduledFor", "date", "day", "when")), text: pick("text", "caption", "content", "title").slice(0, 300), status: pick("status", "state") };
 }
-/** Kept with each post and Reel. full: pictures or video went too. */
-export type Sent = { id: string; status: string; url: string; error: string; full: boolean; at: string };
+/** Kept with each post and Reel. full: pictures or video went too. again: the Hub knows our reference, so sending again replaces it. */
+export type Sent = { id: string; status: string; url: string; error: string; full: boolean; again?: boolean; at: string };
 export const sentOf = (v: string): Sent | null => { try { return v ? JSON.parse(v) : null; } catch { return null; } };
 const cache = new Map<string, { at: number; busy: boolean; posts: HubPost[]; error: string }>();
 /** Shown at once from memory; looked up again in the background every five minutes. */
@@ -171,7 +175,7 @@ export async function sendToHub(p: any, x: { ref: string; kind: string; text: st
     if (!r?.ok) throw new Error("The file did not reach Marketing Hub. Try again."); media.push({ id: String(u.media_id), role: m.role });
   }
   say("Putting it in the Marketing Hub calendar");
-  const got = await tool("create_social_post", { client: p.hub_id, text: x.text, date: x.date, time: x.time, platforms: x.kind === "text" ? ["facebook"] : ["instagram", "facebook"], ...(can.media ? { kind: x.kind, media, external_ref: x.ref } : {}) });
+  const got = await tool("create_social_post", { client: p.hub_id, text: x.text, date: x.date, time: x.time, platforms: x.kind === "text" ? ["facebook"] : ["instagram", "facebook"], ...(can.media ? { kind: x.kind, media } : {}), ...(can.refs ? { external_ref: x.ref } : {}) });
   cache.delete(p.hub_id);
-  return { id: s(got?.id ?? got?.post?.id) || "sent", status: s(got?.status) || "draft", url: "", error: "", full: can.media, at: new Date().toISOString() };
+  return { id: s(got?.id ?? got?.post?.id) || "sent", status: s(got?.status) || "draft", url: "", error: "", full: can.media, again: can.refs, at: new Date().toISOString() };
 }
