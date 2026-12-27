@@ -154,3 +154,15 @@ test("filmed person: frame and corner move the picture and give it back, grey is
   const L = V.layout(v), m = V.pages(v, brand, L, "", startLook(1)); assert.equal(m.grey!.length, 1); assert.ok(m.files["b2.html"] && !m.files["b1.html"]);
   const go = m.files["index.html"].split("\n").filter((x) => x.includes('"#person"')); assert.equal(go.length, 2); assert.match(go[1], /\{x:0,y:0,scale:1,/);
 });
+
+const { ACTS } = await import("../src/acts.ts");
+test("acted scenes: every one draws with one to four rows, moves only what is there, and ends in time", () => {
+  const lines = [{ id: "1-0", text: "one two three four", key: "", zoom: "none", s: 0, e: 4, words: [0, 0.8, 1.6, 2.4] }];
+  for (const act of [...ACTS, "ghost"]) for (const h of [325, 1130]) for (const len of [0.8, 2, 5]) for (const n of [1, 2, 4]) for (const value of ["", "100", "0"]) {
+    const rows = Array.from({ length: n }, (_, i) => ({ line: `1-0:${["one", "two", "three", "four"][i]}`, text: "<b>Hey", value: i ? value : "100", mark: (["none", "bad", "good", "key"] as const)[i], icon: "none" }));
+    const p = K.studioScene(startLook(1), brand as any, K.floors(brand as any).night, "s1", { from: "1-0", to: "1-0", kind: "act", act, title: "Example: x", rows, art: "", turn: false, full: true }, lines, { x: 0, y: 0, w: 920, h }, 0, len, {});
+    assert.doesNotMatch(p.html + p.css + p.js.join(""), /NaN|undefined|Infinity|repeat:-/, act); assert.ok(!p.html.includes("<b>Hey"), act);
+    for (const j of p.js) { const id = /"#([\w-]+)"/.exec(j)![1]; assert.ok(p.html.includes(`id="${id}"`) || id === "s1-box", `${act} ${id}`); if (len > 1) assert.ok(Number(/,([\d.]+)\);$/.exec(j)![1]) <= len, j); }
+  }
+});
+test("backgrounds: the next one is another colour family where the mood allows it", () => { let b = "glow"; const seen = ["answer", "answer", "answer", "neutral", "neutral"].map((m) => (b = K.pickFloor(m, b))); assert.deepEqual(seen, ["light", "blue", "light", "blue", "light"]); });

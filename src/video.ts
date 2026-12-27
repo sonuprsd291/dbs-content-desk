@@ -14,6 +14,7 @@ import { hear, type Check } from "./hear.ts";
 import { ff, normalise, probe, sh, transcribe } from "./media.ts";
 import { askOf, pickLocale } from "./pipeline.ts";
 import { FONTS, KINDS, art, baseCss, captionCss, ending, esc, ground as floor, hook as opening, n3, scene as drawScene, type Hit, type Part, type Said, type Scene } from "./scenes.ts";
+import { ACTS } from "./acts.ts";
 import { ICON_NAMES } from "./icons.ts";
 import { STUDIO_KINDS, backdrop, floors, pickFloor, studioCaptions, studioEnd, studioHook, studioScene, type Floor } from "./studio.ts";
 import { type Pace, SERVICES, align, splice, flow, currentService, pauses, speak, speakTurns, spoken, turnsOf, type Turn, unnamed, useService, voiceLines } from "./voice.ts";
@@ -113,7 +114,7 @@ export function plainPlan(v: Video, p: any, reel: any) {
 const Out = z.object({
   lines: z.array(z.object({ id: z.string(), text: z.string(), key: z.string(), zoom: z.enum(["none", "push", "punch"]), cover: z.number().nullable() })),
   hook: z.string(), hook_icons: z.array(z.enum(ICON_NAMES)), hook_until: z.string(), ask: z.string(), note: z.string(),
-  scenes: z.array(z.object({ from: z.string(), to: z.string(), kind: z.enum(KINDS), title: z.string(), rows: z.array(z.object({ line: z.string(), text: z.string(), value: z.string(), mark: z.enum(["none", "good", "bad", "key"]), icon: z.enum(["none", ...ICON_NAMES]) })), art: z.string(), turn: z.boolean(), full: z.boolean(), mood: z.enum(["neutral", "problem", "answer", "brand"]), person: z.enum(["hidden", "full", "frame", "corner", "grey"]), photo: z.string() })),
+  scenes: z.array(z.object({ from: z.string(), to: z.string(), kind: z.enum(KINDS), title: z.string(), rows: z.array(z.object({ line: z.string(), text: z.string(), value: z.string(), mark: z.enum(["none", "good", "bad", "key"]), icon: z.enum(["none", ...ICON_NAMES]) })), art: z.string(), turn: z.boolean(), full: z.boolean(), mood: z.enum(["neutral", "problem", "answer", "brand"]), person: z.enum(["hidden", "full", "frame", "corner", "grey"]), photo: z.string(), act: z.enum(["none", ...ACTS]) })),
 });
 const PEOPLE = `This is a scene between people, and each line says who speaks. Someone who watches without sound must see who that is. Where no clip shows them, draw the people: a big, simple figure from the chest up with a face that has eyes and a mouth, and one thing that makes each of them known at once, like a cap or glasses, from the script. The same person always looks the same and stays on the same side. Who speaks is on screen, larger or closer, with the mouth open; the other one reacts with the face. Show the place with one or two objects. A phone call can be a split screen. The one who talks to the viewer is not drawn: use a list, words or an object for those lines.
 `;
@@ -145,6 +146,15 @@ kind:
 - search: something being typed and what comes back. Row 1 text is what is typed. The other 1 to 3 rows are results: text, and value for a short detail. mark key on the one that matters.
 - list: 2 to 5 rows that arrive one by one, with a green tick for good and a red cross for bad.
 - compare: exactly 2 cards side by side, one bad and one good. text is the label, value the short result, with an icon each.
+- act: a small scene that acts the sentence out. The best kind: use it for the 2 to 4 most important lines, whenever one of these is what the line says. act names it, and each row is a label at its word:
+  crowd: every person is drawn, and people drop away. value of each row is how many are still there, the first row the full number, for example 100, then 50, then 2.
+  bin: money falls into a bin. The last row is the stamp on it, like "Wasted".
+  target: an arrow flies for each row, mark bad misses, mark good hits the middle. 1 or 2 rows.
+  ring: a phone rings. When the last row is bad, nobody answers.
+  piles: 2 or 3 piles of coins, as high as the value of each row.
+  scale: 2 rows on a balance. The bigger value goes down.
+  stamp: the last row is slammed on the screen, value large and text small. The rows before it are short notes above.
+  break: row 1 is one word that falls to pieces when row 2 is said.
 - count: 1 row, a number that rolls up. value is the number as it is written, text what it is, with an icon.
 - chat: messages, like on WhatsApp. value is "me" for our side or "them".
 ${photos.length ? `- photo: a real picture or screenshot of the client. photo is its exact name from the list, rows can have one label. Real proof beats an icon, so use it where the name clearly fits the line. You only see the names: do not claim what is in it.\n` : ""}- brand: the client's logo. Only for the line that says the client's name.
@@ -152,6 +162,7 @@ rows: line is where the row appears: "line id:word", with the word at which it i
 title: up to 5 words, or empty. For numbers or people that are an example, the title starts with "Example".
 mood: problem for what goes wrong, answer for the fix, brand for the client's name, otherwise neutral. The background changes with it.
 person: ${talk ? "where the filmed person is. full: fills the screen, with the scene in a small space above the head, so only a phrase of 2 rows, one list row or 2 cards. frame: the person in a frame on a colour, with a low strip under it, without a title, for a list of up to 4 short rows, a flow, a count or cards. corner: small at the top right, with the scene in the big space below. grey: full but black and white, for a line about what goes wrong. hidden: only the scene. Change it often: after 4 seconds the same picture is boring. The first line and the ask show the person full." : "always hidden, because nobody was filmed."}
+act: only for kind act, otherwise none.
 photo: ${photos.length ? "only for kind photo, otherwise empty" : "always empty"}. art: always empty. turn: always false. full: true when person is hidden.
 Two scenes next to each other never have the same kind. A thing from the opening comes back changed near the end.
 hook_icons: 1 or 2 icons that show what the hook is about.
@@ -168,7 +179,7 @@ cover: the number of a clip without speech to show over this line while the voic
 ${voiceOf(v) ? `This video has an AI voice that reads the script. Keep every voice line, in order, with its text unchanged. The other clips are only pictures without sound: give every line a cover when there are clips, change the picture about every 2 to 4 seconds, and choose by file name, by what is said in the clip and by the script's shots. You cannot see the clips, so do not claim you did.
 ${!kit && v.clips.some((c) => c.voice?.cast) ? PEOPLE : ""}` : ""}hook: words on screen from the first frame. At most 7 words, readable in 2 seconds, true to the video.
 hook_until: the id of the last line it stays on screen for. Use the edit plan; without one, about the first 3 seconds.
-${kit ? KIT(ownPics, filmed) : `${DRAW}\nmood: always neutral. person: hidden when full is true, otherwise full. photo: empty. icon: none. hook_icons: empty.`}
+${kit ? KIT(ownPics, filmed) : `${DRAW}\nmood: always neutral. person: hidden when full is true, otherwise full. act: none. photo: empty. icon: none. hook_icons: empty.`}
 ${voiceOf(v) && v.clips.length < 2 ? "There are no filmed clips: every line needs a scene, and the scenes are the whole video.\n" : kit ? "Lines without a scene show the clip full screen. Give about two thirds of the lines a scene, most of them with the person still in view.\n" : "Filmed clips come first: use a scene only where it shows something the clip cannot, about one third of the video. Lines without a scene show the clip.\n"}ask: the words on the closing card, from the profile.
 note: 1 or 2 plain sentences in simple English for the person: what you cut or moved and why. Say so if an important line of the script was not filmed. Never write [ADD] in the note.
 
@@ -193,12 +204,12 @@ export function applyPlan(v: Video, r: z.infer<typeof Out>, script: string, cta:
     const a = order.get(x.from), b = order.get(x.to); if (a === undefined || b === undefined || b < a || b < free) return [];
     const from = Math.max(a, free), ids = new Set(items.slice(from, b + 1).map((y) => y.id)), rows = x.rows.filter((y) => y.text.trim() || y.value.trim()).slice(0, 5).map((y) => ({ ...y, line: ids.has(y.line.split(":")[0].trim()) ? y.line : items[from].id, text: y.text.trim().slice(0, 90), value: y.value.trim().slice(0, 24) }));
     const drawing = x.kind === "draw" ? art(x.art, "x", { enter: "draw" } as Look, () => 0, 1) : null;
-    if (x.kind === "photo" && !photos.includes(x.photo)) return [];
+    if ((x.kind === "photo" && !photos.includes(x.photo)) || (x.kind === "act" && (!x.act || x.act === "none"))) return [];
     if (x.kind === "draw" ? !drawing : !["words", "phrase", "brand", "photo"].includes(x.kind) && rows.length < (x.kind === "compare" || x.kind === "search" ? 2 : 1)) return [];
     if (x.kind === "dots" && !rows.every((y) => /^\d+\s*\/\s*\d+$/.test(y.value))) return [];
     if (strangeNumbers(`${x.title} ${rows.map((y) => `${y.text} ${y.value.replace("/", " ")}`).join(" ")} ${drawing?.text ?? ""}`, said).length) return [];
     free = b + 1; const turn = x.turn && !turned; turned ||= turn;
-    return [{ ...x, pic: x.kind === "photo" ? x.photo : undefined, from: items[from].id, title: x.title.trim().slice(0, 60), rows, art: x.kind === "draw" ? x.art.slice(0, 12000) : "", turn, full: x.full || x.person === "hidden" || x.kind === "draw" || x.kind === "words" }];
+    return [{ ...x, person: x.kind === "act" && x.person !== "hidden" ? "corner" : x.person, pic: x.kind === "photo" ? x.photo : undefined, from: items[from].id, title: x.title.trim().slice(0, 60), rows, art: x.kind === "draw" ? x.art.slice(0, 12000) : "", turn, full: x.full || x.person === "hidden" || x.kind === "draw" || x.kind === "words" }];
   });
   Object.assign(v, { items: [...items, ...rest], scenes, hook: r.hook.trim().slice(0, 90), hookIcons: r.hook_icons ?? [], hookUntil: r.hook_until, ask: r.ask.trim().slice(0, 120) || cta, note: r.note.trim(), by: "Claude" });
 }
@@ -282,7 +293,7 @@ const ROOM: Record<string, { x: number; y: number; w: number; h: number }> = { h
 /** The video of a client whose scenes are made of cards, icons and bold words. */
 function studioPages(v: Video, b: Brand, L: ReturnType<typeof layout>, logo: string, l: Look, photos: Record<string, string>) {
   const F = floors(b), c = colours(l, b), files: Record<string, string> = {}, hits: Hit[] = [], hosts: string[] = [], all = n3(L.length + END), said = spokenAt(L), grey: [number, number][] = [], light = logo && b.logoDark ? logo.replace("assets/logo", "assets/logo-dark") : "", move: string[] = [];
-  let before = "", n = 0;
+  let before = "", n = 1; const opens = fillScenes(v, L, l)[0]; if (v.hook && opens?.full && opens.from === said[0]?.id) before = "glow"; // the opening has this background
   const list = fillScenes(v, L, l).map((x) => { const a = said.findIndex((y) => y.id === x.from), z = said.findIndex((y) => y.id === x.to), person = x.full ? "hidden" : ROOM[x.person ?? ""] && x.person !== "hidden" ? x.person! : "full", floor: Floor | null = person === "full" || person === "grey" ? null : F[pickFloor(x.kind === "brand" ? "brand" : x.mood ?? "neutral", before)]; if (floor) before = floor.name; return { x, person, floor, lines: said.slice(a, z + 1), s: a ? said[a].s : 0, e: said[z + 1]?.s ?? L.length }; }).filter((y) => y.e - y.s > 0.3);
   const bareStart = !!list[0]?.x.full && list[0].s === 0, until = L.placed.find((p) => p.item.id === v.hookUntil)?.e, hookEnd = Math.min(L.length, bareStart ? Math.min(2.4, Math.max(1.3, said[0]?.e ?? 2)) : Math.min(Math.max(2, until ?? 3), 4.5, list[0]?.s || 99));
   if (v.hook && hookEnd > 0.5) {

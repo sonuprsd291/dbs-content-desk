@@ -1,10 +1,10 @@
 // Draws the scenes of a video in the client's own editing style. Pure text in, text out.
 import type { Colours, Look } from "./look.ts";
 
-export const KINDS = ["words", "draw", "chat", "list", "compare", "dots", "count", "phrase", "cards", "flow", "search", "photo", "brand"] as const;
+export const KINDS = ["words", "draw", "chat", "list", "compare", "dots", "count", "phrase", "cards", "flow", "search", "photo", "brand", "act"] as const;
 export type Row = { line: string; text: string; value: string; mark: "none" | "good" | "bad" | "key"; icon?: string };
 /** Something shown while the lines from..to are said. full: it fills the screen. Otherwise it is a card over the person. */
-export type Scene = { from: string; to: string; kind: (typeof KINDS)[number]; title: string; rows: Row[]; art: string; turn: boolean; full: boolean; off?: boolean; auto?: boolean; mood?: string; person?: string; pic?: string };
+export type Scene = { from: string; to: string; kind: (typeof KINDS)[number]; title: string; rows: Row[]; art: string; turn: boolean; full: boolean; off?: boolean; auto?: boolean; mood?: string; person?: string; pic?: string; act?: string };
 export type Said = { id: string; text: string; key: string; zoom: string; s: number; e: number; words: number[] };
 export type Hit = { t: number; kind: "tick" | "pop" | "thud" | "whoosh" | "pen" };
 export type Part = { css: string; html: string; js: string[]; hits: Hit[] };
