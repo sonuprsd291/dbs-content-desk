@@ -28,7 +28,7 @@ export function backdrop(l: Look, f: Floor, id: string, length: number, n: numbe
   const js: string[] = [], hits: Hit[] = [], burst = f.name === "burst", far = Math.min(420, 60 + length * 70);
   js.push(burst ? `tl.fromTo("#${id}-tex",{rotation:0},{rotation:${n3(length * 7)},duration:${n3(length)},ease:"none"},0);` : `tl.fromTo("#${id}-tex",{y:0,x:0},{y:${n3((n % 2 ? -1 : 1) * far)},x:${n3(((n % 3) - 1) * far * 0.5)},duration:${n3(length)},ease:"none"},0);`);
   // A few soft shapes float past at their own speed, so the picture has depth.
-  const orbs = burst || still || n % 3 === 0 ? [] : [[[-60, 1500, 150], [985, 520, 110]], [[960, 1380, 170], [-50, 300, 100]], [[-80, 820, 130], [900, 1640, 190]], [[1000, 900, 120], [120, 1700, 160]]][n % 4].map(([x, y, s], i) => { js.push(`tl.fromTo("#${id}-o${i}",{y:0,rotation:0},{y:${n3((i % 2 ? 1 : -1) * (far + 60 * i))},rotation:${n % 2 ? 50 : -50},duration:${n3(length)},ease:"none"},0);`); return `<div id="${id}-o${i}" style="position:absolute;left:${x}px;top:${y}px;width:${s}px;height:${s}px;border-radius:${l.shape === "sharp" ? "18%" : "50%"};background:radial-gradient(circle at 34% 30%,${mix(f.bg, W, f.dark ? 0.34 : 0.9)},${f.dark ? mix(f.bg, W, 0.1) : mix(f.bg, f.box, 0.16)})"></div>`; });
+  const orbs = burst || still || n % 3 === 0 ? [] : [[[-60, 1500, 150], [985, 520, 110]], [[960, 1380, 170], [-50, 300, 100]], [[-80, 820, 130], [900, 1640, 190]], [[1000, 900, 120], [120, 1700, 160]]][n % 4].map(([x, y, s], i) => { js.push(`tl.fromTo("#${id}-o${i}",{y:0,rotation:0},{y:${n3((i % 2 ? 1 : -1) * (far + 60 * i))},rotation:${n % 2 ? 50 : -50},duration:${n3(length)},ease:"none"},0);`); return `<div id="${id}-o${i}" style="position:absolute;left:${x}px;top:${y}px;width:${s}px;height:${s}px;border-radius:${l.shape === "sharp" ? "18%" : "50%"};background:radial-gradient(circle at 34% 30%,${mix(f.bg, W, f.dark ? 0.16 : 0.6)},${f.dark ? mix(f.bg, W, 0.04) : mix(f.bg, f.box, 0.06)})"></div>`; });
   if (!first) {
     const all = `#${id}-all`, zig = (y: number) => `polygon(${[...Array.from({ length: 13 }, (_, i) => `${n3((i * 100) / 12)}% ${y + (i % 2 ? 4 : 0)}%`), "100% 130%", "0% 130%"].join(",")})`;
     if (still) js.push(`tl.fromTo("${all}",{opacity:0},{opacity:1,duration:.16},0);`);
@@ -40,6 +40,14 @@ export function backdrop(l: Look, f: Floor, id: string, length: number, n: numbe
 }
 
 const FONT: Record<Look["type"], { css: string; wide: number }> = { weights: { css: '"Brand"', wide: 0.62 }, serif: { css: '"Playfair Display","Brand"', wide: 0.6 }, condensed: { css: '"Narrow","Brand"', wide: 0.5 }, heavy: { css: '"Archivo Black","Brand"', wide: 0.72 }, hand: { css: '"Hand","Brand"', wide: 0.58 }, mono: { css: '"Space Mono","Brand"', wide: 0.64 } };
+/** Four sizes, so the eye knows where to go: the one strong word or number, the headline, the labels, the small notes. */
+const TYPE = { strong: 168, head: 88, label: 46, note: 36 }, LOW = { strong: 104, head: 42, label: 32, note: 24 };
+const SHORT = /^(SEO|SEM|PPC|CPC|CPL|CPA|CPM|CTR|ROAS|ROI|KPI|CRM|ERP|CTA|FAQ|GST|EMI|OTP|SMS|DM|DMS|AI|API|UGC|D2C|B2B|B2C|DBS|GMB|GBP|USP|MRP|COD|TV|PDF|HR|IT|UK|US|USA|UAE|OK|INR|USD)$/;
+/** No words in capitals. Short forms like SEO stay, and a word keeps the letters it has in the spoken line. */
+export function calm(t: string, said = "") {
+  const as = new Map(said.split(/\s+/).map((w) => [bare(w), w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")])); let first = true;
+  return t.replace(/[\p{L}\p{N}\p{M}]+/gu, (w) => { const start = first; first = false; if (!/\p{Lu}.*\p{Lu}/u.test(w) || w !== w.toUpperCase() || SHORT.test(w)) return w; const own = as.get(bare(w)), low = own && own !== own.toUpperCase() ? own.toLowerCase() : own ?? w.toLowerCase(); return start ? low[0].toUpperCase() + low.slice(1) : low; });
+}
 const RAD = { sharp: 4, soft: 26, round: 48 };
 const COLOUR = { good: GREEN, bad: RED } as Record<string, string>;
 export const icon = (name = "bulb", b: Brand, size: number) => {
@@ -50,21 +58,23 @@ export const studioCss = (l: Look, f: Floor) => `.box{position:absolute;display:
 .say{font-family:${FONT[l.type].css},"Hindi",sans-serif;font-weight:800;letter-spacing:${l.type === "weights" ? "-.03em" : "-.01em"};line-height:1.08;white-space:nowrap;word-spacing:.1em}
 .say span{display:inline-block;margin:0 .03em}.say.b{border-radius:${RAD[l.shape] * 0.7}px;padding:.1em .22em .15em}
 .card{position:relative;border:0;background:#fff;color:${NIGHT};border-radius:${RAD[l.shape]}px;box-shadow:0 34px 60px -22px rgba(3,8,30,.5),0 6px 16px rgba(3,8,30,.14);display:flex;flex-direction:column;align-items:center;justify-content:center}
-.card>p{margin:0;font-weight:700;line-height:1.15}
-.tag{position:absolute;left:50%;z-index:2;white-space:nowrap;font-weight:800;letter-spacing:-.01em;border-radius:${RAD[l.shape] * 0.45}px;padding:.24em .5em .3em;box-shadow:0 10px 22px -8px rgba(3,8,30,.45)}
+.card>p{margin:0;font-weight:600;line-height:1.15}
+.tag{position:absolute;left:50%;z-index:2;white-space:nowrap;font-weight:700;letter-spacing:-.01em;border-radius:${RAD[l.shape] * 0.45}px;padding:.24em .5em .3em;box-shadow:0 10px 22px -8px rgba(3,8,30,.45)}
 .x{position:absolute;inset:-4%;width:108%;height:108%;overflow:visible;z-index:3}
-.row{display:flex;align-items:center;gap:26px;background:#fff;color:${NIGHT};border-radius:${RAD[l.shape] * 0.8}px;box-shadow:0 22px 40px -20px rgba(3,8,30,.45);text-align:left;font-weight:700;line-height:1.18;width:100%}
+.row{display:flex;align-items:center;gap:26px;background:#fff;color:${NIGHT};border-radius:${RAD[l.shape] * 0.8}px;box-shadow:0 22px 40px -20px rgba(3,8,30,.45);text-align:left;font-weight:600;line-height:1.18;width:100%}
 .row>span{flex:1}.row>b{font-weight:800;white-space:nowrap}`;
 
 /** One scene in this kit. Everything comes in at the word that names it. */
 export function studioScene(l: Look, b: Brand, f: Floor, id: string, x: Scene, lines: Said[], q: Box, start: number, end: number, extra: { logo?: string; photo?: string } = {}): Part {
-  const js: string[] = [], hits: Hit[] = [], len = end - start, tall = q.h > 600, css = `${studioCss(l, f)}\n.box{left:${q.x}px;top:${q.y}px;width:${q.w}px;height:${q.h}px}`;
+  const heard = lines.map((y) => y.text).join(" "), calmly = (t: string) => calm(t, heard); x = { ...x, title: calmly(x.title), rows: x.rows.map((y) => ({ ...y, text: calmly(y.text), value: calmly(y.value) })) };
+  const js: string[] = [], hits: Hit[] = [], len = end - start, tall = q.h > 600, T = tall ? TYPE : LOW, css = `${studioCss(l, f)}\n.box{left:${q.x}px;top:${q.y}px;width:${q.w}px;height:${q.h}px}`;
   const at = (ref: string, i: number) => n3(Math.min(Math.max(0, len - 0.8), (moment(lines, ref, start) ?? 0) + (ref.includes(":") ? 0 : i * 0.12)));
-  /** The camera: always a slow push, and a quick jump closer when something new is said. */
+  /** The camera: a slow push all the time, and a quick cut closer or back out when something new is said. No stretch over about two seconds goes without one. */
   const camera = () => {
-    const most = tall ? 1.1 : 1.03, beats: number[] = [0]; for (const h of hits.filter((h) => h.kind !== "whoosh" && h.kind !== "pen").map((h) => h.t).sort((a, z) => a - z)) if (h - beats.at(-1)! > 0.7 && h < len - 0.3) beats.push(h);
-    const step = (most - 1) / (beats.length * 2); let s = 1;
-    beats.forEach((t, i) => { const until = beats[i + 1] ?? len, jump = i ? 0.14 : 0, a = s; if (i) { js.push(`tl.fromTo("#${id}-box",{scale:${n4(a)}},{scale:${n4(a + step)},duration:.14,ease:"power3.out",immediateRender:false},${n3(t)});`); s += step; } js.push(`tl.fromTo("#${id}-box",{scale:${n4(s)}},{scale:${n4(s + step)},duration:${n3(Math.max(0.05, until - t - jump))},ease:"none"${i ? ",immediateRender:false" : ""}},${n3(t + jump)});`); s += step; });
+    const near = tall ? 0.07 : 0.02, drift = tall ? 0.025 : 0.008, beats: number[] = [0], said = lines.flatMap((y) => y.words.map((w) => w - start)).sort((a, z) => a - z);
+    for (const h of hits.filter((h) => h.kind !== "whoosh" && h.kind !== "pen").map((h) => h.t).sort((a, z) => a - z)) if (h - beats.at(-1)! > 0.7 && h < len - 0.3) beats.push(h);
+    for (let k = 0; k < beats.length && beats.length < 14; k++) { const a = beats[k], z = beats[k + 1] ?? len; if (z - a <= 2.2) continue; const want = z - a > 3.6 ? a + 1.7 : (a + z) / 2, t = said.filter((w) => w > a + 0.8 && w < z - 0.6).sort((m, n) => Math.abs(m - want) - Math.abs(n - want))[0] ?? want; beats.splice(k + 1, 0, t); }
+    beats.forEach((t, i) => { const until = beats[i + 1] ?? len, jump = i ? 0.12 : 0, s = 1 + (i % 2 ? near : 0), was = 1 + (i % 2 ? 0 : near) + drift; if (i) js.push(`tl.fromTo("#${id}-box",{scale:${n4(was)}},{scale:${n4(s)},duration:.12,ease:"power3.out",immediateRender:false},${n3(t)});`); js.push(`tl.fromTo("#${id}-box",{scale:${n4(s)}},{scale:${n4(s + drift)},duration:${n3(Math.max(0.05, until - t - jump))},ease:"none"${i ? ",immediateRender:false" : ""}},${n3(t + jump)});`); });
   };
   const jolt = (t: number, by = 18) => { if (t < len - 0.3) js.push(`tl.fromTo("#${id}-box",{x:${-by}},{x:${by},duration:.04,repeat:5,yoyo:true,immediateRender:false},${n3(t)});`, `tl.set("#${id}-box",{x:0},${n3(t + 0.25)});`); };
   const done = (html: string, more = ""): Part => (camera(), { css: `${css}\n${more}`, html: `<div class="box" id="${id}-box">${html}</div>`, js, hits });
@@ -79,13 +89,12 @@ export function studioScene(l: Look, b: Brand, f: Floor, id: string, x: Scene, l
       js.push(`tl.fromTo("#${gid}-${i}",{x:-70,opacity:0,filter:"blur(14px)"},{x:0,opacity:1,filter:"blur(0px)",duration:.24,ease:"power3.out"},${t});`); return `<span id="${gid}-${i}">${big(w)}</span>`;
     }).join(" ");
   };
-  const caps = (t: string) => t.toUpperCase();
   /** "Example" is a small tag, the rest is the headline. It is there from the start, so no scene begins empty. */
-  const example = /^example\b[:\s-]*/i.test(x.title), head = x.title.replace(/^example\b[:\s-]*/i, ""), titled = head ? wrap(caps(head), tall ? 14 : 22) : [];
-  const headline = (max: number) => {
+  const example = /^example\b[:\s-]*/i.test(x.title), head = x.title.replace(/^example\b[:\s-]*/i, ""), titled = head ? even(head, tall ? 19 : 26) : [];
+  const headline = (max: number = T.head) => {
     if (!x.title) return ""; let k = 0;
     const words = (t: string) => t.split(" ").map((w) => { const g = `${id}-t${k}`; js.push(`tl.fromTo("#${g}",{x:-70,opacity:0,filter:"blur(14px)"},{x:0,opacity:1,filter:"blur(0px)",duration:.22,ease:"power3.out"},${n3(Math.min(k++ * 0.06, 0.4))});`); return `<span id="${g}">${big(w)}</span>`; }).join(" ");
-    const tag = example ? `<div id="${id}-ex" style="display:inline-block;font-size:${tall ? 34 : 24}px;font-weight:700;padding:.3em .8em .36em;border-radius:60px;border:3px solid ${f.ink};opacity:.8;margin-bottom:${titled.length ? (tall ? 26 : 8) : 0}px">Example</div>` : "";
+    const tag = example ? `<div id="${id}-ex" style="display:inline-block;font-size:${T.note}px;font-weight:500;padding:.24em .8em .3em;border-radius:60px;border:2px solid ${f.ink};opacity:.7;margin-bottom:${titled.length ? (tall ? 26 : 8) : 0}px">Example</div>` : "";
     return `<div style="margin-bottom:${tall ? 60 : 18}px">${tag}${titled.length ? `<div class="say" style="font-size:${size(longest(titled), q.w, max)}px">${titled.map((r) => `<div>${words(r)}</div>`).join("")}</div>` : ""}</div>`;
   };
   /** Four ways to arrive. Which one depends on the scene, so two scenes in a row never move alike. */
@@ -101,62 +110,62 @@ export function studioScene(l: Look, b: Brand, f: Floor, id: string, x: Scene, l
   if (x.kind === "photo" && extra.photo) {
     const y = x.rows[0], side = Math.min(q.h - (x.title ? 200 : 40), 900); fly(`#${id}-p`, 0.08, -2.5);
     js.push(`tl.fromTo("#${id}-i",{scale:1},{scale:1.08,duration:${n3(len)},ease:"none"},0);`); if (y?.text) js.push(`tl.fromTo("#${id}-g",{xPercent:-50,scale:0},{xPercent:-50,scale:1,duration:.26,ease:"back.out(2)"},${n3(at(y.line, 0) + 0.3)});`);
-    return done(`${headline(100)}<div class="card" id="${id}-p" style="padding:16px">${y?.text ? `<div class="tag" id="${id}-g" style="top:-44px;font-size:46px;background:${tagOf(y.mark).bg};color:${tagOf(y.mark).fg}">${esc(caps(y.text))}</div>` : ""}<div style="overflow:hidden;border-radius:${RAD[l.shape] * 0.7}px"><img id="${id}-i" src="${extra.photo}" alt="" style="display:block;max-width:${q.w - 60}px;max-height:${side}px"></div></div>`);
+    return done(`${headline()}<div class="card" id="${id}-p" style="padding:16px">${y?.text ? `<div class="tag" id="${id}-g" style="top:-44px;font-size:${T.label}px;background:${tagOf(y.mark).bg};color:${tagOf(y.mark).fg}">${esc(y.text)}</div>` : ""}<div style="overflow:hidden;border-radius:${RAD[l.shape] * 0.7}px"><img id="${id}-i" src="${extra.photo}" alt="" style="display:block;max-width:${q.w - 60}px;max-height:${side}px"></div></div>`);
   }
   if (x.kind === "brand") {
     js.push(`tl.fromTo("#${id}-l",{scale:0,rotation:-14},{scale:1,rotation:0,duration:.5,ease:"back.out(1.7)"},.12);`); hits.push({ t: 0.15, kind: "thud" });
-    return done(`<div class="card" id="${id}-l" style="padding:${tall ? 74 : 40}px 56px;border-radius:${RAD.round}px;margin-bottom:${tall ? 60 : 20}px">${extra.logo ? `<img src="${extra.logo}" alt="" style="display:block;max-width:${Math.min(680, q.w - 160)}px;max-height:200px">` : `<p style="font-size:84px;font-weight:800">${esc(b.name)}</p>`}</div>${headline(96)}`);
+    return done(`<div class="card" id="${id}-l" style="padding:${tall ? 74 : 40}px 56px;border-radius:${RAD.round}px;margin-bottom:${tall ? 60 : 20}px">${extra.logo ? `<img src="${extra.logo}" alt="" style="display:block;max-width:${Math.min(680, q.w - 160)}px;max-height:200px">` : `<p style="font-size:84px;font-weight:800">${esc(b.name)}</p>`}</div>${headline()}`);
   }
   if (x.kind === "phrase" || !x.rows.length) {
     // Without rows the spoken line itself is set: quiet words, then the strong ones in a box.
     const raw = x.rows.length ? x.rows : lines.flatMap((y) => { const z = bigPart(y.text, y.key), n = y.text.split(/\s+/).length, ref = (w: string) => `${y.id}:${w}`; return n > 14 ? [{ line: y.id, text: y.text, value: "", mark: "none" as const, icon: "" }] : [z.before, z.big, z.after].flatMap((w, k) => (w.length ? [{ line: ref(w[0]), text: w.join(" "), value: "", mark: k === 1 ? ("key" as const) : ("none" as const), icon: "" }] : [])); });
-    const rows = raw.slice(0, 6).flatMap((y) => { const max = y.mark === "none" ? 17 : 13, parts = wrap(caps(y.text.replace(/["“”]/g, "")), max); return parts.map((t, i) => ({ ...y, t, icon: i ? "" : y.icon, first: !i })); });
-    const icons = rows.filter((y) => has(y.icon)).length, room = q.h - icons * (tall ? 250 : 0), most = Math.min(tall ? 190 : 110, room / Math.max(1, rows.length) / 1.35); let last = 0;
+    const rows = raw.slice(0, 6).flatMap((y) => { const max = y.mark === "none" ? 20 : 13, parts = wrap(y.text.replace(/["“”]/g, ""), max); return parts.map((t, i) => ({ ...y, t, icon: i ? "" : y.icon, first: !i })); });
+    const icons = rows.filter((y) => has(y.icon)).length, room = q.h - icons * (tall ? 250 : 0), most = Math.min(T.strong, room / Math.max(1, rows.length) / 1.35), fit = (strong: boolean) => Math.min(...rows.filter((y) => (y.mark !== "none") === strong).map((y) => size(y.t, q.w - (strong ? 90 : 10), strong ? most : Math.min(T.head, most * 0.62)))), strong = fit(true), quiet = Math.min(rows.some((y) => y.mark !== "none") ? strong * 0.7 : 999, fit(false)); let last = 0;
     const html = rows.map((y, i) => {
-      const boxed = y.mark !== "none", col = tagOf(y.mark), s = size(y.t, q.w - (boxed ? 90 : 10), boxed ? most : most * 0.78), t = !i ? Math.min(0.25, at(y.line, i)) : y.first ? Math.max(last, at(y.line, i)) : n3(last + 0.12), g = `${id}-w${i}`; last = t;
+      const boxed = y.mark !== "none", col = tagOf(y.mark), s = Math.round(boxed ? strong : quiet), t = !i ? Math.min(0.25, at(y.line, i)) : y.first ? Math.max(last, at(y.line, i)) : n3(last + 0.12), g = `${id}-w${i}`; last = t;
       let art = ""; if (has(y.icon) && tall) { fly(`#${g}-i`, n3(Math.max(0, t)), i % 2 ? 6 : -6); art = `<div class="card" id="${g}-i" style="width:210px;height:210px;margin:10px 0 24px">${live(`${g}-i`, y.icon, 140, t)}${y.mark === "bad" && !WRONG.includes(y.icon!) ? cross(`${g}-x`, t + 0.45, 9) : ""}</div>`; }
       if (boxed) { js.push(`tl.fromTo("#${g}-b",{scaleX:0,transformOrigin:"0% 50%"},{scaleX:1,duration:.2,ease:"power4.out"},${t});`); hits.push({ t, kind: y.mark === "bad" ? "thud" : "tick" }); if (y.mark === "bad") jolt(t + 0.1, 12); }
       const text = speak(g, y.t, t);
-      return `${art}<div class="say${boxed ? " b" : ""}" style="position:relative;font-size:${s}px;margin:${boxed ? ".1em 0 .16em" : ".03em 0"};${boxed ? `color:${col.fg}` : ""}">${boxed ? `<div id="${g}-b" style="position:absolute;inset:0;background:${col.bg};border-radius:inherit"></div><div style="position:relative">${text}</div>` : text}</div>`;
+      return `${art}<div class="say${boxed ? " b" : ""}" style="position:relative;font-size:${s}px;font-weight:${boxed ? 800 : 600};margin:${boxed ? ".1em 0 .16em" : ".03em 0"};${boxed ? `color:${col.fg}` : ""}">${boxed ? `<div id="${g}-b" style="position:absolute;inset:0;background:${col.bg};border-radius:inherit"></div><div style="position:relative">${text}</div>` : text}</div>`;
     }).join("\n");
     return done(html);
   }
-  const rows = x.rows.map((y, i) => ({ ...y, i, t: i || !["chat", "cards", "flow"].includes(x.kind) ? at(y.line, i) : Math.min(0.5, at(y.line, i)) }));
+  const rows = x.rows.map((y, i) => ({ ...y, i, t: i || !["chat", "cards", "flow", "compare", "list"].includes(x.kind) ? at(y.line, i) : Math.min(0.35, at(y.line, i)) }));
   if (x.kind === "act") {
-    const room = q.h - (tall ? 70 : 0) - (x.title ? titled.length * (tall ? 125 : 56) + (example ? (tall ? 95 : 45) : 0) + (tall ? 65 : 18) : 0), k = Math.min(1, room / STAGE.h, q.w / STAGE.w);
+    const room = q.h - (tall ? 70 : 0) - (x.title ? titled.length * (tall ? 100 : 50) + (example ? (tall ? 95 : 45) : 0) + (tall ? 65 : 18) : 0), k = Math.min(1, room / STAGE.h, q.w / STAGE.w);
     const stage = act((ACTS as readonly string[]).includes(x.act ?? "") ? x.act! : "stamp", { id, b, rows, len, js, hits, ink: f.ink, dark: f.dark, css, icon: (n, s) => icon(n, b, s), tag: tagOf });
-    return done(`${headline(112)}<div style="width:${STAGE.w}px;height:${n3(STAGE.h * k)}px;position:relative"><div style="position:absolute;left:0;top:0;width:${STAGE.w}px;height:${STAGE.h}px;transform:scale(${n3(k)});transform-origin:50% 0">${stage}</div></div>`, `.lab{position:absolute;left:0;width:100%;text-align:center;white-space:nowrap;line-height:1.1}\n.lab b{display:inline-block;font-weight:800;letter-spacing:-.01em;border-radius:${RAD[l.shape] * 0.6}px;padding:.18em .5em .26em;box-shadow:0 14px 26px -10px rgba(3,8,30,.5)}`);
+    return done(`${headline()}<div style="width:${STAGE.w}px;height:${n3(STAGE.h * k)}px;position:relative"><div style="position:absolute;left:0;top:0;width:${STAGE.w}px;height:${STAGE.h}px;transform:scale(${n3(k)});transform-origin:50% 0">${stage}</div></div>`, `.lab{position:absolute;left:0;width:100%;text-align:center;white-space:nowrap;line-height:1.1}\n.lab b{display:inline-block;font-weight:800;letter-spacing:-.01em;border-radius:${RAD[l.shape] * 0.6}px;padding:.18em .5em .26em;box-shadow:0 14px 26px -10px rgba(3,8,30,.5)}`);
   }
   if (x.kind === "cards") {
-    const n = Math.min(4, rows.length), top = x.title ? titled.length * (tall ? 135 : 60) + (tall ? 80 : 20) + (example ? (tall ? 90 : 50) : 0) : 0, h = q.h - top - 30, grid = tall && (n > 3 || (n > 2 && h > 820)), cols = grid ? 2 : n, lay = grid ? 2 : 1;
+    const n = Math.min(4, rows.length), top = x.title ? titled.length * (tall ? 100 : 50) + (tall ? 80 : 20) + (example ? (tall ? 90 : 50) : 0) : 0, h = q.h - top - 30, grid = tall && (n > 3 || (n > 2 && h > 820)), cols = grid ? 2 : n, lay = grid ? 2 : 1;
     const s = Math.round(Math.min((q.w - (cols - 1) * 70) / cols, h / lay - 110, tall ? (n === 1 ? 560 : 410) : 250)), gap = 70;
-    const one = rows.slice(0, n).map((y) => {
-      const g = `${id}-c${y.i}`, tilt = [-5, 5, 4, -4][y.i], col = tagOf(y.mark), wide = s + (n === 1 ? 200 : 0), fs = Math.min(tall ? (n === 1 ? 64 : 44) : 32, wide / (Math.max(4, y.text.length) * 0.76)); fly(`#${g}`, y.t, tilt, y.i % 2 ? 220 : -220);
+    const shown = rows.slice(0, n), fs = Math.min(n === 1 && tall ? 60 : T.label, ...shown.map((y) => (s + (n === 1 ? 200 : 0)) / (Math.max(4, y.text.length) * 0.66))), ps = Math.min(T.note + 4, ...shown.map((y) => (s - 40) / (Math.max(1, y.value.length) * 0.58))); const one = shown.map((y) => {
+      const g = `${id}-c${y.i}`, tilt = [-5, 5, 4, -4][y.i], col = tagOf(y.mark); fly(`#${g}`, y.t, tilt, y.i % 2 ? 220 : -220);
       js.push(`tl.fromTo("#${g}-g",{xPercent:-50,scale:0},{xPercent:-50,scale:1,duration:.24,ease:"back.out(2.2)"},${n3(y.t + 0.2)});`);
-      return `<div class="card" id="${g}" style="width:${s}px;height:${s}px;${grid && n === 3 ? ["", "margin-top:90px", ""][y.i] : !grid && tall && n === 2 && y.i ? "margin-top:130px" : ""}">${y.text ? `<div class="tag" id="${g}-g" style="top:${-Math.round(fs * 0.95)}px;font-size:${Math.round(fs)}px;background:${col.bg};color:${col.fg}">${esc(caps(y.text))}</div>` : ""}${live(g, y.icon, Math.round(s * (y.value ? 0.56 : 0.68)), y.t)}${y.value ? `<p style="font-size:${Math.round(Math.min(s * 0.11, (s - 40) / (y.value.length * 0.6)))}px;margin-top:${Math.round(s * 0.05)}px">${esc(y.value)}</p>` : ""}${y.mark === "bad" && !WRONG.includes(y.icon!) ? cross(`${g}-x`, y.t + 0.5) : ""}</div>`;
+      return `<div class="card" id="${g}" style="width:${s}px;height:${s}px;${grid && n === 3 ? ["", "margin-top:90px", ""][y.i] : !grid && tall && n === 2 && y.i ? "margin-top:130px" : ""}">${y.text ? `<div class="tag" id="${g}-g" style="top:${-Math.round(fs * 0.95)}px;font-size:${Math.round(fs)}px;background:${col.bg};color:${col.fg}">${esc(y.text)}</div>` : ""}${live(g, y.icon, Math.round(s * (y.value ? 0.56 : 0.68)), y.t)}${y.value ? `<p style="font-size:${Math.round(ps)}px;color:#4A5468;margin-top:${Math.round(s * 0.05)}px">${esc(y.value)}</p>` : ""}${y.mark === "bad" && !WRONG.includes(y.icon!) ? cross(`${g}-x`, y.t + 0.5) : ""}</div>`;
     }).join("");
-    return done(`${headline(tall ? 128 : 48)}<div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:${grid ? 90 : 0}px ${gap}px;padding-top:50px;width:${q.w}px">${one}</div>`);
+    return done(`${headline()}<div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:${grid ? 90 : 0}px ${gap}px;padding-top:50px;width:${q.w}px">${one}</div>`);
   }
   if (x.kind === "flow") {
-    const n = Math.min(4, rows.length), down = tall && n > 2, s = down ? Math.min(230, (q.h - (x.title ? 240 : 0)) / n - 80) : Math.min(tall ? 320 : 210, (q.w - (n - 1) * 80) / n);
-    return done(`${headline(tall ? 120 : 44)}<div style="display:flex;flex-direction:${down ? "column" : "row"};align-items:center;gap:0">${rows.slice(0, n).map((y) => {
+    const n = Math.min(4, rows.length), down = tall && n > 2, s = down ? Math.min(230, (q.h - (x.title ? 240 : 0)) / n - 80) : Math.min(tall ? 390 : 210, (q.w - (n - 1) * 80) / n), ps = Math.min(T.label + (down ? 8 : 0), ...rows.slice(0, n).map((y) => (down ? 460 : (s - 30) * (/\s/.test(y.text) ? 1.7 : 1)) / (Math.max(4, y.text.length) * 0.58)));
+    return done(`${headline()}<div style="display:flex;flex-direction:${down ? "column" : "row"};align-items:center;gap:0">${rows.slice(0, n).map((y) => {
       const g = `${id}-f${y.i}`; fly(`#${g}`, y.t, 0, down ? 0 : -60); let arrow = "";
       if (y.i) { js.push(`tl.fromTo("#${g}-a",{strokeDashoffset:1,opacity:0},{strokeDashoffset:0,opacity:1,duration:.22,ease:"power2.out"},${n3(Math.max(0, y.t - 0.12))});`); arrow = `<svg width="80" height="72" viewBox="0 0 80 72" style="flex:none"><path id="${g}-a" d="${down ? "M40 6v56M22 46l18 18 18-18" : "M10 36h58M50 18l18 18-18 18"}" pathLength="1" stroke-dasharray="1" fill="none" stroke="${f.ink}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>`; }
       const key = y.mark === "key" ? `box-shadow:0 0 0 10px ${f.box === W ? AMBER : f.box},0 34px 60px -22px rgba(3,8,30,.5);` : "";
-      return `${arrow}<div class="card" id="${g}" style="${down ? `flex-direction:row;gap:36px;width:${Math.min(q.w, 760)}px;height:${s}px;justify-content:flex-start;padding:0 48px` : `width:${s}px;height:${s}px;gap:14px;padding:0 12px`};${key}">${live(g, y.icon, Math.round(s * (down ? 0.66 : 0.48)), y.t)}<p style="font-size:${down ? Math.min(58, 560 / (y.text.length * 0.56)) : Math.round(Math.min(s * 0.14, (s * 1.7) / (Math.max(5, y.text.length) * 0.6)))}px;text-align:${down ? "left" : "center"}">${esc(y.text)}</p></div>`;
+      return `${arrow}<div class="card" id="${g}" style="${down ? `flex-direction:row;gap:36px;width:${Math.min(q.w, 760)}px;height:${s}px;justify-content:flex-start;padding:0 48px` : `width:${s}px;height:${s}px;gap:14px;padding:0 12px`};${key}">${live(g, y.icon, Math.round(s * (down ? 0.66 : 0.48)), y.t)}<p style="font-size:${Math.round(ps)}px;text-align:${down ? "left" : "center"}">${esc(y.text)}</p></div>`;
     }).join("")}</div>`);
   }
   if (x.kind === "search") {
     const [first, ...rest] = rows, typed = Math.max(0.5, Math.min(1.2, first.text.length * 0.04)), fs = Math.min(50, 640 / (first.text.length * 0.54)); fly(`#${id}-s`, 0.05, 0);
     js.push(`tl.fromTo("#${id}-q",{clipPath:"inset(-10% 100% -10% 0%)"},{clipPath:"inset(-10% 0% -10% 0%)",duration:${n3(typed)},ease:"steps(${Math.min(40, first.text.length)})"},${n3(first.t + 0.2)});`); hits.push({ t: n3(first.t + 0.2), kind: "pen" });
-    return done(`${headline(tall ? 120 : 44)}<div class="row" id="${id}-s" style="border-radius:80px;padding:32px 42px;font-size:${n3(fs)}px;margin-bottom:34px">${icon("search", b, 62)}<span><span id="${id}-q" style="display:inline-block;white-space:nowrap">${esc(first.text)}</span></span></div>${rest.map((y) => {
+    return done(`${headline()}<div class="row" id="${id}-s" style="border-radius:80px;padding:32px 42px;font-size:${n3(fs)}px;margin-bottom:34px">${icon("search", b, 62)}<span><span id="${id}-q" style="display:inline-block;white-space:nowrap">${esc(first.text)}</span></span></div>${rest.map((y) => {
       const g = `${id}-r${y.i}`, k = y.mark === "key" || y.mark === "good"; fly(`#${g}`, n3(Math.max(y.t, first.t + typed + 0.1 + y.i * 0.08)), 0);
-      return `<div class="row" id="${g}" style="padding:30px 38px;font-size:44px;margin-bottom:22px;${k ? `box-shadow:0 0 0 7px ${y.mark === "good" ? GREEN : b.main},0 22px 40px -20px rgba(3,8,30,.45)` : ""}"><span>${esc(y.text)}</span>${y.value ? `<b style="font-size:40px;color:${y.mark === "bad" ? RED : y.mark === "good" ? GREEN : "#4A5468"}">${esc(y.value)}</b>` : ""}</div>`;
+      return `<div class="row" id="${g}" style="padding:30px 38px;font-size:${T.label}px;margin-bottom:22px;${k ? `box-shadow:0 0 0 7px ${y.mark === "good" ? GREEN : b.main},0 22px 40px -20px rgba(3,8,30,.45)` : ""}"><span>${esc(y.text)}</span>${y.value ? `<b style="font-size:${T.note + 4}px;color:${y.mark === "bad" ? RED : y.mark === "good" ? GREEN : "#4A5468"}">${esc(y.value)}</b>` : ""}</div>`;
     }).join("")}`);
   }
   if (x.kind === "list") {
-    const fs = tall ? 56 : Math.min(38, (q.h / rows.length) * 0.4), pad = tall ? 30 : 12;
-    return done(`${headline(tall ? 124 : 44)}${rows.map((y) => {
+    const fs = tall ? 52 : Math.min(38, (q.h / rows.length) * 0.4), pad = tall ? 30 : 12;
+    return done(`${headline()}${rows.map((y) => {
       const g = `${id}-r${y.i}`, m = y.mark === "good" ? "yes" : y.mark === "bad" ? "no" : has(y.icon) ? y.icon : ""; js.push(`tl.fromTo("#${g}",{x:${y.i % 2 ? 420 : -420},rotation:${y.i % 2 ? 7 : -7},opacity:0,filter:"blur(14px)"},{x:0,rotation:0,opacity:1,filter:"blur(0px)",duration:.34,ease:"back.out(1.3)"},${y.t});`); hits.push({ t: y.t, kind: y.mark === "bad" ? "thud" : "tick" });
       if (m) js.push(`tl.fromTo("#${g}-m",{scale:0,rotation:-40},{scale:1,rotation:0,duration:.26,ease:"back.out(2.4)"},${n3(y.t + 0.16)});`);
       return `<div class="row" id="${g}" style="padding:${pad}px 36px;font-size:${n3(fs)}px;margin-bottom:${tall ? 24 : 10}px;${y.mark === "key" ? `background:${f.box};color:${f.onBox}` : ""}">${m ? `<i id="${g}-m" style="display:flex">${icon(m, b, Math.round(fs * 1.3))}</i>` : ""}<span>${esc(y.text)}</span>${y.value ? `<b>${esc(y.value)}</b>` : ""}</div>`;
@@ -164,17 +173,18 @@ export function studioScene(l: Look, b: Brand, f: Floor, id: string, x: Scene, l
   }
   if (x.kind === "compare") {
     const side = tall ? Math.min(420, (q.w - 60) / 2) : Math.min(230, q.h - 70);
-    return done(`${headline(tall ? 124 : 44)}<div style="display:flex;gap:60px;align-items:flex-start;padding-top:40px">${rows.slice(0, 2).map((y) => {
-      const g = `${id}-c${y.i}`, m = y.mark === "none" ? (rows[1 - y.i]?.mark === "bad" ? "good" : "bad") : y.mark === "key" ? "good" : y.mark, fs = Math.min(tall ? 48 : 34, (side + 30) / (Math.max(4, y.text.length) * 0.66)); fly(`#${g}`, y.t, y.i ? 4 : -4, y.i ? 220 : -220); js.push(`tl.fromTo("#${g}-g",{xPercent:-50,scale:0},{xPercent:-50,scale:1,duration:.24,ease:"back.out(2.2)"},${n3(y.t + 0.2)});`);
-      return `<div class="card" id="${g}" style="width:${side}px;height:${Math.round(side * (y.value && tall ? 1.3 : 1))}px;gap:22px;box-shadow:0 0 0 8px ${COLOUR[m]},0 34px 60px -22px rgba(3,8,30,.5)"><div class="tag" id="${g}-g" style="top:${-Math.round(fs)}px;font-size:${Math.round(fs)}px;background:${COLOUR[m]};color:#fff">${esc(caps(y.text))}</div>${live(g, has(y.icon) ? y.icon : m === "good" ? "yes" : "no", Math.round(side * 0.52), y.t)}${y.value ? `<p style="font-size:${Math.round(Math.min(tall ? 52 : 34, (side * 1.7) / (y.value.length * 0.6)))}px;padding:0 24px;color:${COLOUR[m]};font-weight:800">${esc(y.value)}</p>` : ""}</div>`;
+    const pair = rows.slice(0, 2), fs = Math.min(T.label, ...pair.map((y) => (side + 10) / (Math.max(4, y.text.length) * 0.66))), ps = Math.min(T.label, ...pair.map((y) => (side * 1.6) / (Math.max(4, y.value.length) * 0.58)));
+    return done(`${headline()}<div style="display:flex;gap:60px;align-items:flex-start;padding-top:40px">${rows.slice(0, 2).map((y) => {
+      const g = `${id}-c${y.i}`, m = y.mark === "none" ? (rows[1 - y.i]?.mark === "bad" ? "good" : "bad") : y.mark === "key" ? "good" : y.mark; fly(`#${g}`, y.t, y.i ? 4 : -4, y.i ? 220 : -220); js.push(`tl.fromTo("#${g}-g",{xPercent:-50,scale:0},{xPercent:-50,scale:1,duration:.24,ease:"back.out(2.2)"},${n3(y.t + 0.2)});`);
+      return `<div class="card" id="${g}" style="width:${side}px;height:${Math.round(side * (y.value && tall ? 1.3 : 1))}px;gap:22px;box-shadow:0 0 0 8px ${COLOUR[m]},0 34px 60px -22px rgba(3,8,30,.5)"><div class="tag" id="${g}-g" style="top:${-Math.round(fs)}px;font-size:${Math.round(fs)}px;background:${COLOUR[m]};color:#fff">${esc(y.text)}</div>${live(g, has(y.icon) ? y.icon : m === "good" ? "yes" : "no", Math.round(side * 0.52), y.t)}${y.value ? `<p style="font-size:${Math.round(ps)}px;padding:0 24px;color:${COLOUR[m]};font-weight:700">${esc(y.value)}</p>` : ""}</div>`;
     }).join("")}</div>`);
   }
-  if (x.kind === "chat") return done(`${headline(tall ? 84 : 40)}${rows.map((y) => {
+  if (x.kind === "chat") return done(`${headline()}${rows.map((y) => {
     const g = `${id}-r${y.i}`, me = y.value === "me"; js.push(`tl.fromTo("#${g}",{y:70,scale:.6,opacity:0,transformOrigin:"${me ? "100%" : "0%"} 100%"},{y:0,scale:1,opacity:1,duration:.32,ease:"back.out(1.7)"},${y.t});`); hits.push({ t: y.t, kind: "pop" });
     // Three dots type until the message is there.
     const from = n3(y.i ? rows[y.i - 1].t + 0.4 : 0), wait = y.t - from, dots = wait > 0.5 && y.i ? `<div id="${g}-d" style="position:absolute;${me ? "right" : "left"}:0;top:0;display:flex;gap:14px;padding:${tall ? 34 : 18}px 38px;border-radius:42px;background:${me ? "#D8FBD9" : W};opacity:0">${[0, 1, 2].map((k) => { js.push(`tl.fromTo("#${g}-d${k}",{y:0},{y:-14,duration:.2,repeat:${Math.max(1, Math.floor((wait - k * 0.09) / 0.2) - 1)},yoyo:true,ease:"sine.inOut"},${n3(from + k * 0.09)});`); return `<i id="${g}-d${k}" style="width:20px;height:20px;border-radius:50%;background:#7B8598"></i>`; }).join("")}</div>` : "";
     if (dots) js.push(`tl.fromTo("#${g}-d",{opacity:0,scale:.5},{opacity:1,scale:1,duration:.18,ease:"back.out(2)"},${from});`, `tl.set("#${g}-d",{opacity:0},${y.t});`);
-    return `<div style="position:relative;align-self:${me ? "flex-end" : "flex-start"};max-width:84%">${dots}<div id="${g}" style="text-align:left;font-size:${tall ? 58 : 34}px;font-weight:600;line-height:1.25;padding:${tall ? "30px 40px" : "16px 26px"};margin-bottom:${tall ? 26 : 12}px;border-radius:42px 42px ${me ? "10px 42px" : "42px 10px"};background:${me ? "#D8FBD9" : W};color:${NIGHT};box-shadow:0 20px 40px -22px rgba(3,8,30,.5)">${esc(y.text)}</div></div>`;
+    return `<div style="position:relative;align-self:${me ? "flex-end" : "flex-start"};max-width:84%">${dots}<div id="${g}" style="text-align:left;font-size:${tall ? (rows.length < 2 ? Math.min(96, size(y.text, 800, 96) < 60 ? 60 : size(y.text, 800, 96)) : 50) : 32}px;font-weight:500;line-height:1.25;padding:${tall ? (rows.length < 2 ? "46px 58px" : "30px 40px") : "16px 26px"};margin-bottom:${tall ? 26 : 12}px;border-radius:42px 42px ${me ? "10px 42px" : "42px 10px"};background:${me ? "#D8FBD9" : W};color:${NIGHT};box-shadow:0 20px 40px -22px rgba(3,8,30,.5)">${esc(y.text)}</div></div>`;
   }).join("")}`);
   // count: one number that rolls up to its value
   const y = rows[0], s = size(y.value, q.w - 40, tall ? 300 : 130); for (let t = 0.1; t < y.t - 0.2; t += 0.28) hits.push({ t: n3(t), kind: "tick" }); hits.push({ t: n3(y.t + 0.36), kind: "thud" });
@@ -182,19 +192,21 @@ export function studioScene(l: Look, b: Brand, f: Floor, id: string, x: Scene, l
   const digits = [...y.value].map((ch, k) => { if (!/\d/.test(ch)) return `<span style="margin:0${ch === "₹" ? " .05em 0 0" : ""}">${esc(ch)}</span>`; const turns = Math.floor(y.t / 0.28); if (turns > 0) js.push(`tl.fromTo("#${id}-n${k}",{yPercent:${-(k * 17) % 60}},{yPercent:-90,duration:.28,repeat:${turns - 1},ease:"none"},0);`); js.push(`tl.fromTo("#${id}-n${k}",{yPercent:0},{yPercent:${-10 * Number(ch)},duration:${n3(0.34 + k * 0.05)},ease:"back.out(1.4)"${turns > 0 ? ",immediateRender:false" : ""}},${y.t});`); return `<span class="roll"><i id="${id}-n${k}">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((v) => `<s>${v}</s>`).join("")}</i></span>`; }).join("");
   if (has(y.icon) && tall) fly(`#${id}-i`, 0.25, -5);
   js.push(`tl.fromTo("#${id}-u",{scale:.7,opacity:${y.t > 0.4 ? 0.45 : 0}},{scale:${tall ? 1.1 : 1},opacity:1,duration:.26,ease:"back.out(2.4)"},${n3(Math.min(y.t + 0.2, len - 0.3))});`, `tl.fromTo("#${id}-lb",{scale:0},{scale:1,duration:.22,ease:"back.out(2.2)"},${n3(Math.min(y.t + 0.4, len - 0.25))});`); jolt(y.t + 0.36, y.mark === "bad" ? 24 : 12);
-  return done(`${headline(tall ? 120 : 44)}${has(y.icon) && tall ? `<div class="card" id="${id}-i" style="width:240px;height:240px;margin-bottom:44px">${live(`${id}-i`, y.icon, 160, 0.25)}</div>` : ""}<div id="${id}-u" style="${flat}"><div class="say" style="display:flex;justify-content:center;font-size:${s}px;color:${y.mark === "bad" ? (f.dark ? "#FF6B63" : RED) : f.ink}">${digits}</div><div class="say b" id="${id}-lb" style="display:inline-block;margin-top:14px;background:${tagOf(y.mark).bg};color:${tagOf(y.mark).fg};font-size:${size(y.text, tall ? q.w - 60 : q.w - 330, tall ? 62 : 52)}px">${esc(caps(y.text))}</div></div>`, `.roll{height:1.08em;overflow:hidden;margin:0!important}\n.roll i{display:block;font-style:normal}\n.roll s{display:block;height:1.08em;text-decoration:none}`);
+  return done(`${headline()}${has(y.icon) && tall ? `<div class="card" id="${id}-i" style="width:240px;height:240px;margin-bottom:44px">${live(`${id}-i`, y.icon, 160, 0.25)}</div>` : ""}<div id="${id}-u" style="${flat}"><div class="say" style="display:flex;justify-content:center;font-size:${s}px;color:${y.mark === "bad" ? (f.dark ? "#FF6B63" : RED) : f.ink}">${digits}</div><div class="say b" id="${id}-lb" style="display:inline-block;margin-top:14px;background:${tagOf(y.mark).bg};color:${tagOf(y.mark).fg};font-size:${size(y.text, tall ? q.w - 60 : q.w - 330, tall ? 56 : 44)}px;font-weight:700">${esc(y.text)}</div></div>`, `.roll{height:1.08em;overflow:hidden;margin:0!important}\n.roll i{display:block;font-style:normal}\n.roll s{display:block;height:1.08em;text-decoration:none}`);
 }
 const big = (t: string) => esc(t).replace(/₹(?=\d)/g, '<span style="margin:0 .05em 0 0">₹</span>'), WRONG = ["question", "miss", "missed", "no", "warning", "bin", "down", "flat"];
 const n4 = (v: number) => Math.round(v * 1e4) / 1e4;
 const bare = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\p{M}₹%]/gu, ""), has = (n?: string) => !!n && Object.hasOwn(ICONS, n), longest = (a: string[]) => a.reduce((x, y) => (y.length > x.length ? y : x), "");
+/** The same number of lines as wrap, but of even length, so no word is left alone on a line. */
+export function even(t: string, max: number) { const n = wrap(t, max).length; let m = Math.max(...t.split(/\s+/).map((w) => w.length)); while (m < max && wrap(t, m).length > n) m++; return wrap(t, m); }
 export function wrap(t: string, max: number) { const out: string[] = []; for (const w of t.split(/\s+/).filter(Boolean)) if (out.length && (out.at(-1) + " " + w).length <= max) out[out.length - 1] += " " + w; else out.push(w); return out; }
 
 /** The first frame: a white line, then the strong words in a box. Complete from the start, because it is also the cover. */
 export function studioHook(l: Look, b: Brand, f: Floor, text: string, icons: string[], length: number, full: boolean): Part {
-  const t = text.trim(), js: string[] = [], cut = /^(.{4,40}?[,:.?!])\s+(.{3,})$/.exec(t), w = t.split(/\s+/), k = Math.max(1, Math.ceil(w.length / 2)), a = cut ? cut[1] : w.slice(0, w.length - k).join(" "), z = cut ? cut[2] : w.slice(w.length - k).join(" ");
-  const up = wrap(a, full ? 16 : 24), down = wrap(z.toUpperCase(), full ? 12 : 18), fs = (r: string[], width: number, most: number) => Math.round(Math.max(40, Math.min(most, width / (Math.max(4, longest(r).length) * FONT[l.type].wide * 1.06)))), big = full ? 170 : 92, box = full ? { bg: f.box, fg: f.onBox } : { bg: b.main, fg: on(b.main) };
-  const s1 = fs(up, full ? 740 : 780, full ? 104 : 58), s2 = fs(down, full ? 760 : 800, big), rows = [...up.map((r) => ({ r, s: s1, bg: full ? "" : W, fg: full ? f.ink : NIGHT })), ...down.map((r) => ({ r, s: s2, bg: box.bg, fg: box.fg }))].filter((x) => x.r);
-  rows.forEach((_, i) => js.push(`tl.fromTo("#hook-l${i}",{scale:1.14},{scale:1,duration:.32,ease:"back.out(1.6)"},${n3(i * 0.05)});`));
+  const t = calm(text.trim()), js: string[] = [], cut = /^(.{4,40}?[,:.?!])\s+(.{3,})$/.exec(t), w = t.split(/\s+/), k = Math.max(1, Math.ceil(w.length / 2)), a = cut ? cut[1] : w.slice(0, w.length - k).join(" "), z = cut ? cut[2] : w.slice(w.length - k).join(" ");
+  const up = even(a, full ? 16 : 24), down = even(z, full ? 13 : 18), fs = (r: string[], width: number, most: number) => Math.round(Math.max(40, Math.min(most, width / (Math.max(4, longest(r).length) * FONT[l.type].wide * 1.06)))), big = full ? 170 : 92, box = full ? { bg: f.box, fg: f.onBox } : { bg: b.main, fg: on(b.main) };
+  const s1 = fs(up, full ? 740 : 780, full ? 80 : 50), s2 = fs(down, full ? 760 : 800, big), rows = [...up.map((r) => ({ r, s: s1, bg: full ? "" : W, fg: full ? f.ink : NIGHT })), ...down.map((r) => ({ r, s: s2, bg: box.bg, fg: box.fg }))].filter((x) => x.r);
+  rows.forEach((_, i) => js.push(`tl.fromTo("#hook-l${i}",{scale:.92},{scale:1,duration:.32,ease:"back.out(1.6)"},${n3(i * 0.05)});`));
   const pics = full ? icons.filter(has).slice(0, 2) : [], beat = n3(Math.min(length * 0.45, 1.1));
   // The first frame is whole, for the cover, and moves from the very first moment.
   pics.forEach((x, i) => { js.push(`tl.fromTo("#hook-i${i}",{rotation:${i ? 9 : -9},y:0},{rotation:${i ? -4 : 4},y:-26,duration:.42,repeat:${Math.max(1, Math.floor(length / 0.42) - 1)},yoyo:true,ease:"sine.inOut"},0);`); alive(js, `#hook-i${i}-m`, x, 0, length); });
@@ -204,7 +216,7 @@ export function studioHook(l: Look, b: Brand, f: Floor, text: string, icons: str
   if (full && /\b(no|not|never|stop|wrong|waste|losing|lost|zero|nahi|nahin|band)\b|नहीं/i.test(z)) rows.forEach((x, i) => { if (x.bg) js.push(`tl.to("#hook-l${i}",{backgroundColor:"${RED}",color:"#fff",duration:.08},${beat});`); });
   if (!full) js.push(`tl.fromTo("#hook-in",{scale:1},{scale:1.06,duration:${n3(Math.max(0.1, length - 0.2))},ease:"none"},0);`, `tl.to("#hook-in",{y:-70,opacity:0,filter:"blur(12px)",duration:.18,ease:"power3.in"},${n3(length - 0.2)});`);
   return { css: `${studioCss(l, f)}\n.hk{position:absolute;left:80px;width:920px;top:${full ? 280 : 230}px;${full ? "height:1160px;" : ""}display:flex;flex-direction:column;align-items:center;justify-content:${full ? "center" : "flex-start"};color:${f.ink}}`,
-    html: `${rain}<div class="hk" id="hook-in">${pics.length ? `<div style="display:flex;gap:70px;margin-bottom:80px">${pics.map((x, i) => `<div class="card" id="hook-i${i}" style="width:320px;height:320px"><div id="hook-i${i}-m" style="display:flex">${icon(x, b, 215)}</div></div>`).join("")}</div>` : ""}${rows.map((x, i) => `<div class="say${x.bg ? " b" : ""}" id="hook-l${i}" style="font-size:${x.s}px;margin:.06em 0;color:${x.fg};${x.bg ? `background:${x.bg}` : ""}">${esc(x.r)}</div>`).join("")}</div>`, js, hits: [{ t: 0.02, kind: "whoosh" }, ...(full ? [{ t: beat, kind: "thud" as const }] : [])] };
+    html: `${rain}<div class="hk" id="hook-in">${pics.length ? `<div style="display:flex;gap:70px;margin-bottom:80px">${pics.map((x, i) => `<div class="card" id="hook-i${i}" style="width:320px;height:320px"><div id="hook-i${i}-m" style="display:flex">${icon(x, b, 215)}</div></div>`).join("")}</div>` : ""}${rows.map((x, i) => `<div class="say${x.bg ? " b" : ""}" id="hook-l${i}" style="font-size:${x.s}px;font-weight:${x.bg === box.bg ? 800 : 600};margin:${x.bg === box.bg && i && rows[i - 1].bg !== x.bg ? ".16em" : ".06em"} 0 .06em;color:${x.fg};${x.bg ? `background:${x.bg}` : ""}">${esc(x.r)}</div>`).join("")}</div>`, js, hits: [{ t: 0.02, kind: "whoosh" }, ...(full ? [{ t: beat, kind: "thud" as const }] : [])] };
 }
 /** The closing card: dark, the logo, and one button. */
 export function studioEnd(l: Look, b: Brand, ask: string, logo: string, name: string, site: string): Part {
@@ -216,7 +228,7 @@ export function studioEnd(l: Look, b: Brand, ask: string, logo: string, name: st
 /** Captions: plain bold words, the key word on a pill. Red where the scene is about the problem. */
 export const studioCaptions = (l: Look, b: Brand) => {
   const F = floors(b), pill = (sel: string, bg: string, fg: string) => `${sel} i{background:${bg};color:${fg}}`;
-  return `.g{position:absolute;left:80px;right:100px;${l.place === "top" ? "top:250px" : l.place === "middle" ? "bottom:760px" : "bottom:400px"};text-align:center;font-family:"Brand","Hindi",sans-serif;font-weight:800;font-size:${l.words > 4 ? 54 : 64}px;line-height:1.3;letter-spacing:-.02em;color:#fff;opacity:0;text-shadow:0 3px 14px rgba(0,0,0,.55)}
+  return `.g{position:absolute;left:80px;right:100px;${l.place === "top" ? "top:250px" : l.place === "middle" ? "bottom:760px" : "bottom:400px"};text-align:center;font-family:"Brand","Hindi",sans-serif;font-weight:700;font-size:${l.words > 4 ? 48 : 54}px;line-height:1.3;letter-spacing:-.02em;color:#fff;opacity:0;text-shadow:0 3px 14px rgba(0,0,0,.55)}
 .g.over{bottom:400px;top:auto;text-shadow:none}
 .g i{font-style:normal;text-shadow:none;padding:.02em .26em .08em;border-radius:.42em}
 ${pill(".g", W, contrast(b.main, W) >= 3 ? b.main : NIGHT)}

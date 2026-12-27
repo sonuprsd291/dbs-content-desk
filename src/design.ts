@@ -60,7 +60,7 @@ export function slide(b: Brand, text: string, i: number, n: number, label: strin
   }
   const worst = full ? deep : solid ? g.z : "#FFFFFF", fg = full ? inkOn(deep) : solid ? g.fg : "#0E131A", light = fg === "#FFFFFF";
   const mark = readable(solid ? worst : "#FFFFFF", b.accent, solid ? "" : b.main);
-  layers.push({ type: "text", x: M, y: 72, w: 700, h: 60, text: (label || "").toUpperCase(), size: 28, weight: 800, color: fg, alpha: 0.85, valign: "middle" });
+  layers.push({ type: "text", x: M, y: 72, w: 700, h: 60, text: label || "", size: 28, weight: 800, color: fg, alpha: 0.85, valign: "middle" });
   if (n > 1) for (let k = 0; k < n; k++) layers.push({ type: "rect", x: W - M - (n - k) * 30 + 8, y: 98, w: 22, h: 8, radius: 4, color: k <= i ? mark : fg, alpha: k <= i ? 1 : 0.22 });
   const half = !!photo && !full, top = full ? 640 : half ? 815 : 190, h = (half || full ? 1130 : 1110) - top;
   if (half) layers.push({ type: "image", x: M, y: 170, w: W - M * 2, h: 610, radius: 28, file: photo, fit: "cover", color: "#000000" });

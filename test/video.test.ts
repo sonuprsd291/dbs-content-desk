@@ -168,3 +168,13 @@ test("acted scenes: every one draws with one to four rows, moves only what is th
 test("backgrounds: the next one is another colour family where the mood allows it", () => { let b = "glow"; const seen = ["answer", "answer", "answer", "neutral", "neutral"].map((m) => (b = K.pickFloor(m, b))); assert.deepEqual(seen, ["light", "blue", "light", "blue", "light"]); });
 test("backgrounds: a long run of problem scenes is never all dark", () => { let b = "glow"; const seen = Array.from({ length: 6 }, () => (b = K.pickFloor("problem", b))); for (let i = 1; i < 6; i++) assert.ok(!(["night", "deep"].includes(seen[i]) && ["night", "deep"].includes(seen[i - 1])), seen.join()); });
 test("a direction in brackets inside a spoken line is never read aloud", () => { assert.equal(A.spoken("SCRIPT\nOWNER: Who is this?\nGOOGLE: [from outside] Sir, [smiles] new lead!\n\nSOUND\nx"), "OWNER: Who is this?\nGOOGLE: Sir, new lead!"); });
+test("no words in capitals: short forms and spoken letters stay", () => {
+  assert.equal(K.calm("MY NUMBER", "This is my number."), "My number"); assert.equal(K.calm("SEO or ROAS?"), "SEO or ROAS?"); assert.equal(K.calm("COUNTED"), "Counted"); assert.equal(K.calm("Meta Ads"), "Meta Ads"); assert.equal(K.calm("₹5,000 for WhatsApp"), "₹5,000 for WhatsApp");
+});
+test("a title never leaves one word alone on a line", () => {
+  assert.deepEqual(K.even("Think of it like this", 19), ["Think of it", "like this"]); assert.deepEqual(K.even("And this lead?", 19), ["And this lead?"]);
+});
+test("an example phone number is never drawn", async () => {
+  const { noPhone } = await import("../src/video.ts");
+  assert.equal(noPhone("Phone: 9999999999"), ""); assert.equal(noPhone("+91 98765 43210"), ""); assert.equal(noPhone("₹30,000"), "₹30,000"); assert.equal(noPhone("Cost: 5000"), "Cost: 5000");
+});

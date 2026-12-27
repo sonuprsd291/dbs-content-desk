@@ -38,7 +38,7 @@ export const PARTS: Record<string, { label: string; of: Record<string, string> }
 };
 /** With cards the drawing choices mean nothing, so nobody sees them. */
 export const partsOf = (l: Look) => Object.fromEntries(Object.entries(PARTS).filter(([k]) => l.make === "drawn" || ["make", "ground", "type", "place", "shape", "sound"].includes(k)));
-export const CARDS = "Big bold words, white cards with colour icons, and a background that changes with the point: dark for the problem, light for the answer, brand colour for the rest. The strong word stands in a box: red for a loss, green for a gain. The logo stays small at the top.";
+export const CARDS = "Big bold words, white cards with colour icons, and a background that changes with the point: dark for the problem, light for the answer, brand colour for the rest. The strong word stands in a box: red for a loss, green for a gain. Normal letters, never words in capitals, and four clear text sizes: the strong word, the headline, the labels, the small notes. The logo stays small at the top.";
 export const ideaOf = (l: Look) => (l.make === "drawn" ? l.idea : CARDS);
 /** For Claude: the choices in words, so scripts and shot plans fit how the video will look. */
 export const lookText = (l: Look) => `${l.make === "drawn" ? `Name: ${l.name}. ` : ""}${ideaOf(l)}\n${Object.entries(partsOf(l)).map(([k, p]) => `${p.label}: ${p.of[(l as any)[k]]}`).join(". ")}.\nCaptions show up to ${l.words} words at a time${l.upper ? ", in capitals" : ""}. Something new is seen every ${l.change} seconds. A strong word zooms to ${Math.round(l.punch * 100)} percent.${l.pin && l.make === "drawn" ? " The topic stays pinned at the top." : ""}`;
