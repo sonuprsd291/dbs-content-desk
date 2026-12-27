@@ -4,7 +4,7 @@ import { TYPE, calendarView, hubCard, newItem, schedule, sentLine } from "./cale
 import { BAR, MENU, SETUP, contentHead, counts, follow, ideasView, isKey, isList, land, listPage, pages, partFor, sectionOf, things, homeView } from "./desk.js";
 import { learnView } from "./learn.js";
 import { NOTE, newReel, next, setPart, toNext } from "./reels.js";
-import { act, call, calm, h, icon, mmss, recorder, send, tabline, toast, working as working1 } from "./common.js";
+import { act, call, calm, h, icon, mark, mmss, recorder, send, tabline, toast, working as working1 } from "./common.js";
 const app = document.getElementById("app");
 const enc = encodeURIComponent;
 const read = () => { const r = location.hash.slice(1).split("/"); return r[0] ? r : ["today"]; };
@@ -67,7 +67,7 @@ function draw() {
   const bar = h("nav", { className: "tabs", ariaLabel: "Main" }, MENU.filter(([k]) => BAR.includes(k)).map((x) => link(x)), h("button", { ariaCurrent: BAR.includes(here) ? null : "page", ariaHasPopup: "dialog", onclick: () => openDialog(h("h2", null, "More"), h("nav", { ariaLabel: "More pages" }, h("div", { className: "navs" }, [...MENU, ...SETUP].filter(([k]) => !BAR.includes(k)).map((x) => link(x, () => dlg.close())))), h("div", { className: "row" }, closer())) }, icon("more"), h("span", null, "More")));
   const who = () => h("button", { className: "who", onclick: chooseProfile, title: "Change profile" }, dot(s.profile), h("span", { className: "nm" }, s.profile.name), icon("down")), fresh2 = () => newItem(ctx());
   // Only colours change, so nothing is redrawn and a recording or a half-written text is safe.
-  const mode = () => h("button", { className: "iconbtn mode", title: "Light or dark", ariaLabel: "Dark mode", ariaPressed: String(isDark()), onclick: () => { const t = isDark() ? "light" : "dark"; document.documentElement.dataset.theme = localStorage.theme = t; for (const b of document.querySelectorAll(".mode")) b.ariaPressed = String(t === "dark"); } }, ["moon", "sun"].map((k) => h("span", { className: k }, icon(k))));
+  const mode = () => h("button", { className: "iconbtn mode", title: "Light or dark", ariaLabel: "Dark mode", ariaPressed: String(isDark()), onclick: () => { const t = isDark() ? "light" : "dark"; document.documentElement.dataset.theme = localStorage.theme = t; document.querySelector("meta[name=theme-color]").content = t === "dark" ? "#171A21" : "#FFFFFF"; for (const b of document.querySelectorAll(".mode")) b.ariaPressed = String(t === "dark"); } }, ["moon", "sun"].map((k) => h("span", { className: k }, icon(k))));
   const done = s.weeks.at(-1).count;
   // Movement only when the person gets something new to look at, not on every background update.
   const key = [s.profile.id, route.join("/"), editing, route[1] === "questions" ? s.questions[0]?.id : done].join(), fresh = key !== seen; seen = key;
@@ -81,7 +81,7 @@ function draw() {
   const at = list?.querySelector("[aria-current=true]"); // the open item stays in sight
   if (at && list.scrollHeight > list.clientHeight) { const a = at.getBoundingClientRect(), b = list.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) list.scrollTop += a.top - b.top - 60; }
 }
-const brand = () => h("div", { className: "brand" }, h("span", { className: "mark" }, h("img", { src: "/dbs-mark.svg", alt: "DBS" })), h("span", null, h("b", null, "Content Desk"), h("small", null, "Marketing With DBS")));
+const brand = () => h("div", { className: "brand" }, h("span", { className: "mark" }, mark()), h("span", null, h("b", null, "Content Desk"), h("small", null, "by Marketing With DBS")));
 const goalBar = (n, goal) => h("div", { className: "goal" + (n >= goal ? " full" : ""), ariaHidden: "true" }, Array.from({ length: goal }, (_, i) => h("i", { className: i < n ? "on" : "" })));
 /** Moves a card away after its choice is saved. Never waits on a hidden page. */
 const leave = (el, x, y) => (calm() ? null : Promise.race([el.animate([{}, { opacity: 0, transform: `translate(${x}px, ${y}px) scale(.96)` }], { duration: 220, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" }).finished, new Promise((r) => setTimeout(r, 300))]));

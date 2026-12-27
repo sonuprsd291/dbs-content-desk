@@ -27,6 +27,11 @@ export function icon(name) {
   const ns = "http://www.w3.org/2000/svg", e = document.createElementNS(ns, "svg"), p = document.createElementNS(ns, "path");
   e.setAttribute("viewBox", "0 0 24 24"); e.setAttribute("class", "ic"); e.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICONS[name]); e.append(p); return e;
 }
+/** The Content Desk mark: a C and a D that make one lens. The same shape is in icon.svg. */
+export function mark() {
+  const ns = "http://www.w3.org/2000/svg", e = document.createElementNS(ns, "svg"), p = document.createElementNS(ns, "path");
+  e.setAttribute("viewBox", "0 0 64 64"); e.setAttribute("aria-hidden", "true"); p.setAttribute("fill", "currentColor"); p.setAttribute("d", "M29.500 14v10.200a8 8 0 0 0 0 15.600V50a18.200 18.200 0 0 1 0-36zM34.500 14a18.200 18.200 0 0 1 0 36z"); e.append(p); return e;
+}
 /** A part only the person can fill in. The same rule is in src/cut.ts. */
 export const BLANK = /\[[Aa][Dd][Dd]\b|\bADD:/;
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
