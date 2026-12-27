@@ -146,7 +146,7 @@ ${v.clips.some((c) => c.voice?.cast) ? PEOPLE : ""}` : ""}hook: words on screen 
 hook_until: the id of the last line it stays on screen for. Use the edit plan; without one, about the first 3 seconds.
 ${DRAW}
 ${voiceOf(v) && v.clips.length < 2 ? "There are no filmed clips: every line needs a scene, and the scenes are the whole video.\n" : "Filmed clips come first: use a scene only where it shows something the clip cannot, about one third of the video. Lines without a scene show the clip.\n"}ask: the words on the closing card, from the profile.
-note: 1 or 2 plain sentences in simple English for the person: what you cut or moved and why. Say so if an important line of the script was not filmed.
+note: 1 or 2 plain sentences in simple English for the person: what you cut or moved and why. Say so if an important line of the script was not filmed. Never write [ADD] in the note.
 
 Follow the client's editing style, the editing rules and the pace of the main reference. The app draws colours, letters, captions, movement and sound effects in that style by itself: you choose what is shown and when.
 ${HONEST}

@@ -196,7 +196,7 @@ body:has(.first) { background: var(--deep); padding-bottom: 0; } .first { min-he
 .beat { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 12px; border-top: 1px solid var(--line); padding-top: 10px; } .beat > b { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--accent); overflow-wrap: anywhere; }
 .wide2 { grid-column: span 2; }
 @media (max-width: 899px) { nav button { font-size: 11.500px; } .seg span { font-size: 13px; padding: 4px 3px; } .stages li { font-size: 12px; } }
-@media (min-width: 900px) { .side ~ main .two { grid-template-columns: auto minmax(0, 1fr); gap: 24px; } .side ~ main .two .player { height: 440px; } .facts { grid-template-columns: repeat(6, 1fr); } }
+@media (min-width: 900px) { .two { min-width: 0; } .desk-detail { container: detail / inline-size; } @container detail (min-width: 540px) { .side ~ main .two { grid-template-columns: auto minmax(0, 1fr); gap: 24px; } } .side ~ main .two .player { height: 440px; } .facts { grid-template-columns: repeat(6, 1fr); } }
 .use > .grow { flex: 1; } .use { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); } .use b { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cutline { display: grid; grid-template-columns: 22px minmax(0, 1fr) 40px; gap: 10px; align-items: center; padding: 5px 0; } .cutline input[type=checkbox] { width: 22px; height: 22px; margin: 0; } .cutline > :last-child { text-align: right; font-variant-numeric: tabular-nums; } .cutline:has(input[type=checkbox]:not(:checked)) input[type=text] { opacity: .5; text-decoration: line-through; }
 .tip { display: grid; gap: 8px; padding: 14px; border-radius: 12px; background: var(--tip); } .tip p { margin: 0; }
