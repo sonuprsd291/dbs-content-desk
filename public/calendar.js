@@ -15,7 +15,7 @@ export function sentLine(x) {
   if (!x) return null;
   return h("p", { className: ["failed", "rejected"].includes(x.status) ? "warn" : "ok small" }, `In Marketing Hub, ${STATE[x.status] ?? x.status}${x.error ? `: ${x.error}` : ""}.`, x.full ? "" : " Only the words were sent: add the picture or video there.");
 }
-const LOOK = "Marketing Hub lets this app look, but not send.", TICK = "On the Hub page, tick “Also let Claude make changes”.";
+const LOOK = "Marketing Hub lets this app look, but not send.", TICK = "On the Hub page, first tick the yellow box “Also let Claude make changes”, then allow.";
 /** Asks for the date and time, then sends it. */
 export function schedule(c, url, x) {
   const { s } = c;
