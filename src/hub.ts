@@ -37,7 +37,7 @@ export async function finishHub(q: URLSearchParams) {
   const w = waiting; if (!w || q.get("state") !== w.state || Date.now() - w.at > 15 * 60_000) throw new Error("This sign-in is too old. Press Connect again.");
   waiting = null; if (!q.get("code")) throw new Error("Marketing Hub was not connected.");
   await token(w.token, { grant_type: "authorization_code", code: q.get("code")!, redirect_uri: w.back, client_id: w.client, code_verifier: w.verifier, resource: HUB + "/api/mcp" }, w.client, "");
-  session = ""; ready = false; cache.clear();
+  session = ""; ready = false; tools = null; cache.clear();
 }
 async function token(url: string, form: Record<string, string>, client: string, refresh: string) {
   const r = await post(url, new URLSearchParams(form).toString(), "application/x-www-form-urlencoded"), t: any = await r.json().catch(() => ({}));
@@ -55,7 +55,7 @@ async function pass(old = "") {
 }
 
 // ---------- asking the Hub ----------
-let session = "", ready = false, n = 0, tools: { at: number; media: boolean; status: boolean; refs: boolean; sync: boolean } | null = null;
+let session = "", ready = false, n = 0, tools: { at: number; media: boolean; status: boolean; refs: boolean; sync: boolean; write: boolean } | null = null;
 /** Reads a plain answer or an event stream. */
 export function answerOf(text: string, id: number) {
   const list = text.trimStart().startsWith("{") ? [text] : text.split(/\r?\n\r?\n/).map((e) => e.split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("\n"));
@@ -89,8 +89,10 @@ export async function hubCan() {
   if (tools && Date.now() - tools.at < 10 * 60_000) return tools;
   await hello();
   const list: any[] = (await rpc("tools/list", {})).tools ?? [], has = (x: string) => list.find((t) => t.name === x);
-  return (tools = { at: Date.now(), media: !!has("create_media_upload") && !!has("create_social_post")?.inputSchema?.properties?.media, status: !!has("social_post_status"), refs: !!has("create_social_post")?.inputSchema?.properties?.external_ref, sync: !!has("content_hub_sync") });
+  return (tools = { at: Date.now(), media: !!has("create_media_upload") && !!has("create_social_post")?.inputSchema?.properties?.media, status: !!has("social_post_status"), refs: !!has("create_social_post")?.inputSchema?.properties?.external_ref, sync: !!has("content_hub_sync"), write: !!has("create_social_post") });
 }
+/** The person let this app look but not change anything, on the Hub's sign-in page. Known only after the Hub has answered. */
+export const lookOnly = () => hubOn() && !!tools && !tools.write;
 /** How the Hub knows one post or Reel of this app, whatever changes in it. */
 export const refOf = (p: any, table: "posts" | "reels", id: number) => `content-hub:${p.token.slice(0, 8)}:${table}:${id}`;
 /** Used by link.ts: this app's list goes in, the open requests come back. */
@@ -166,6 +168,7 @@ export type Media = { file: string; type: "image/jpeg" | "video/mp4"; role: "med
 export async function sendToHub(p: any, x: { ref: string; kind: string; text: string; date: string; time: string; media: Media[] }, say: (t: string) => void = () => {}): Promise<Sent> {
   if (!p.hub_id) throw new Error("This profile is not linked to a Marketing Hub client yet.");
   const can = await hubCan(), media: { id: string; role: string }[] = [];
+  if (!can.write) throw new Error("Marketing Hub lets this app look, but not send. Open Settings and connect again.");
   if (can.media) for (const [i, m] of x.media.entries()) {
     say(x.media.length > 1 ? `Sending file ${i + 1} of ${x.media.length}` : "Sending the file");
     const size = (await stat(m.file)).size, sha256 = createHash("sha256").update(await readFile(m.file)).digest("hex");

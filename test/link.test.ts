@@ -6,13 +6,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 // A made-up Marketing Hub on this computer, and an empty database: nothing real is read or changed.
-const calls: any[] = []; let requests: any[] = [], withSync = true;
+const calls: any[] = []; let requests: any[] = [], withSync = true, canWrite = true;
 const hub = http.createServer(async (req, res) => {
   let s = ""; for await (const c of req) s += c;
   const m = JSON.parse(s || "{}"), a = m.params?.arguments, text = (v: unknown) => ({ content: [{ type: "text", text: JSON.stringify(v) }] });
   if (m.method === "tools/call") calls.push({ name: m.params.name, ...a });
   if (m.params?.name === "content_hub_sync" && a.taken) requests = requests.filter((r) => !a.taken.some((t: any) => t.id === r.id));
-  const result = m.method === "tools/list" ? { tools: [{ name: "create_social_post", inputSchema: { properties: { external_ref: {} } } }, ...(withSync ? [{ name: "content_hub_sync" }] : [])] } : m.params?.name === "content_hub_sync" ? text({ requests }) : m.params?.name === "create_social_post" ? text({ id: "h1", status: "needs_approval" }) : {};
+  const result = m.method === "tools/list" ? { tools: [...(canWrite ? [{ name: "create_social_post", inputSchema: { properties: { external_ref: {} } } }] : []), ...(withSync ? [{ name: "content_hub_sync" }] : [])] } : m.params?.name === "content_hub_sync" ? text({ requests }) : m.params?.name === "create_social_post" ? text({ id: "h1", status: "needs_approval" }) : {};
   res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ jsonrpc: "2.0", id: m.id, result }));
 });
 await new Promise<void>((ok) => hub.listen(0, "127.0.0.1", ok)); hub.unref();
@@ -49,4 +49,9 @@ test("words sent without files keep their reference, so sending again replaces t
 test("an older Hub without the tool is left alone", async () => {
   H.leaveHub(); withSync = false; writeFileSync(path.join(keys, "marketing-hub.json"), JSON.stringify({ client: "c", access: "a", refresh: "r", until: Date.now() + 3600_000 }));
   const n = calls.length; await syncAll(4310); assert.equal(calls.length, n);
+});
+test("a connection that may only look says so, and sends nothing", async () => {
+  H.leaveHub(); canWrite = false; writeFileSync(path.join(keys, "marketing-hub.json"), JSON.stringify({ client: "c", access: "a", refresh: "r", until: Date.now() + 3600_000 }));
+  assert.equal(H.lookOnly(), false, "not claimed before the Hub has answered"); await H.hubCan(); assert.equal(H.lookOnly(), true);
+  const n = calls.length; await assert.rejects(H.sendToHub({ hub_id: "client-a" }, { ref: "x", kind: "text", text: "Hi", date: "2099-01-01", time: "10:00", media: [] }), /connect again/); assert.equal(calls.length, n);
 });

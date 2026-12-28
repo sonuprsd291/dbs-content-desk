@@ -15,9 +15,11 @@ export function sentLine(x) {
   if (!x) return null;
   return h("p", { className: ["failed", "rejected"].includes(x.status) ? "warn" : "ok small" }, `In Marketing Hub, ${STATE[x.status] ?? x.status}${x.error ? `: ${x.error}` : ""}.`, x.full ? "" : " Only the words were sent: add the picture or video there.");
 }
+const LOOK = "Marketing Hub lets this app look, but not send.", TICK = "On the Hub page, tick “Also let Claude make changes”.";
 /** Asks for the date and time, then sends it. */
 export function schedule(c, url, x) {
   const { s } = c;
+  if (s.hub.on && s.hub.look) return c.openDialog(h("h2", null, "Connect once more"), h("p", null, LOOK), h("p", null, TICK), h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(connect) }, "Connect again"), h("button", { className: "btn", onclick: () => c.dlg().close() }, "Cancel")));
   if (!s.hub.on || !s.hub.linked) return c.openDialog(h("h2", null, "Schedule and post"), h("p", null, s.hub.on ? `Link ${s.profile.name} to its Marketing Hub client first.` : "Marketing Hub posts to Facebook and Instagram for you. Connect it once."), h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(async () => { if (s.hub.on) { c.dlg().close(); return c.go("plan/clients"); } await connect(); }) }, s.hub.on ? "Choose the client" : "Connect Marketing Hub"), h("button", { className: "btn", onclick: () => c.dlg().close() }, "Cancel")));
   const d = h("input", { type: "date", min: today(), value: x.date && x.date >= today() ? x.date : plus(today(), 1) }), t = h("input", { type: "time", value: x.time || "19:00" });
   c.openDialog(h("h2", null, "Schedule and post"), h("div", { className: "two-in" }, h("label", { className: "field" }, h("span", null, "Date"), d), h("label", { className: "field" }, h("span", null, "Time (India)"), t)),
@@ -27,8 +29,8 @@ export function schedule(c, url, x) {
 export const connect = async () => { location.href = (await call("/api/hub/connect", {})).url; };
 export function hubCard(c, close) {
   const { hub } = c.s;
-  return h("section", { className: "card" }, h("h2", null, "Marketing Hub"), h("p", null, hub.on ? h("span", { className: "ok" }, "Connected.") : "Schedules and posts to Facebook and Instagram, and brings in your clients."),
-    h("div", { className: "row" }, hub.on ? [h("button", { className: "btn", onclick: () => { close(); c.go("plan/clients"); } }, "Choose clients"), h("button", { className: "btn link", onclick: act(async () => { if (!confirm("Disconnect Marketing Hub? Nothing is deleted there.")) return; await call("/api/hub/leave", {}); close(); await c.refresh(true); }) }, "Disconnect")] : h("button", { className: "btn main", onclick: act(connect) }, "Connect Marketing Hub")));
+  return h("section", { className: "card" }, h("h2", null, "Marketing Hub"), h("p", null, hub.on ? hub.look ? h("span", { className: "warn" }, `${LOOK} ${TICK}`) : h("span", { className: "ok" }, "Connected.") : "Schedules and posts to Facebook and Instagram, and brings in your clients."),
+    h("div", { className: "row" }, hub.on ? [hub.look ? h("button", { className: "btn main", onclick: act(connect) }, "Connect again") : null, h("button", { className: "btn", onclick: () => { close(); c.go("plan/clients"); } }, "Choose clients"), h("button", { className: "btn link", onclick: act(async () => { if (!confirm("Disconnect Marketing Hub? Nothing is deleted there.")) return; await call("/api/hub/leave", {}); close(); await c.refresh(true); }) }, "Disconnect")] : h("button", { className: "btn main", onclick: act(connect) }, "Connect Marketing Hub")));
 }
 let clients = null;
 function clientsView(c) {
@@ -62,7 +64,7 @@ export function calendarView(c) {
   if (days) return [...head, ...planView(c)];
   const all = items(c), by = Map.groupBy(all.filter((x) => x.date), (x) => x.date), loose = all.filter((x) => !x.date && !x.done);
   const fest = Map.groupBy(s.plan.items.filter((x) => x.on), (x) => x.date);
-  const late = (x) => x.date < now && !x.done && x.type !== "hub";
+  const late = (x) => x.date && x.date < now && !x.done && x.type !== "hub";
   const mark = (x) => (x.done ? "done" : late(x) ? "late" : x.sent || x.ready ? "ready" : "");
   const start = month + "-01", first = plus(start, -((new Date(start + "T12:00").getDay() + 6) % 7)), cells = Array.from({ length: 42 }, (_, i) => plus(first, i)).filter((d, i, a) => i < 35 || a[35].slice(0, 7) === month);
   const chip = (x) => h("button", { className: `chip k-${x.type} ${mark(x)}`, title: `${TYPE[x.type] ?? "Marketing Hub"}: ${x.title}. ${late(x) ? "Late. " : ""}${x.state}`, draggable: !!x.move && !x.done && !x.sent, ondragstart: (e) => { held = x; e.dataTransfer.effectAllowed = "move"; }, onclick: act(x.open) }, h("b", null, TYPE[x.type] ?? "Hub"), h("span", null, x.title));
@@ -75,7 +77,7 @@ export function calendarView(c) {
   const list = [...new Set([...by.keys(), ...fest.keys()])].filter((d) => d.slice(0, 7) === month).sort();
   const jobs = s.posts.filter((p) => s.jobs[`post:${p.id}`]);
   return [...head,
-    !s.hub.on ? h("section", { className: "card row" }, h("span", { className: "grow" }, h("b", null, "Schedule and post by itself"), h("span", { className: "soft small block" }, "Connect Marketing Hub once. It posts to Facebook and Instagram.")), h("button", { className: "btn", onclick: act(connect) }, "Connect")) : !s.hub.linked ? h("section", { className: "card row" }, h("span", { className: "grow" }, `${s.profile.name} is not linked to a Marketing Hub client.`), h("button", { className: "btn", onclick: () => c.go("plan/clients") }, "Choose the client")) : s.hub.error ? h("p", { className: "warn" }, s.hub.error) : null,
+    !s.hub.on ? h("section", { className: "card row" }, h("span", { className: "grow" }, h("b", null, "Schedule and post by itself"), h("span", { className: "soft small block" }, "Connect Marketing Hub once. It posts to Facebook and Instagram.")), h("button", { className: "btn", onclick: act(connect) }, "Connect")) : !s.hub.linked ? h("section", { className: "card row" }, h("span", { className: "grow" }, `${s.profile.name} is not linked to a Marketing Hub client.`), h("button", { className: "btn", onclick: () => c.go("plan/clients") }, "Choose the client")) : s.hub.look ? h("section", { className: "card row" }, h("span", { className: "grow" }, h("b", null, LOOK), h("span", { className: "soft small block" }, TICK)), h("button", { className: "btn", onclick: act(connect) }, "Connect again")) : s.hub.error ? h("p", { className: "warn" }, s.hub.error) : null,
     ...jobs.map((p) => h("section", { className: "card" }, h("b", null, p.title), working(c, `post:${p.id}`))),
     h("section", { className: "card cal" }, h("div", { className: "row" }, h("h2", { className: "grow" }, new Date(start + "T00:00").toLocaleDateString("en-IN", { month: "long", year: "numeric" })), month !== now.slice(0, 7) ? h("button", { className: "btn link", onclick: () => { month = now.slice(0, 7); c.draw(); } }, "Today") : null, h("button", { className: "btn", ariaLabel: "Month before", onclick: () => { move(-1); c.draw(); } }, "‹"), h("button", { className: "btn", ariaLabel: "Next month", onclick: () => { move(1); c.draw(); } }, "›")),
       h("div", { className: "month" }, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => h("span", { className: "wd" }, d)), cells.map(cell)),

@@ -72,6 +72,7 @@ Settings, "Connect Marketing Hub". You sign in on the Hub's own page. This app k
 - When the Hub reports that a post went out, it is marked as posted here, with its link.
 - **Both ways** (`src/link.ts`, needs the Hub's `content_hub_sync` tool): every 3 minutes the title, day and state of each Reel and post of a linked client go to the Hub's Content Hub page. No scripts, captions or files. What someone asks for there becomes a planned item in the calendar here. Nothing is written until you ask for it.
 - The Hub cannot call this computer, so requests are collected only while this app runs. Its "Open in Content Hub" links work only on this computer.
+- Sending needs the box "Also let Claude make changes" on the Hub's sign-in page. Without it the app says it can only look, and offers to connect again.
 - `MARKETING_HUB_URL` points the app at another Hub address, for testing.
 
 ## Festivals and special days
