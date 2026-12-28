@@ -18,6 +18,7 @@ import * as R from "./reels.ts";
 import * as C from "./content.ts";
 import * as A from "./archive.ts";
 import * as H from "./hub.ts";
+import { syncAll } from "./link.ts";
 import * as V from "./video.ts";
 import { PACES, SERVICES, currentService, hasKey, removeVoiceKey, rolesOf, saveVoiceKey, servicesFor, useService } from "./voice.ts";
 import { GATES } from "./write.ts";
@@ -148,7 +149,7 @@ function editPost(post: any, b: any) {
   if (b.body !== undefined) o.body = str(b.body, 20000);
   if (b.due !== undefined) { if (b.due && !DATE.test(b.due)) throw new Bad("Choose a date."); o.due = b.due; }
   if (post.status === "plan") {
-    if (b.topic !== undefined) { o.topic = str(b.topic, 300); o.title = o.topic.slice(0, 120); if (!o.topic) throw new Bad("Write the topic first."); }
+    if (b.topic !== undefined) { o.topic = str(b.topic, 1300); o.title = o.topic.slice(0, 120); if (!o.topic) throw new Bad("Write the topic first."); }
     if (b.type !== undefined) { if (!Object.hasOwn(C.TYPES, b.type)) throw new Bad("Unknown kind."); o.type = b.type; }
     if (b.status !== undefined) throw new Bad("Write it first.");
   }
@@ -246,7 +247,7 @@ function schedule(table: "posts" | "reels", row: any, b: any) {
   if (!DATE.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Bad("Choose the date and the time.");
   if (`${date}T${time}` <= new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 16)) throw new Bad("That time has passed. Choose a later one.");
   if (!need("profiles", row.profile_id).hub_id) throw new Bad("Link this profile to a Marketing Hub client first.");
-  const sent = H.sentOf(row.hub_sent); if (sent && !sent.full) throw new Bad("It is already in Marketing Hub. Change it there."); if (sent?.status === "published") throw new Bad("It is already posted.");
+  const sent = H.sentOf(row.hub_sent); if (sent && !sent.full && !sent.again) throw new Bad("It is already in Marketing Hub. Change it there."); if (sent?.status === "published") throw new Bad("It is already posted.");
   if (L.busy(key)) throw new Bad("Wait until it is finished.");
   L.job(key, "Sending it to Marketing Hub", async () => { await C.sendOn(table, row.id, date, time, L.step(key)); patch(table, row.id, table === "reels" ? { date, at_time: time, stage: "scheduled" } : { due: date, at_time: time }); });
 }
@@ -530,7 +531,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (what === "hub") {
     if (idText === "connect") return json(res, { url: await plain(() => H.startHub(PORT)) });
     if (idText === "clients") return json(res, { clients: await plain(() => H.hubClients()) });
-    if (idText === "take") return json(res, await plain(() => H.takeClient(str(b.client, 80), Number(b.profile) || 0)));
+    if (idText === "take") return json(res, await plain(async () => { const got = await H.takeClient(str(b.client, 80), Number(b.profile) || 0); void syncAll(PORT); return got; }));
     if (idText === "unlink") { patch("profiles", need("profiles", Number(b.profile)).id, { hub_id: "" }); return json(res, { ok: true }); }
     if (idText === "leave") { H.leaveHub(); return json(res, { ok: true }); }
   }
@@ -577,6 +578,8 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
     if (publicSide) throw new Bad("Not found.", 404);
     if (url.pathname === "/") return await sendFile(req, res, path.join(PUBLIC, "index.html"));
     if (url.pathname === "/hub/back") { let bad = ""; try { await H.finishHub(url.searchParams); } catch (e) { bad = (e as Error).message; } res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" }); return void res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Marketing Hub</title><link rel="stylesheet" href="/app.css"><main><h1>${bad ? "Not connected" : "Marketing Hub is connected"}</h1><p>${bad || "Go back to Content Desk to choose your clients."}</p><p><a class="btn main" href="/#plan${bad ? "" : "/clients"}">Open Content Desk</a></p></main>`); }
+    const to = /^\/go\/([rp])(\d{1,9})$/.exec(url.pathname); // a link from Marketing Hub: the right profile first, then the Reel or post
+    if (to) { const x = need(to[1] === "r" ? "reels" : "posts", Number(to[2])); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); return void res.end(`<!doctype html><meta charset="utf-8"><title>Content Desk</title><script>localStorage.profile=${Number(x.profile_id)};location.replace("/#open/${to[1]}${Number(x.id)}")</script>`); }
     if (url.pathname === "/look/gsap.js") return await sendFile(req, res, V.previewFile("gsap.js"));
     const lk = /^\/look\/(\d+)\/(font|[0-3])$/.exec(url.pathname);
     if (lk) { const p = need("profiles", Number(lk[1])); if (lk[2] === "font") return await sendFile(req, res, V.previewFile("font", p)); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); return void res.end(V.preview(p, Number(lk[2]))); }
@@ -624,6 +627,9 @@ toggleShare().catch((e) => console.error("Phone link could not start:", e.messag
 if (!media.kitReady()) console.error("The speech helper is missing. Run: npm run build:native");
 resume();
 void makeAhead();
+const link = () => void syncAll(PORT); // Marketing Hub: what is made here goes there, what was asked there comes here
+setTimeout(link, 4000).unref();
+setInterval(link, 3 * 60_000).unref();
 setInterval(() => void makeAhead(), 3600_000).unref();
 // Names and prices of Claude's models, once a day. Free. It only suggests; the person decides.
 const look = () => { if (aiOn() && M.modelsAge() > 24 * 3600_000) refreshModels().catch((e) => console.error("Claude models:", e.message)); };
