@@ -1,16 +1,8 @@
 """One character from a plain list of choices. What stays is made once, what moves is made again for every picture."""
 from kit import *
 import kit
-STYLE={"finish":"soft","eyes":"gloss","nose":"ball"}
-FIN={ # what the whole cast is made of: how rough, how bumpy, how shiny
- "soft":dict(rough=.62,bump=.35,scale=75,coat=0,sheen=.25),"clay":dict(rough=.86,bump=.95,scale=15,coat=0,sheen=0),"toy":dict(rough=.22,bump=0,scale=60,coat=.9,sheen=0),"felt":dict(rough=.97,bump=.8,scale=130,coat=0,sheen=.8),"wood":dict(rough=.5,bump=.4,scale=7,coat=.3,sheen=0)}
-def cloth(n,c): f=FIN[STYLE["finish"]]; return mat(n,c,f["rough"]+.15 if f["rough"]<.8 and not f["coat"] else f["rough"],bump=f["bump"],scale=f["scale"],coat=f["coat"]*.6,sheen=f["sheen"])
-def hard(n,c): f=FIN[STYLE["finish"]]; return mat(n,c,max(.25,f["rough"]-.2),bump=f["bump"]*.4,scale=f["scale"],coat=max(.3,f["coat"]))
 def hairm(c): f=FIN[STYLE["finish"]]; return mat("hair",c,{"toy":.15,"clay":.8,"felt":.95,"wood":.45}.get(STYLE["finish"],.45),coat=.2+f["coat"]*.5,bump=f["bump"]*.6,scale=f["scale"])
 def skinm(c): f=FIN[STYLE["finish"]]; return mat("skin"+c,c,{"toy":.25,"clay":.8,"felt":.92,"wood":.5}.get(STYLE["finish"],.48),sss=.12 if STYLE["finish"]!="wood" else 0,vcol=True,bump={"clay":.6,"felt":.4,"wood":.3}.get(STYLE["finish"],0),scale=f["scale"],coat=f["coat"]*.7,sheen=f["sheen"]*.5)
-def ease(t): t=max(0,min(1,t)); return t*t*(3-2*t)
-def back(t): t=max(0,min(1,t)); s=1.4; return 1+(s+1)*(t-1)**3+s*(t-1)**2
-def lerp(a,b,k): return tuple(x+(y-x)*k for x,y in zip(a,b))
 MOOD={ # brow inner, outer, arch | mouth curve, width | eye size | lid
  "calm":(.25,.215,.025,.028,.10,1.0,0),"happy":(.275,.232,.03,.06,.16,1.0,0),"proud":(.262,.25,.03,.045,.13,1.0,.22),"worried":(.30,.20,.012,-.012,.085,1.0,0),"sad":(.275,.165,.008,-.045,.095,.94,.12),"angry":(.165,.262,.0,-.03,.095,1.0,.1),"shocked":(.375,.275,.03,-.004,.06,1.16,0),"tired":(.225,.185,.01,-.012,.08,.96,.42)}
 # left wrist, right wrist, head tilt, how much the body sinks or stretches

@@ -130,8 +130,8 @@ test("a scene gives every person their own turns, and a held silence stays", () 
   assert.equal(t, "HELPER: Koi bhi chalegi.\n...\nHELPER: Kaam hai kya?\nOWNER: Bhai, nahi! Bas."); assert.deepEqual(A.rolesOf(t), ["HELPER", "OWNER"]);
   assert.deepEqual(A.turnsOf(t), [{ who: "HELPER", lines: ["Koi bhi chalegi.", "Kaam hai kya?"] }, { who: "OWNER", lines: ["Bhai, nahi!", "Bas."] }]);
   assert.doesNotMatch(A.unnamed(t), /HELPER|OWNER/); assert.deepEqual(A.turnsOf("Only words. FREE: yes"), []); assert.equal(A.unnamed("Plain words."), "Plain words.");
-  let at = 0; const L = A.turnsOf(t).flatMap((x: any) => x.lines).map((text: string) => { const x = { s: at, e: at + 1, text }; at += 1.4; return x; }), f = A.flow(L, A.unnamed(t), 3); assert.ok(f[0].gap > 0.8 && f[1].gap < 0.5);
-  const T = A.turnsOf(t).flatMap((x: any) => x.lines.map((text: string) => ({ text, who: x.who }))).map((x: any, i: number) => ({ ...x, s: i * 1.6, e: i * 1.6 + 1.2 })), q = A.flow(T, A.unnamed(t), 3); assert.ok(q[0].gap >= 0.6 && q[1].gap < 0.2 && q.every((x: any) => x.speed <= 1.3));
+  let at = 0; const L = A.turnsOf(t).flatMap((x: any) => x.lines).map((text: string) => { const x = { s: at, e: at + 1, text }; at += 1.4; return x; }), f = A.flow(L, A.unnamed(t), 3); assert.ok(f[0].gap >= 0.4 && f[1].gap < 0.3);
+  const T = A.turnsOf(t).flatMap((x: any) => x.lines.map((text: string) => ({ text, who: x.who }))).map((x: any, i: number) => ({ ...x, s: i * 1.6, e: i * 1.6 + 1.2 })), q = A.flow(T, A.unnamed(t), 3); assert.ok(q[0].gap >= 0.4 && q[1].gap < 0.2 && q.every((x: any) => x.speed <= 1.3));
 });
 test("a drawing can wait for one word, so a joke is not shown before it is said", async () => {
   const { moment } = await import("../src/scenes.ts"), L = [{ id: "2-7", text: "Bhaiya, helper ki vacancy hai?", key: "", zoom: "none", s: 8, e: 10, words: [8, 8.5, 9, 9.2, 9.8] }];

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 process.env.CONTENT_HUB_DATA = mkdtempSync(path.join(tmpdir(), "content-hub-test-"));
-const { castOfBrand, fixCast, lookFor, plainCast, saveCast, strongWall, styleOf, unlike, whoPlays } = await import("../src/cast.ts"), { filmLeft, shotsOf, speechIn, spokenPart } = await import("../src/film.ts"), { insert } = await import("../src/db.ts"), { pages, layout } = await import("../src/video.ts"), { startLook } = await import("../src/look.ts");
+const { castOfBrand, fixCast, lookFor, plainCast, saveCast, strongWall, styleOf, unlike, whoPlays } = await import("../src/cast.ts"), { filmLeft, PER_SECOND, shotsOf, speechIn, spokenPart } = await import("../src/film.ts"), { insert } = await import("../src/db.ts"), { pages, layout } = await import("../src/video.ts"), { startLook } = await import("../src/look.ts");
 const b: any = { name: "Asha Tiles", handle: "", website: "", main: "#0A7F5A", dark: "", accent: "#FFC83D", look: "", logo: null, logoDark: null, font: "" }, brand = (id: number, niche: string) => ({ id, name: "Brand " + id, niche, offers: "" });
 const words = (text: string, s: number, id: string) => { const t = text.split(" "); return { id, text, key: "", zoom: "", s, e: s + t.length * 0.3, words: t.map((_, i) => s + i * 0.3) }; };
 
@@ -44,7 +44,7 @@ test("two people on the phone are filmed apart, others together, and the shots c
   const c = plainCast(brand(1, "agency"), b), plays = whoPlays([{ name: "owner", woman: false }, { name: "customer", woman: true }], c), l = [words("The customer calls and says I need you today please come", 1, "1-0")];
   const call = shotsOf(scene([row("1-0", "Owner: calm", "ring"), row("1-0:I", "Customer (woman): angry", "phone", "I need you today")]), l, 1, 5, plays, c, b, 1, () => 1);
   assert.equal(call.length, 2); assert.deepEqual(call.map((s) => s.place), [plays.owner.place, plays.customer.place]); assert.ok(call[1].people[0].talk.some((x: number) => x > 0)); assert.equal(call[0].people[0].talk.length, 0);
-  assert.ok(Math.abs(call.reduce((a: number, s: any) => a + (s.n - 1) / 12, 0) - 4) < 0.15); assert.equal(speechIn(scene([row("1-0:I", "Customer (woman): angry", "phone", "I need you today")]), l).length, 1);
+  assert.ok(Math.abs(call.reduce((a: number, s: any) => a + (s.n - 1) / PER_SECOND, 0) - 4) < 0.15); assert.equal(speechIn(scene([row("1-0:I", "Customer (woman): angry", "phone", "I need you today")]), l).length, 1);
   const both = shotsOf(scene([row("1-0", "Owner: happy", "handshake"), row("1-0:says", "Customer (woman): happy")]), l, 1, 5, plays, c, b, 1, () => 0); assert.equal(both.length, 1); assert.equal(both[0].people.length, 2); assert.equal(both[0].cuts[0].who, -1);
   for (const s of [...call, ...both]) for (const [i, x] of s.cuts.entries()) if (i) assert.ok(x.t - s.cuts[i - 1].t >= 0.7);
 });

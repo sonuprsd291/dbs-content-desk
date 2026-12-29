@@ -1,12 +1,14 @@
-// Small macOS helper: on-device speech to text, and text images for captions and carousels.
-// Usage: mediakit locales | install <locale> | transcribe <audio> <locale> | render <spec.json>
+// Small macOS helper: on-device speech to text, text images for captions and carousels, and smooth movement for the 3D films.
+// Usage: mediakit locales | install <locale> | transcribe <audio> <locale> | render <spec.json> | smooth <folder of pictures> <pictures a second> <out.mp4> <first picture of each new camera view, or ->
 import AppKit
 import AVFoundation
+import CoreImage
 import CoreText
 import Foundation
 import ImageIO
 import PDFKit
 import Speech
+import VideoToolbox
 
 struct Fail: Error, CustomStringConvertible { let description: String; init(_ d: String) { description = d } }
 
@@ -246,6 +248,64 @@ func render(_ path: String) throws {
   }
 }
 
+// MARK: smooth movement
+
+/// Turns drawn pictures into a 1080 x 1920 film of 30 pictures a second. The chip's own AI part draws the picture between each two, so the graphics part stays cool. A camera cut is never smoothed over.
+func smooth(_ dir: String, _ rate: Double, _ out: String, _ cuts: Set<Int>) async throws {
+  let names = try FileManager.default.contentsOfDirectory(atPath: dir).filter { $0.hasSuffix(".png") }.sorted(), W = 1080, H = 1920
+  guard !names.isEmpty, rate == 15 else { throw Fail("SMOOTH_INPUT") }
+  let first = try loadImage(dir + "/" + names[0], 4000), w = first.width, h = first.height
+  // A border of repeated edge pixels, because the outermost line of a filled-in picture is not clean.
+  let pw = (w / 64 + 1) * 64, ph = (h / 64 + 1) * 64, dx = (pw - w) / 2, dy = (ph - h) / 2
+  guard let config = VTLowLatencyFrameInterpolationConfiguration(frameWidth: pw, frameHeight: ph, numberOfInterpolatedFrames: 1) else { throw Fail("SMOOTH_SIZE") }
+  let vt = VTFrameProcessor(); try vt.startSession(configuration: config); defer { vt.endSession() }
+  func pool(_ a: [String: Any], _ pw: Int, _ ph: Int) throws -> CVPixelBufferPool {
+    var d = a, p: CVPixelBufferPool?; d[kCVPixelBufferWidthKey as String] = pw; d[kCVPixelBufferHeightKey as String] = ph; d[kCVPixelBufferIOSurfacePropertiesKey as String] = [String: Any]()
+    if let f = d[kCVPixelBufferPixelFormatTypeKey as String] as? [OSType] { d[kCVPixelBufferPixelFormatTypeKey as String] = f.first! }
+    guard CVPixelBufferPoolCreate(nil, nil, d as CFDictionary, &p) == 0, let q = p else { throw Fail("SMOOTH_POOL") }
+    return q
+  }
+  func buffer(_ p: CVPixelBufferPool) throws -> CVPixelBuffer {
+    var b: CVPixelBuffer?; guard CVPixelBufferPoolCreatePixelBuffer(nil, p, &b) == 0, let x = b else { throw Fail("SMOOTH_BUFFER") }
+    CVBufferSetAttachment(x, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2, .shouldPropagate); CVBufferSetAttachment(x, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2, .shouldPropagate); CVBufferSetAttachment(x, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate)
+    return x
+  }
+  let src = try pool(config.sourcePixelBufferAttributes as [String: Any], pw, ph), dst = try pool(config.destinationPixelBufferAttributes as [String: Any], pw, ph), last = try pool([kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange], W, H)
+  let cs = CGColorSpace(name: CGColorSpace.itur_709)!, ci = CIContext(options: [.workingColorSpace: cs, .cacheIntermediates: false])
+  func load(_ i: Int) throws -> CVPixelBuffer {
+    guard let s = CGImageSourceCreateWithURL(URL(fileURLWithPath: dir + "/" + names[i]) as CFURL, nil), let g = CGImageSourceCreateImageAtIndex(s, 0, nil), g.width == w, g.height == h, let t = g.copy(colorSpace: cs) else { throw Fail("SMOOTH_PICTURE") }
+    let b = try buffer(src); ci.render(CIImage(cgImage: t).clampedToExtent().transformed(by: CGAffineTransform(translationX: CGFloat(dx), y: CGFloat(dy))), to: b, bounds: CGRect(x: 0, y: 0, width: pw, height: ph), colorSpace: cs)
+    return b
+  }
+  let file = URL(fileURLWithPath: out); try? FileManager.default.removeItem(at: file)
+  let writer = try AVAssetWriter(outputURL: file, fileType: .mp4), colour = [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2]
+  let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: W, AVVideoHeightKey: H, AVVideoColorPropertiesKey: colour, AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 26_000_000, AVVideoMaxKeyFrameIntervalKey: 12, AVVideoAllowFrameReorderingKey: false, AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel]])
+  input.expectsMediaDataInRealTime = false; let ad = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil); writer.add(input)
+  guard writer.startWriting() else { throw Fail("SMOOTH_WRITE") }
+  writer.startSession(atSourceTime: .zero); var n = 0
+  /// Cuts the border off, brings the picture to its full size and writes it.
+  func put(_ b: CVPixelBuffer) async throws {
+    let im = CIImage(cvPixelBuffer: b, options: [.colorSpace: cs]).cropped(to: CGRect(x: dx, y: dy, width: w, height: h)).transformed(by: CGAffineTransform(translationX: CGFloat(-dx), y: CGFloat(-dy))).clampedToExtent()
+      .applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": CGFloat(H) / CGFloat(h), "inputAspectRatio": CGFloat(W) * CGFloat(h) / (CGFloat(w) * CGFloat(H))])
+    let o = try buffer(last); ci.render(im, to: o, bounds: CGRect(x: 0, y: 0, width: W, height: H), colorSpace: cs)
+    while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
+    guard ad.append(o, withPresentationTime: CMTime(value: CMTimeValue(n), timescale: 30)) else { throw Fail("SMOOTH_WRITE") }
+    n += 1
+  }
+  func frame(_ b: CVPixelBuffer, _ i: Double) throws -> VTFrameProcessorFrame { guard let f = VTFrameProcessorFrame(buffer: b, presentationTimeStamp: CMTime(seconds: i / rate, preferredTimescale: 90000)) else { throw Fail("SMOOTH_FRAMES") }; return f }
+  var a = try load(0); try await put(a)
+  for i in 1..<max(1, names.count) where names.count > 1 {
+    let b = try load(i), mid = try buffer(dst), x = Double(i)
+    if cuts.contains(i) { try await put(a) } else {
+      guard let p = VTLowLatencyFrameInterpolationParameters(sourceFrame: try frame(b, x), previousFrame: try frame(a, x - 1), interpolationPhase: [0.5], destinationFrames: [try frame(mid, x - 0.5)]) else { throw Fail("SMOOTH_FRAMES") }
+      try await vt.process(parameters: p); try await put(mid)
+    }
+    try await put(b); a = b
+  }
+  input.markAsFinished(); await writer.finishWriting(); guard writer.status == .completed else { throw Fail("SMOOTH_WRITE") }
+  try printJSON(["pictures": n])
+}
+
 @main struct Main {
   static func main() async {
     let a = CommandLine.arguments
@@ -262,6 +322,7 @@ func render(_ path: String) throws {
       case "render" where a.count == 3: try render(a[2])
       case "logo" where a.count == 4: try logo(a[2], a[3])
       case "thumb" where a.count == 4: try save(try loadImage(a[2], 400), a[3], jpeg: true)
+      case "smooth" where a.count == 6: try await smooth(a[2], Double(a[3]) ?? 0, a[4], Set(a[5].split(separator: ",").compactMap { Int($0) }))
       case "pdftext" where a.count == 3:
         guard let d = PDFDocument(url: URL(fileURLWithPath: a[2])) else { throw Fail("BAD_PDF") }
         try printJSON(["text": d.string ?? "", "pages": d.pageCount])

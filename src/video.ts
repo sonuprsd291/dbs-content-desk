@@ -20,7 +20,8 @@ import { castOfBrand, type Cast } from "./cast.ts";
 import { PER_SECOND, canFilm, faceFor, filmShots, levelsOf, makeCast, movesOf, playersOf, shotsOf, speechIn } from "./film.ts";
 import { ICON_NAMES } from "./icons.ts";
 import { STUDIO_KINDS, backdrop, floors, pickFloor, studioCaptions, studioEnd, studioFilmed, studioHook, studioScene, type Floor } from "./studio.ts";
-import { type Pace, SERVICES, align, splice, flow, currentService, pauses, speak, speakTurns, spoken, turnsOf, type Turn, unnamed, useService, voiceLines } from "./voice.ts";
+import { type Pace, SERVICES, align, splice, flow, place, joined, currentService, pauses, speak, speakTurns, spoken, turnsOf, type Turn, unnamed, useService, voiceLines } from "./voice.ts";
+import { exact } from "./words.ts";
 import { slips, without, type Slip } from "./mistakes.ts";
 import { lessonText, type Learned } from "./write.ts";
 
@@ -31,7 +32,7 @@ export const dirOf = (id: number) => path.join(EDITS, String(id));
 const W = 1080, H = 1920, FPS = 30, END = 2.4;
 
 export type Src = { s: number; e: number; text: string; words: Word[]; who?: string };
-export type Clip = { voice?: { api?: string; name: string; text: string; cast?: Record<string, string>; pace?: Pace; check?: Check; from?: { file: string; length: number; lines: Src[] } }; id: number; name: string; file: string; ready: boolean; length: number; lines: Src[]; /** Small mistakes taken out, with the whole clip kept to go back to. */ tidy?: { file: string; length: number; lines: Src[]; cuts: Slip[] } };
+export type Clip = { voice?: { api?: string; name: string; text: string; cast?: Record<string, string>; pace?: Pace; check?: Check; from?: { file: string; length: number; lines: Src[]; /** The lines have the time of every word. */ exact?: boolean } }; id: number; name: string; file: string; ready: boolean; length: number; lines: Src[]; /** Small mistakes taken out, with the whole clip kept to go back to. */ tidy?: { file: string; length: number; lines: Src[]; cuts: Slip[] } };
 /** One spoken line, or one silent clip, in the order of the finished video. */
 export type Item = { id: string; text: string; off?: boolean; key: string; zoom: "none" | "push" | "punch"; cover: number | null };
 /** Scenes filmed with the 3D characters, by the line they start at, and the face for the opening. */
@@ -517,21 +518,16 @@ export function livelyPace(profileId: number) {
   return Math.min(3.3, Math.max(2.9, said.length >= 4 ? said[Math.floor(said.length * 0.75)] : 3.1));
 }
 /** Sets speed and pauses of the AI voice. The first recording is kept, so this can be done again for free and never adds up. */
-async function shape(id: number, v: Video, profileId: number, pace: Pace) {
-  const c = voiceOf(v)!, dir = dirOf(id), from = c.voice!.from ?? { file: c.file, length: c.length, lines: c.lines }, b = flow(from.lines, unnamed(c.voice!.text), livelyPace(profileId), pace), file = `voice-${Date.now()}.mp4`;
-  const g: string[] = [], lines: Src[] = []; let at = 0.06;
-  // A little air around each line, so no breath or soft last sound is cut off. Never into the next line.
-  b.forEach((x, i) => {
-    const before = i ? Math.min(0.05, Math.max(0, (x.s - b[i - 1].e) / 2)) : Math.min(0.05, x.s), after = Math.min(0.1, Math.max(0, ((b[i + 1]?.s ?? from.length) - x.e) / 2)), len = (x.e - x.s + before + after) / x.speed, s = at + before / x.speed, e = s + (x.e - x.s) / x.speed;
-    g.push(`[0:a]atrim=${n3(x.s - before)}:${n3(x.e + after)},asetpts=PTS-STARTPTS,atempo=${x.speed},afade=t=in:d=0.012,afade=t=out:st=${n3(Math.max(0, len - 0.02))}:d=0.02,adelay=${Math.round(at * 1000)}:all=1[v${i}]`);
-    lines.push({ ...from.lines[i], s: n3(s), e: n3(e), words: [] });
-    const next = b[i + 1], pre = next ? Math.min(0.05, Math.max(0, (next.s - x.e) / 2)) / next.speed : 0; at = Math.max(at + len, e + x.gap - pre);
-  });
-  const length = n3(at + 0.12);
-  g.push(`${b.map((_, i) => `[v${i}]`).join("")}amix=inputs=${b.length}:duration=longest:normalize=0,apad=whole_dur=${length},atrim=0:${length}[a]`);
-  await ff("-i", path.join(dir, from.file), "-filter_complex", g.join(";"), "-map", "0:v", "-map", "[a]", "-t", String(length), "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", path.join(dir, file));
+export async function shape(id: number, v: Video, profileId: number, pace: Pace) {
+  const c = voiceOf(v)!, dir = dirOf(id), from = c.voice!.from ?? { file: c.file, length: c.length, lines: c.lines }, raw = path.join(dir, from.file), file = `voice-${Date.now()}.mp4`;
+  // Where each word really is in the recording. Without this a cut can land inside a sentence, and captions run ahead of the voice.
+  if (!from.exact) { from.lines = await exact(raw, from.lines, one("SELECT language l FROM profiles WHERE id=?", profileId)?.l ?? "english", from.length); from.exact = true; }
+  const p = place(from.lines, flow(from.lines, unnamed(c.voice!.text), livelyPace(profileId), pace), joined(await pauses(raw)), from.length), length = n3(p.length);
+  const g = p.parts.map((x, i) => `[0:a]atrim=${n3(x.from)}:${n3(x.to)},asetpts=PTS-STARTPTS,atempo=${x.speed},afade=t=in:d=0.012,afade=t=out:st=${n3(Math.max(0, (x.to - x.from) / x.speed - 0.03))}:d=0.03,adelay=${Math.round(x.at * 1000)}:all=1[v${i}]`);
+  g.push(`${p.parts.map((_, i) => `[v${i}]`).join("")}amix=inputs=${p.parts.length}:duration=longest:normalize=0,apad=whole_dur=${length},atrim=0:${length}[a]`);
+  await ff("-i", raw, "-filter_complex", g.join(";"), "-map", "0:v", "-map", "[a]", "-t", String(length), "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", path.join(dir, file));
   if (c.file !== from.file) await rm(path.join(dir, c.file), { force: true });
-  Object.assign(c, { file, length, lines, voice: { ...c.voice, pace, from, check: undefined } });
+  Object.assign(c, { file, length, lines: p.lines.map((x) => ({ ...x, s: n3(x.s), e: n3(x.e), words: x.words.map((w) => ({ t: w.t, s: n3(w.s), e: n3(w.e) })) })), voice: { ...c.voice, pace, from, check: undefined } });
 }
 /** Listens to the voice as it will be heard in the video, at its final speed. */
 export async function checkVoice(id: number, say: Say) {
@@ -567,7 +563,7 @@ export async function sayAgain(id: number, n: number, say: Say) {
     let take: { s: number; e: number } | null = null, prev = 0, next = 0;
     for (let i = 0; i < 2 && !take; i++) {
       say(i ? "Trying that line once more" : "Saying that line again"); await speak(p, c.voice!.api ?? currentService(), around.map((x) => x.text), voice, raw);
-      const m = await probe(raw), heard = align(around.map((x) => x.text), await pauses(raw), m.duration), at = heard[k]; if (!m.audio || at.e - at.s < 0.15) continue;
+      const m = await probe(raw), heard = await exact(raw, align(around.map((x) => x.text), await pauses(raw), m.duration), p.language, m.duration), at = heard[k]; if (!m.audio || at.e - at.s < 0.15) continue;
       next = heard[k + 1]?.s ?? m.duration; prev = heard[k - 1]?.e ?? 0;
       say("Listening to it"); if (!(await hear(p.id, raw, heard, p.language)).unclear.some((x) => x.n === k)) take = at;
     }

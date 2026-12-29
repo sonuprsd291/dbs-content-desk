@@ -7,20 +7,22 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { castOfBrand, lookFor, picName, PICS, saveCast, styleOf, suggestCast, whoPlays, type Cast, type Member } from "./cast.ts";
 import { DATA, ROOT } from "./db.ts";
-import { mix, type Brand } from "./design.ts";
-import { ff } from "./media.ts";
+import { darkOf, mix, type Brand } from "./design.ts";
+import { ff, kit } from "./media.ts";
 import { whoIs, type Face } from "./people.ts";
 import { moment, n3, type Said, type Scene } from "./scenes.ts";
 
 export const BLENDER = [process.env.BLENDER ?? "", "/Applications/Blender.app/Contents/MacOS/Blender", path.join(homedir(), "Applications/Blender.app/Contents/MacOS/Blender")].find((x) => x && existsSync(x)) ?? "";
-export const PER_SECOND = 12, RATE = PER_SECOND;
+/** Pictures drawn for each second. The Mac fills in one more between each two, so a film runs at 30. */
+export const PER_SECOND = 15, RATE = PER_SECOND;
 export const canFilm = () => !!BLENDER;
 const CLIPS = path.join(DATA, "cast", "clips"), CODE = path.join(ROOT, "characters"), PARTS = 2;
-const version = createHash("sha1").update(["kit", "people", "film"].map((x) => readFileSync(path.join(CODE, `${x}.py`), "utf8")).join("")).digest("hex").slice(0, 8);
+/** Changes when the code behind a world changes, so only the clips of that world are filmed again. */
+const versions: Record<string, string> = {}, version = (world: string) => (versions[world] ??= createHash("sha1").update(["kit", "stage", "film", ...(world === "toy" ? ["people"] : []), `worlds/${world}`].map((x) => readFileSync(path.join(CODE, `${x}.py`), "utf8")).join("")).digest("hex").slice(0, 8));
 
 export type Key = { t: number; face: Face; prop?: string; call?: boolean };
 type Actor = { look: ReturnType<typeof lookFor>; keys: Key[]; talk: number[] };
-export type Shot = { style: ReturnType<typeof styleOf>; seed: number; n: number; place: string; wall: string; accent: string; wood: [string, string]; goods: string; people: Actor[]; cuts: { t: number; who: number; near: boolean }[] };
+export type Shot = { world: string; kind: number; pal: string[]; mood: string; style: ReturnType<typeof styleOf>; seed: number; n: number; place: string; wall: string; accent: string; wood: [string, string]; goods: string; people: Actor[]; cuts: { t: number; who: number; near: boolean }[] };
 /** How loud the voice is at a moment of the video, 0 to 1. */
 export type Loud = (t: number) => number;
 
@@ -38,6 +40,8 @@ export function spokenPart(text: string, lines: Said[]): [number, number] | null
 }
 /** When somebody in this scene speaks, in seconds of the video. */
 export const speechIn = (x: Scene, lines: Said[]) => x.rows.flatMap((y) => { const p = y.text ? spokenPart(y.text, lines) : null; return p ? [p] : []; });
+/** The world of a brand: who builds the characters, the set and the light, in which cut, and with which colours. */
+const setOf = (c: Cast, b: Brand) => ({ world: c.world, kind: c.kind, pal: [b.main, b.accent || mix(b.main, "#FFFFFF", 0.5), darkOf(b)], style: styleOf(c) });
 /** Turns one planned scene into one or more shots. Two people on the phone are filmed apart, each in the own place. */
 export function shotsOf(x: Scene, lines: Said[], s: number, e: number, plays: Record<string, Member>, c: Cast, b: Brand, seed: number, loud: Loud): Shot[] {
   const len = e - s, at = (ref: string, i: number) => n3(Math.min(Math.max(0, len - 0.6), (moment(lines, ref, s) ?? 0) + (ref.includes(":") ? 0 : i * 0.12))), heard = lines.map((y) => y.text).join(" ");
@@ -51,7 +55,7 @@ export function shotsOf(x: Scene, lines: Said[], s: number, e: number, plays: Re
     return keys.filter((k, i) => i === keys.length - 1 || keys[i + 1].t > k.t); };
   const talkOf = (name: string, from: number, n: number) => { const parts = rows.flatMap((y, i) => (y.name === name && speech[i] ? [speech[i]!] : [])); if (!parts.length) return []; return Array.from({ length: n }, (_, f) => { const t = s + from + f / RATE; return parts.some(([p, q]) => t >= p - 0.04 && t <= q + 0.02) ? Math.round(Math.min(1, Math.max(0, loud(t))) * 50) / 50 : 0; }); };
   const wall = (m: Member) => (x.mood === "problem" ? mix(m.wall, "#26356B", 0.2) : x.mood === "answer" ? mix(m.wall, "#FFF3D0", 0.22) : m.wall);
-  const shot = (who: string[], from: number, until: number, place: string, cuts: Shot["cuts"], k: number): Shot => { const n = Math.max(6, Math.round((until - from) * RATE) + 1); return { style: styleOf(c), seed: seed + k, n, place, wall: wall(plays[who[0]]), accent: b.main, wood: [c.wood, c.wood2], goods: c.goods, cuts, people: who.map((w) => ({ look: lookFor(plays[w]), keys: keysOf(w, from, until), talk: talkOf(w, from, n) })) }; };
+  const shot = (who: string[], from: number, until: number, place: string, cuts: Shot["cuts"], k: number): Shot => { const n = Math.max(6, Math.round((until - from) * RATE) + 1); return { ...setOf(c, b), mood: x.mood ?? "neutral", seed: seed + k, n, place, wall: wall(plays[who[0]]), accent: b.main, wood: [c.wood, c.wood2], goods: c.goods, cuts, people: who.map((w) => ({ look: lookFor(plays[w]), keys: keysOf(w, from, until), talk: talkOf(w, from, n) })) }; };
   /** A look closer when something changes, and never the same picture for much more than two seconds. */
   const cutsFor = (moments: { t: number; who: number }[], n: number, wide: number): Shot["cuts"] => { const out: Shot["cuts"] = [{ t: 0, who: wide, near: false }]; for (const m of moments) { const l = out.at(-1)!; if (m.t - l.t < 0.7 || n - m.t < 0.5) continue; out.push({ ...m, near: m.who !== l.who || !l.near }); } const l = out.at(-1)!; if (n - l.t > 2.8) out.push({ t: n3(l.t + (n - l.t) * 0.52), who: wide < 0 && l.who >= 0 ? -1 : Math.max(0, l.who), near: wide < 0 ? l.who < 0 : !l.near }); return out; };
   if (apart) {
@@ -85,14 +89,21 @@ export function filmLeft(pictures: number[], done: number[] = [], spent = 0): nu
   // The other helper is about half way through a shot of its own.
   const did = Math.min(all, done.reduce((a, i) => a + cost[i], 0) + (done.length < cost.length ? (all / cost.length) * 0.5 : 0)); return (all - did) * Math.min(4, Math.max(0.3, spent / did));
 }
+/** The first picture of every new camera view. */
+export const viewsOf = (times: number[]) => times.filter((t) => t > 0).map((t) => Math.ceil(t * RATE - 1e-6));
+/** Drawn pictures become an even film of 30 a second: the Mac's own AI part draws the ones in between, which takes seconds and no heat. A Mac that cannot do it gets the pictures as they are. */
+export async function toFilm(dir: string, times: number[], out: string) {
+  try { await kit("smooth", dir, String(RATE), out, viewsOf(times).join(",") || "-"); }
+  catch { await ff("-framerate", String(RATE), "-i", path.join(dir, "%04d.png"), "-vf", "fps=30,scale=1080:1920:flags=lanczos:out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-crf", "14", "-g", "12", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", out); }
+}
 /** Every shot is kept under what is in it, so a change in one scene films only that scene again. */
 export async function filmShots(scenes: { from: string; shots: Shot[] }[], say: (t: string) => void): Promise<Record<string, string>> {
-  await mkdir(CLIPS, { recursive: true }); const nameOf = (s: Shot) => createHash("sha1").update(version + JSON.stringify(s)).digest("hex").slice(0, 20), todo = new Map<string, Shot>(); for (const s of scenes.flatMap((x) => x.shots)) { const n = nameOf(s); if (!existsSync(path.join(CLIPS, `${n}.mp4`))) todo.set(n, s); }
+  await mkdir(CLIPS, { recursive: true }); const nameOf = (s: Shot) => createHash("sha1").update(version(s.world) + JSON.stringify(s)).digest("hex").slice(0, 20), todo = new Map<string, Shot>(); for (const s of scenes.flatMap((x) => x.shots)) { const n = nameOf(s); if (!existsSync(path.join(CLIPS, `${n}.mp4`))) todo.set(n, s); }
   const list = [...todo]; if (list.length) {
     const began = Date.now(), done: number[] = [], tell = () => { const m = Math.max(1, Math.round(filmLeft(list.map(([, s]) => s.n), done, (Date.now() - began) / 1000) / 60)); say(`Filming the 3D characters, ${done.length} of ${list.length}${done.length < list.length ? `. About ${m} ${m === 1 ? "minute" : "minutes"} left` : ""}`); }; tell();
     try {
       await blender(list.map(([n, s]) => ({ ...s, out: path.join(CLIPS, n) })), (_, i) => { done.push(i); tell(); });
-      for (const [n, s] of list) { const d = path.join(CLIPS, n); if ((await readdir(d)).length < s.n) throw new Error("Some pictures of the 3D characters are missing. Try again."); await ff("-framerate", String(RATE), "-i", path.join(d, "%04d.png"), "-vf", "fps=30,scale=1080:1920:flags=lanczos", "-c:v", "libx264", "-crf", "14", "-g", "12", "-pix_fmt", "yuv420p", `${d}-new.mp4`); await rename(`${d}-new.mp4`, `${d}.mp4`); }
+      for (const [n, s] of list) { const d = path.join(CLIPS, n); if ((await readdir(d)).length < s.n) throw new Error("Some pictures of the 3D characters are missing. Try again."); await toFilm(d, s.cuts.map((c) => c.t), `${d}-new.mp4`); await rename(`${d}-new.mp4`, `${d}.mp4`); }
     } finally { for (const [n] of list) await rm(path.join(CLIPS, n), { recursive: true, force: true }); }
   }
   const out: Record<string, string> = {};
@@ -109,7 +120,7 @@ export async function filmShots(scenes: { from: string; shots: Shot[] }[], say: 
 }
 /** The face for the opening, cut out, so the words can stand over the brand colour. */
 export async function faceFor(m: Member, face: Face, prop: string, c: Cast, b: Brand): Promise<string> {
-  const j = { still: 1, style: styleOf(c), accent: b.main, wall: "", w: 900, h: 1000, z: m.body === "person" ? 2.12 : 1.42, lens: 185, people: [{ look: lookFor(m), face_: face, prop }] }, f = path.join(CLIPS, `${createHash("sha1").update(version + JSON.stringify(j)).digest("hex").slice(0, 20)}.png`);
+  const j = { still: 1, ...setOf(c, b), accent: b.main, wall: "", w: 900, h: 1000, z: m.body === "person" ? 2.12 : 1.42, lens: 185, people: [{ look: lookFor(m), face_: face, prop }] }, f = path.join(CLIPS, `${createHash("sha1").update(version(c.world) + JSON.stringify(j)).digest("hex").slice(0, 20)}.png`);
   if (!existsSync(f)) { await mkdir(CLIPS, { recursive: true }); await blender([{ ...j, out: f }], () => {}); } return f;
 }
 /** Makes the cast of a brand and a picture of each one for the Brand page. */
@@ -118,7 +129,7 @@ export async function makeCast(p: any, b: Brand, wish = "", given?: Cast) {
   const c = saveCast(p.id, given ?? (await suggestCast(p, b, wish)), given ? given.by ?? "You" : "Claude"); await drawCast(p, b); return c;
 }
 export async function drawCast(p: any, b: Brand) {
-  const c = castOfBrand({ id: p.id }); if (!c || !BLENDER) return; await mkdir(PICS, { recursive: true }); const jobs = c.people.map((m, i) => ({ still: 1, style: styleOf(c), accent: b.main, wall: m.wall, w: 600, h: 750, z: m.body === "person" ? 1.55 : 1.2, lens: m.body === "person" ? 98 : 84, people: [{ look: lookFor(m), face_: i === 3 ? "calm" : "happy" }], out: path.join(PICS, picName(p.id, i, c)) })).filter((j) => !existsSync(j.out)); if (jobs.length) await blender(jobs, () => {});
+  const c = castOfBrand({ id: p.id }); if (!c || !BLENDER) return; await mkdir(PICS, { recursive: true }); const jobs = c.people.map((m, i) => ({ still: 1, ...setOf(c, b), accent: b.main, wall: m.wall, w: 600, h: 750, z: m.body === "person" ? 1.55 : 1.2, lens: m.body === "person" ? 98 : 84, people: [{ look: lookFor(m), face_: i === 3 ? "calm" : "happy" }], out: path.join(PICS, picName(p.id, i, c)) })).filter((j) => !existsSync(j.out)); if (jobs.length) await blender(jobs, () => {});
   for (const f of await readdir(PICS)) if (f.startsWith(`${p.id}-`) && f.endsWith(".png") && !c.people.some((_, i) => f === picName(p.id, i, c))) await rm(path.join(PICS, f), { force: true });
 }
 /** The people of a video, each played by one character of the brand. */

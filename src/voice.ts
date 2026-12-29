@@ -205,18 +205,42 @@ const beats = (t: string) => Math.max(1, (t.toLowerCase().match(/[aeiouy]+|[\u09
 export const PACES = { calm: 0.92, auto: 1, quick: 1.08 } as const;
 export type Pace = keyof typeof PACES;
 export type Beat = { s: number; e: number; speed: number; gap: number };
+/** The parts of a line that are heard, when it has a long pause inside: the pause is cut down to a breath. */
+export function breaths(x: Gap, gaps: Gap[], most = 0.16, keep = 0.12): Gap[] {
+  const out: Gap[] = []; let s = x.s;
+  for (const g of gaps) { if (g.s <= s + 0.12 || g.e >= x.e - 0.08 || g.e - g.s <= most) continue; out.push({ s, e: g.s + keep * 0.6 }); s = g.e - keep * 0.4; }
+  return [...out, { s, e: x.e }];
+}
+/** Puts the parts of the first recording behind each other: where each one is cut out, when it is heard, and when every word is said. */
+export function place<T extends Gap & { words: { t: string; s: number; e: number }[] }>(lines: T[], beats: Beat[], gaps: Gap[], length: number, lead = 0.06) {
+  const parts: { from: number; to: number; at: number; speed: number }[] = [], out: T[] = []; let t = lead;
+  beats.forEach((b, i) => {
+    const own = breaths(b, gaps), spots: (Gap & { at: number })[] = [];
+    own.forEach((p, k) => {
+      const before = k ? own[k - 1].e : i ? beats[i - 1].e : 0, after = own[k + 1]?.s ?? beats[i + 1]?.s ?? length;
+      // A little air, so no breath or soft last sound is cut off. It may lie under the next part, because it is nearly silent.
+      const pre = Math.min(0.05, Math.max(0, p.s - before) / 2), post = Math.min(0.1, Math.max(0, after - p.e) / 2);
+      parts.push({ from: p.s - pre, to: p.e + post, at: Math.max(0, t - pre / b.speed), speed: b.speed }); spots.push({ ...p, at: t }); t += (p.e - p.s) / b.speed;
+    });
+    const when = (x: number) => { const p = spots.findLast((p) => p.s <= x + 1e-6) ?? spots[0]; return p.at + Math.min(p.e - p.s, Math.max(0, x - p.s)) / b.speed; };
+    out.push({ ...lines[i], s: spots[0].at, e: t, words: lines[i].words.map((w) => ({ t: w.t, s: when(w.s), e: when(w.e) })) }); t += b.gap;
+  });
+  return { parts, lines: out, length: t + 0.12 };
+}
 /** How a voice should flow: as fast as the livelier references, even from line to line, and with pauses that follow the meaning.
  *  want is words a second with the pauses in it. No line is changed by more than a listener would accept. */
 export function flow(lines: { s: number; e: number; text: string; who?: string }[], text: string, want: number, pace: Pace = "auto"): Beat[] {
   const ends = new Set(text.split(/\n+/).map((x) => voiceLines(x).at(-1)).filter(Boolean)), count = lines.map((x) => x.text.split(/\s+/).length), short = (i: number) => count[i] <= 3;
   const scene = lines.some((x) => x.who), top = scene ? 1.3 : 1.2;
   const said = text.split(/\n+/), held = new Set(said.flatMap((x, i) => (/^\s*(\.{3}|…)\s*$/.test(said[i + 1] ?? "") ? [voiceLines(x).at(-1)] : []))); // "..." on its own line is a held silence
-  const gap = lines.map((x, i): number => { if (i === lines.length - 1) return 0; if (held.has(x.text)) return scene ? 0.7 : 0.9;
+  // Short and never empty: a viewer hears a longer silence as a mistake. Only a silence written into the script ("...") is really felt.
+  const gap = lines.map((x, i): number => { if (i === lines.length - 1) return 0; if (held.has(x.text)) return 0.42;
     // People in a scene answer each other at once.
-    if (scene && x.who !== lines[i + 1].who) return [x.who, lines[i + 1].who].some((w) => /^(VOICE|NARRATOR|YOU|HOST)$/.test(w ?? "")) ? 0.26 : 0.16; // the storyteller takes a breath if (scene && /(\.{3}|…)$/.test(x.text)) return 0.12;
+    if (scene && x.who !== lines[i + 1].who) return [x.who, lines[i + 1].who].some((w) => /^(VOICE|NARRATOR|YOU|HOST)$/.test(w ?? "")) ? 0.17 : 0.12; // the storyteller takes a breath
+    if (scene && /(\.{3}|…)$/.test(x.text)) return 0.12;
     const t = x.text.replace(/["'”’]+$/, "");
-    if (!/[.!?।]$/.test(t)) return /[,;:]$/.test(t) ? 0.14 : 0.05; // the same sentence goes on
-    if (ends.has(x.text)) return 0.42; if (t.endsWith("?")) return short(i) ? 0.3 : 0.36; return short(i + 1) ? 0.32 : 0.2; });
+    if (!/[.!?।]$/.test(t)) return /[,;:]$/.test(t) ? 0.09 : 0.03; // the same sentence goes on
+    if (ends.has(x.text)) return 0.24; if (t.endsWith("?")) return short(i) ? 0.18 : 0.2; return short(i + 1) ? 0.18 : 0.14; });
   const own = lines.map((x) => Math.max(0.15, x.e - x.s)), rate = lines.map((x, i) => beats(x.text) / own[i]), mid = [...rate].sort((a, b) => a - b)[Math.floor(rate.length / 2)] || 1;
   // Long lines are pulled halfway to the middle speed. A short line keeps its own feeling.
   const even = lines.map((_, i) => (count[i] >= 5 ? Math.min(1.1, Math.max(0.92, Math.sqrt(mid / rate[i]))) : 1));
@@ -233,4 +257,8 @@ export async function pauses(file: string, least = 0.12): Promise<Gap[]> {
   const t = await sh("ffmpeg", ["-hide_banner", "-v", "error", "-i", file, "-af", `silencedetect=n=-38dB:d=${least},ametadata=print:file=-`, "-f", "null", "-"]);
   const s = [...t.matchAll(/silence_start=([\d.]+)/g)].map((m) => +m[1]), e = [...t.matchAll(/silence_end=([\d.]+)/g)].map((m) => +m[1]);
   return s.map((x, i) => ({ s: x, e: e[i] ?? Infinity }));
+}
+/** A click or a breath between two pauses is no word: the two are one pause. */
+export function joined(gaps: Gap[], least = 0.08): Gap[] {
+  const out: Gap[] = []; for (const g of gaps) { const p = out.at(-1); if (p && g.s - p.e < least) p.e = Math.max(p.e, g.e); else out.push({ ...g }); } return out;
 }
