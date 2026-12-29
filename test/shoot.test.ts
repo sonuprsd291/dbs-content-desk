@@ -103,6 +103,7 @@ test("captions are spelled like the script, but only with words that were said",
   assert.equal(say("so the follow up is late", "The follow-up is late."), "so the follow-up is late.", "a word that is not in the script stays as it was heard");
   assert.equal(say("the followup is late", "The follow up is late."), "The follow up is late.");
   assert.equal(say("we got 50 leads", "We got 15 leads."), "We got 50 leads.", "a number is never changed"); assert.equal(say("you can win", "You can't win."), "You can win.");
+  assert.equal(say("it presses on the nerve so sleep well", "It presses on the nerve. So sleep well."), "It presses on the nerve. So sleep well.", "a sentence of the script starts with its capital"); assert.equal(say("on the nerve and then sleep well", "On the nerve. Sleep well."), "On the nerve. And then sleep well."); assert.equal(say("we compare it vs the old one", "We compare it vs. the old one."), "We compare it vs. the old one."); assert.equal(say("it is late iphone users wait", "It is late. iPhone users wait."), "It is late. iPhone users wait.");
   assert.equal(say("she called me", "So he called me."), "she called me."); assert.equal(say("yes", "A long script with other words."), "yes");
   assert.equal(say("क्या आप ads पर पैसा waste कर रहे हैं", "Kya aap ads par paisa waste kar rahe hain?"), "Kya aap ads par paisa waste kar rahe hain?", "Hindi letters become the letters of the script");
   const x = likeScript(hear("the followup is late"), "The follow up is late."); assert.equal(x.words.length, 5); assert.ok(x.words.every((w, i) => !i || w.s >= x.words[i - 1].e - 1)); assert.ok(x.fit > 0.9); assert.equal(likeScript(hear("quite another text"), "Stop paying for ads.").fit, 0);
@@ -117,13 +118,13 @@ const into = async (id: number, from: string, to: string) => { const f = path.jo
 const clips = (id: number) => V.videoOf(get(id))?.clips.map((c) => c.name) ?? [];
 test("the app counts what lies in the folder and waits for files that are still coming in", async () => {
   const p = add("Look"), id = await film(p, "Count"); assert.equal(await S.look(R.addReel(p, { topic: "No folder" })), null);
-  assert.deepEqual(await S.look(id, true), { there: true, place: "Shoot / Count", text: "", n: 0, copying: 0, have: { raw: 0, voice: 0, extra: 0, music: 0 }, odd: [] });
+  assert.deepEqual(await S.look(id, true), { there: true, place: "Shoot / Count", text: "", n: 0, ready: false, copying: 0, have: { raw: 0, voice: 0, extra: 0, music: 0 }, odd: [] });
   const [a, song] = await Promise.all([shoot("a.mp4"), shoot("song.mp3")]);
   for (const x of ["Raw clips/2.mp4", "Raw clips/10.mp4", "beside.mp4", "Extra shots/hands.mp4", "Voiceover/me.mp4"]) await into(id, a, x); await into(id, song, "Music/song.mp3");
-  const now = (await S.look(id, true))!; assert.equal(now.copying, 6, "they were written just now"); assert.equal(now.n, 0);
-  const x = (await later(10, () => S.look(id, true)))!; assert.equal(x.text, "3 clips, a voiceover, 1 extra shot and a song"); assert.equal(x.n, 6); assert.equal(x.copying, 0); assert.deepEqual(x.have, { raw: 3, voice: 1, extra: 1, music: 1 });
+  const now = (await S.look(id, true))!; assert.equal(now.copying, 6, "they were written just now"); assert.equal(now.n, 0); assert.equal(now.ready, false);
+  const x = (await later(10, () => S.look(id, true)))!; assert.equal(x.text, "3 clips, a voiceover, 1 extra shot and a song"); assert.equal(x.n, 6); assert.equal(x.copying, 0); assert.equal(x.ready, true); assert.deepEqual(x.have, { raw: 3, voice: 1, extra: 1, music: 1 });
   const dir = await F.shootDir(id); writeFileSync(path.join(dir, "Raw clips", "half.mov"), "half"); writeFileSync(path.join(dir, "Raw clips", ".hidden.mov"), "x"); writeFileSync(path.join(dir, "notes.txt"), "x"); writeFileSync(path.join(dir, "Extra shots", "door.jpg"), "x"); await into(id, song, "beside.mp3"); await into(id, a, "Music/clip.mp4");
-  const y = (await later(10, () => S.look(id, true)))!; assert.equal(y.n, 6); assert.equal(y.copying, 1, "a half file may still be coming in");
+  const y = (await later(10, () => S.look(id, true)))!; assert.equal(y.n, 6); assert.equal(y.copying, 1, "a half file may still be coming in"); assert.equal(y.ready, false, "it waits for the whole lot");
   const z = (await later(100, () => S.look(id, true)))!; assert.equal(z.copying, 0); assert.deepEqual(z.odd.map((t) => t.split(" ")[0]).sort(), ["beside.mp3", "clip.mp4", "door.jpg", "half.mov"]); assert.ok(z.odd.some((t) => /cannot be opened/.test(t)));
   rmSync(dir, { recursive: true }); assert.equal((await S.look(id))!.there, false);
 });
@@ -140,6 +141,13 @@ test("files are copied in once, in the order of their names, and a changed one i
   const now = V.videoOf(get(id))!; assert.deepEqual(now.clips.map((x) => x.name), ["10.mp4", "2.mp4", "hands.mp4"], "it takes the place of the old one"); assert.ok(!now.clips.some((x) => x.id === first.clips[0].id));
   renameSync(two, path.join(path.dirname(extra), "2.mp4")); assert.equal((await later(10, () => S.look(id, true)))!.text, "1 extra shot"); await later(10, () => S.takeIn(id, quiet)); assert.equal(clips(id).length, 3); assert.equal(S.extraOf(id).length, 2);
   rmSync(extra); await V.dropClip(id, now.clips[0].id); assert.equal((await S.look(id, true))!.n, 0); await S.takeIn(id, quiet); assert.deepEqual(clips(id).sort(), ["2.mp4", "hands.mp4"], "a file that left the folder stays in the video, a clip removed in the app does not come back");
+});
+test("a song alone is not a video yet, and a recording is new again after an AI voice", async () => {
+  const p = add("Song"), id = await film(p, "Song first"); await into(id, await shoot("only.mp3", 6), "Music/only.mp3");
+  const x = (await later(10, () => S.look(id, true)))!; assert.equal(x.text, "A song"); assert.equal(x.ready, false, "there is nothing to show yet");
+  patch("reels", id, { video: video([clip(1)]) }); assert.equal((await later(10, () => S.look(id, true)))!.ready, true, "a clip was chosen in the app");
+  const me = await into(id, await shoot("me.mp4", 7), "Voiceover/me.mp4"), s = statSync(me); F.keepTaken(id, [{ bin: "voice", f: "Voiceover/me.mp4", ino: s.ino, size: s.size, at: s.mtimeMs, clip: 1 }, { bin: "raw", f: "Raw clips/a.mp4", ino: 1, size: 1, at: 1, clip: 2 }]);
+  assert.equal((await later(10, () => S.look(id, true)))!.text, "A song"); S.forgetVoice(id); assert.equal((await later(10, () => S.look(id, true)))!.text, "A voiceover and a song"); assert.deepEqual(F.takenOf(id).map((t) => t.bin), ["raw"]);
 });
 test("extra shots lie over the talking, never over the first line", () => {
   const line = (i: number) => ({ s: i, e: i + 0.9, text: `Line ${i}`, words: [] }), v = JSON.parse(video([clip(1, { lines: [0, 1, 2, 3, 4].map(line), length: 5 }), clip(2), clip(3), clip(4), clip(5)])), p = add("Lay");

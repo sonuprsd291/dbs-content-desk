@@ -10,6 +10,8 @@ const far = (a: string, b: string) => { let row = Array.from({ length: b.length 
 const near = (a: string, b: string) => 1 - far(a, b) / Math.max(a.length, b.length, 1);
 /** A word that turns the meaning around, or a number, has to be heard exactly. */
 const END = /[.!?।]["'”’)]*$/, EXACT = /\p{N}|^(no|not|never|none|nahi|nahin|nahee|mat|bina|without|\p{L}*nt|नहीं|मत|बिना)$/u;
+/** The end of a sentence, and a plain small word: "iPhone" or a web address keeps its letters. */
+const ends = (t: string) => END.test(t) && !/^(vs|eg|ie|dr|mr|mrs|ms|rs)$/.test(bare(t)), SMALL = /^["'“‘(]*\p{Ll}[\p{Ll}'’-]*[,.!?…:;"'”’)]*$/u;
 type W = { t: string; k: string };
 function like(a: W, b: W) {
   if (a.t === b.t) return 2;
@@ -29,16 +31,17 @@ export function likeScript(heard: Word[], script: string): { words: Word[]; fit:
     if (j > 1 && own[j - 2].t + own[j - 1].t === ear[i - 1].t) ways.push([best[i - 1][j - 2] + 3, 4]);
     [best[i][j], way[i][j]] = ways.reduce((a, b) => (b[0] > a[0] ? b : a));
   }
-  const out: Word[] = []; let i = N, j = M, hit = 0;
-  /** A capital from the start of a sentence stays only where a sentence starts here too. */
-  const as = (x: (typeof own)[number], n: number) => (x.first && n > 0 && !END.test(heard[n - 1].t) && /^\p{Ll}/u.test(heard[n].t) ? x.raw.replace(/\p{Lu}/u, (c) => c.toLowerCase()) : x.raw);
+  // low: the word starts a sentence in the script, but was heard with a small letter
+  const out: { w: Word; low?: boolean }[] = [], low = (x: (typeof own)[number], n: number) => x.first && /^\p{Ll}/u.test(heard[n].t); let i = N, j = M, hit = 0;
   while (i > 0) {
     const w = heard[i - 1], x = j ? way[i][j] : 1;
-    if (x === 0) { const same = like(ear[i - 1], own[j - 1]) > 0; if (same) hit++; out.push(same ? { ...w, t: as(own[j - 1], i - 1) } : w); i--; j--; }
-    else if (x === 1) { out.push(w); i--; }
+    if (x === 0) { const same = like(ear[i - 1], own[j - 1]) > 0; if (same) hit++; out.push(same ? { w: { ...w, t: own[j - 1].raw }, low: low(own[j - 1], i - 1) } : { w }); i--; j--; }
+    else if (x === 1) { out.push({ w }); i--; }
     else if (x === 2) j--;
-    else if (x === 3) { hit += 2; out.push({ t: own[j - 1].raw, s: heard[i - 2].s, e: w.e }); i -= 2; j--; }
-    else { const m = w.s + (w.e - w.s) * (own[j - 2].t.length / ear[i - 1].t.length); hit++; out.push({ t: own[j - 1].raw, s: m, e: w.e }, { t: own[j - 2].raw, s: w.s, e: m }); i--; j -= 2; }
+    else if (x === 3) { hit += 2; out.push({ w: { t: own[j - 1].raw, s: heard[i - 2].s, e: w.e }, low: low(own[j - 1], i - 2) }); i -= 2; j--; }
+    else { const m = w.s + (w.e - w.s) * (own[j - 2].t.length / ear[i - 1].t.length); hit++; out.push({ w: { t: own[j - 1].raw, s: m, e: w.e } }, { w: { t: own[j - 2].raw, s: w.s, e: m }, low: low(own[j - 2], i - 1) }); i--; j -= 2; }
   }
-  return { words: out.reverse(), fit: hit / N };
+  // A capital stands where a sentence starts here, not where one starts in the script.
+  const words: Word[] = []; for (const { w, low: l } of out.reverse()) { const prev = words.at(-1); words.push(!prev ? w : ends(prev.t) ? (SMALL.test(w.t) ? { ...w, t: w.t.replace(/\p{Ll}/u, (c) => c.toUpperCase()) } : w) : l ? { ...w, t: w.t.replace(/\p{Lu}/u, (c) => c.toLowerCase()) } : w); }
+  return { words, fit: hit / N };
 }

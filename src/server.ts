@@ -318,7 +318,7 @@ async function editReel(r: any, action: string, b: any) {
   }
   patch("reels", id, o);
   if (["way", "stage", "date", "topic"].some((k) => b[k] !== undefined)) await F.keepShoot(id); // the folder is there as soon as the script is approved
-  return { ok: true, folder: b.way === "film" && !!(await F.shootDir(id)) };
+  return { ok: true, folder: (b.way === "film" || (b.stage === "approved" && r.way === "film")) && !!(await F.shootDir(id)) };
 }
 /** The folder of a video the person shoots: open it, or edit what lies in it. */
 async function editShoot(r: any, b: any) {
