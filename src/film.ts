@@ -19,7 +19,7 @@ export const PER_SECOND = 15, RATE = PER_SECOND;
 export const canFilm = () => !!BLENDER;
 const CLIPS = path.join(DATA, "cast", "clips"), CODE = path.join(ROOT, "characters"), PARTS = 2;
 /** Changes when the code behind a world changes, so only the clips of that world are filmed again. */
-const versions: Record<string, string> = {}, version = (world: string, kind = 0) => (versions[`${world}${kind}`] ??= createHash("sha1").update(["kit", "stage", "film", ...(world === "toy" ? ["people"] : []), `worlds/${builderOf({ id: world, kind })}`].map((x) => readFileSync(path.join(CODE, `${x}.py`), "utf8")).join("")).digest("hex").slice(0, 8));
+const versions: Record<string, string> = {}, version = (world: string, kind = 0) => (versions[`${world}${kind}`] ??= createHash("sha1").update(["kit", "stage", "film", ...(world === "toy" ? ["people"] : world === "parts" ? ["worlds/glass"] : []), `worlds/${builderOf({ id: world, kind })}`].map((x) => readFileSync(path.join(CODE, `${x}.py`), "utf8")).join("")).digest("hex").slice(0, 8));
 
 export type Key = { t: number; face: Face; prop?: string; call?: boolean };
 type Actor = { look: ReturnType<typeof lookFor>; keys: Key[]; talk: number[] };

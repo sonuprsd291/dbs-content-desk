@@ -940,7 +940,7 @@ def light(shot,w,h):
         if not BUILT[0]: plain(shot["wall"])
     else: R.film_transparent=True; R.image_settings.color_mode="RGBA"
     area((-5.2,-7.0,8.2),.22,1500,(1,.93,.80),to=(0,0,1.4)); area((5.5,-6,3.4),5,150,(.86,.90,1),shadow=False); area((0,-9,1.0),6,60,(1,.92,.86),shadow=False)
-    c=bpy.data.cameras.new("c"); q=bpy.data.objects.new("c",c); bpy.context.collection.objects.link(q); sc.camera=q; return q
+    c=bpy.data.cameras.new("c"); q=bpy.data.objects.new("c",c); bpy.context.collection.objects.link(q); sc.camera=q; c.sensor_width=41 if shot.get("fit")=="face" and not shot["people"][0]["look"].get("body") else 36; return q
 def plain(wall):
     b=Bag(); f=pap(tint(wall,.18)); w=pap(wall); X=14
     for q in(-1,1): b.raw([(0,-9,0),(q*X,-9,.0),(q*X,2.6,.0),(0,2.6,0)],[(0,1,2,3) if q>0 else(3,2,1,0)],[b.slot(f)]); b.raw([(0,2.6,0),(q*X,2.6,0),(q*X,3.0,14),(0,3.0,14)],[(0,1,2,3) if q>0 else(3,2,1,0)],[b.slot(w)])
