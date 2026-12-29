@@ -1,5 +1,5 @@
 // The way through the app: five places, and one Content page where everything moves from Write to Post. The same for all kinds of content.
-import { act, call, h, icon, tabline, toast, working } from "./common.js";
+import { act, call, h, icon, plain, tabline, toast, working } from "./common.js";
 import { awayRow, erase, hideIdea, putAway } from "./archive.js";
 import { TYPE, fill, newItem, planForm } from "./calendar.js";
 import { day, editor, filmView, guide, hooksView, ideaRow, nameOf, next, plus, today, total } from "./reels.js";
@@ -35,9 +35,9 @@ const reelState = (r, page) => {
 const postState = (p) => (p.status === "plan" ? ["Planned", ""] : p.render === "failed" ? ["Could not be made", "bad"] : p.render !== "ready" ? ["Being made", ""] : p.status === "check" ? (p.warn.length ? ["Look closely", "todo"] : ["Check it", "ok"]) : p.status === "posted" ? ["Posted", "ok"] : p.sent ? ["In Marketing Hub", "ok"] : p.client_state === "change" ? ["Client asked for a change", "todo"] : ["Ready", "ok"]);
 export function things(s) {
   return [
-    ...s.reels.map((r) => ({ key: `r${r.id}`, type: "reel", title: r.topic, date: r.stage === "posted" ? "" : r.date, spare: !!r.buffer && r.stage !== "posted", page: r.page, stage: reelStage(r), done: r.stage === "posted", raw: r, state: (at) => reelState(r, at), job: `reel:${r.id}`,
+    ...s.reels.map((r) => ({ key: `r${r.id}`, type: "reel", title: plain(r.topic), date: r.stage === "posted" ? "" : r.date, spare: !!r.buffer && r.stage !== "posted", page: r.page, stage: reelStage(r), done: r.stage === "posted", raw: r, state: (at) => reelState(r, at), job: `reel:${r.id}`,
       on: (at) => (at === "shots" ? r.script && r.way !== "voice" && ["scripted", "approved"].includes(r.stage) && (r.shots || toFilm(r)) : at === reelStage(r) && !(r.stage === "posted" && r.views != null)) })),
-    ...s.posts.map((p) => ({ key: `p${p.id}`, type: p.type, title: p.title, date: p.status === "posted" ? "" : p.due, spare: false, stage: postStage(p), done: p.status === "posted", raw: p, state: () => postState(p), job: `post:${p.id}`, on: (at) => at === postStage(p) && p.status !== "posted" })),
+    ...s.posts.map((p) => ({ key: `p${p.id}`, type: p.type, title: plain(p.title), date: p.status === "posted" ? "" : p.due, spare: false, stage: postStage(p), done: p.status === "posted", raw: p, state: () => postState(p), job: `post:${p.id}`, on: (at) => at === postStage(p) && p.status !== "posted" })),
   ];
 }
 const listOf = (s, at) => things(s).filter((x) => x.on(at)).sort((a, b) => a.spare - b.spare || a.done - b.done || (a.date || "9").localeCompare(b.date || "9") || a.key.localeCompare(b.key, "en", { numeric: true }));
@@ -160,7 +160,7 @@ export function homeView(c) {
     h("div", { className: "home" }, h("div", null, hero,
       h("section", { className: "week" }, h("div", { className: "head" }, h("h2", { className: "grow" }, "Next 7 days"), h("button", { className: "btn link", onclick: () => c.go("plan") }, "Open calendar")), h("div", { className: "strip" }, Array.from({ length: 7 }, (_, i) => slot(plus(now, i), i)))),
       rest.length ? h("section", { className: "rows" }, h("h2", null, "After that"), rest.slice(0, 5).map(line), rest.length > 5 ? h("div", { className: "row" }, h("button", { className: "btn link", onclick: () => c.go("content") }, `See all ${open.length}`)) : null) : null),
-    h("div", null, h("section", { className: "card" }, h("h2", null, `${posted} of ${s.profile.weekly} posted this week`), c.goalBar(posted, s.profile.weekly)),
+    h("div", null, quickIdea(c), h("section", { className: "card" }, h("h2", null, `${posted} of ${s.profile.weekly} posted this week`), c.goalBar(posted, s.profile.weekly)),
       !s.brand.ready || film.length > 1 || late > 1 || views.length ? h("section", { className: "card" }, h("h2", null, "Also waiting"),
         s.brand.ready ? null : note("Finish the brand", `Still needed: ${s.brand.steps.filter((x) => !x.ok).map((x) => x.need.toLowerCase()).join(", ")}.`, "Open", () => c.go("brand")),
         film.length > 1 ? note("Film these together", `${left} shots left in ${film.length} Reels.`, "Open", () => c.go("shots/together")) : null,
@@ -174,6 +174,11 @@ function ownIdea(c) {
   const { s } = c, box = h("textarea", { rows: 3, maxLength: 2000, placeholder: "Write it any way you like, in Hindi or English. Rough is fine.", ariaLabel: "Your own idea" });
   return h("section", { className: "card" }, h("h2", null, "Your own idea"), h("p", { className: "soft" }, s.ai ? "Claude works out what you mean and gives you three ways to make it." : "Claude is off. Your idea is saved, and Claude can think about it later."), box,
     h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { if (!box.value.trim()) return box.focus(); await call(`/api/profiles/${s.profile.id}/thoughts`, { text: box.value }); box.blur(); await c.refresh(true); }) }, s.ai ? "Think about it" : "Save it")));
+}
+/** An idea is worth writing down the moment it comes, so Home has a place for it too. */
+function quickIdea(c) {
+  const { s } = c, box = h("textarea", { rows: 2, maxLength: 2000, placeholder: "One rough line is enough, Hindi or English", ariaLabel: "Your idea" });
+  return h("section", { className: "card" }, h("h2", null, "Got an idea?"), box, h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { if (!box.value.trim()) return box.focus(); await call(`/api/profiles/${s.profile.id}/thoughts`, { text: box.value }); box.value = ""; box.blur(); toast(s.ai ? "Saved. Claude is thinking about it." : "Saved in Ideas."); await c.go("ideas"); await c.refresh(true); }) }, s.ai ? "Think about it" : "Save it")));
 }
 /** One own idea, with what Claude made of it. */
 function thought(c, t) {

@@ -26,7 +26,7 @@ export function productsCard(c) {
 export function planView(c) {
   const { s } = c, id = s.profile.id, all = s.plan.items, on = all.filter((x) => x.on), off = all.filter((x) => !x.on);
   const set = (key, b, text) => act(async () => { await call(`/api/profiles/${id}/day`, { key, ...b }); await c.refresh(true); if (text) toast(text); });
-  const toProducts = () => { c.go("brand"); document.getElementById("b-products")?.scrollIntoView({ block: "start" }); };
+  const toProducts = () => c.go("brand/products");
   const when = (x) => `${day(x.date)}${x.or ? ` or ${day(x.or)}` : ""}`;
   const status = (x) => {
     const p = x.post;

@@ -1,4 +1,4 @@
-import { BLANK, WORK, act, call, calm, h, icon, mmss, send, toast, usd, useLine, working } from "./common.js";
+import { BLANK, WORK, act, call, calm, h, icon, mmss, send, toast, usd, useLine, working, plain } from "./common.js";
 import { hideIdea } from "./archive.js";
 import { five } from "./learn.js";
 import { newItem, schedule, sentLine } from "./calendar.js";
@@ -52,7 +52,7 @@ let part = "script", order = "film";
 export const setPart = (p) => { part = p; };
 /** When work ends, the open Reel shows the part its next step is about. The voice stays, so it can be listened to. */
 export const toNext = (c, r) => { const n = next(c, r); if (n?.tab && part !== "voice") part = n.tab; return n; };
-export const ideaRow = (c, x) => h("div", { className: "row off away" }, h("span", { className: "grow" }, h("b", null, x.topic), h("span", { className: "soft small block" }, x.why)), h("button", { className: "btn", onclick: () => newItem(c, "", x) }, "Use it"), h("button", { className: "btn link", ariaLabel: `Archive the idea: ${x.topic}`, onclick: hideIdea(c, x.topic) }, "Archive"));
+export const ideaRow = (c, x) => h("div", { className: "row off away" }, h("span", { className: "grow" }, h("b", null, plain(x.topic)), h("span", { className: "soft small block" }, x.why)), h("button", { className: "btn", onclick: () => newItem(c, "", x) }, "Use it"), h("button", { className: "btn link", ariaLabel: `Archive the idea: ${x.topic}`, onclick: hideIdea(c, x.topic) }, "Archive"));
 // ---------- filming several in one sitting ----------
 /** Some shots have a part in another setup too. */
 const both = (a) => (a.length ? h("p", { className: "warn small" }, `Part of this shot is filmed in: ${a.map((x) => x.name).join(", ")}. Tick it when both are done.`) : null);
@@ -65,7 +65,7 @@ export function filmView(c) {
   const key = `${s.profile.id}:${on}`, load = async () => { try { const plan = on.length ? await call(`/api/profiles/${s.profile.id}/film`, { ids: on }) : null; if (film.key === key) film = { key, plan, error: "" }; } catch (e) { film = { key, plan: null, error: e.message }; } };
   if (film.key !== key) { film = { key, plan: null, error: "" }; openAt = null; void load().then(() => c.route[1] === "together" && c.draw()); }
   const pick = (id, yes) => { localStorage[slot] = JSON.stringify(yes ? [...on, id] : on.filter((x) => x !== id)); c.draw(); };
-  const info = (r) => h("span", { className: "grow" }, r.topic, h("span", { className: "soft small block" }, [page(r.page), r.buffer ? "Spare Reel" : r.date ? day(r.date) : "No date", r.shots ? (r.done === r.shots ? "All shots filmed" : r.done ? `${r.shots - r.done} of ${r.shots} shots left` : `${r.shots} shots`) : ""].filter(Boolean).join(", ")));
+  const info = (r) => h("span", { className: "grow" }, plain(r.topic), h("span", { className: "soft small block" }, [page(r.page), r.buffer ? "Spare Reel" : r.date ? day(r.date) : "No date", r.shots ? (r.done === r.shots ? "All shots filmed" : r.done ? `${r.shots - r.done} of ${r.shots} shots left` : `${r.shots} shots`) : ""].filter(Boolean).join(", ")));
   const P = film.plan, shots = P ? [...new Map(P.setups.flatMap((u) => u.shots.map((x) => [`${u.reel}-${x.n}`, x]))).values()] : [], done = shots.filter((x) => x.done).length, need = P ? [["Props", P.props], ["Clothes", P.wardrobe], ["Kit", P.kit]].filter(([, a]) => a.length) : [];
   const now = P ? P.setups.findIndex((u) => u.shots.some((x) => !x.done)) : -1, at = openAt ?? now;
   return [has.length ? h("section", { className: "card" }, h("h2", null, "Which Reels do you film today?"), has.map((r) => h("label", { className: "row tick off" }, h("input", { type: "checkbox", checked: on.includes(r.id), onchange: (e) => pick(r.id, e.target.checked) }), info(r)))) : null,
@@ -110,7 +110,7 @@ export function editor(c, id) {
   const can = [true, !!r.script, !!(r.way || r.video), made || KEYS.indexOf(r.stage) >= 4, r.stage === "posted"], named = { score: 0, script: 0, shots: 1, voice: 1, edit: 2, post: 3, details: 3, results: 4 }[part] ?? 0, seen = can[named] ? named : 0;
   if (seen !== named) part = "script"; else if (seen === 1) part = second;
   const score = scorePart(c, r, save, !!j?.busy), info = [page(r.page), r.buffer ? "Spare Reel" : r.date ? day(r.date) : "No date", r.script ? nameOf(r) : ""].filter(Boolean).join(", ");
-  return [h("div", { className: "titled" }, h("h2", { className: "open-title" }, r.topic), h("p", { className: "soft small" }, info)),
+  return [h("div", { className: "titled" }, h("h2", { className: "open-title" }, plain(r.topic)), h("p", { className: "soft small" }, info)),
     guide(stepsOf(r), at, (i) => (can[i] ? () => { part = STEP[i]; c.draw(); } : null), seen,
       j ? working(c, `reel:${id}`) : null, j?.busy ? null : n?.choose ? [h("h2", null, "How will you make it?"), h("div", { className: "ways" }, n.choose.map((x) => h("button", { className: "btn", onclick: act(x.run) }, h("b", null, x.t), h("span", { className: "soft small block" }, x.why))))]
         : n ? [n.hint ? h("p", null, n.hint) : null, h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(n.run) }, n.text), n.also ? h("button", { className: "btn", onclick: act(n.also.run) }, n.also.text) : null)] : h("p", null, "All steps are done. The next scripts learn from these numbers."),

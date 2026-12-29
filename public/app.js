@@ -1,5 +1,5 @@
 import { archiveView, putAway } from "./archive.js";
-import { brandView, brandSteps, pickFile, thumbUrl } from "./brand.js";
+import { brandView, brandSteps, pickFile, toStep, thumbUrl } from "./brand.js";
 import { TYPE, calendarView, hubCard, newItem, schedule, sentLine } from "./calendar.js";
 import { BAR, MENU, SETUP, contentHead, counts, follow, ideasView, isKey, isList, land, listPage, pages, partFor, sectionOf, things, homeView } from "./desk.js";
 import { learnView } from "./learn.js";
@@ -91,7 +91,7 @@ const ctx = () => ({ s, route, refresh, go, draw, openDialog, closer, dlg: () =>
   sure: (title, text, yes, fn) => openDialog(h("h2", null, title), h("p", null, text), h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(async () => { await fn(); dlg?.close(); }) }, yes), h("button", { className: "btn", onclick: () => dlg.close() }, "Cancel"))),
   needClaude: (what) => openDialog(h("h2", null, `${what} needs Claude`), h("p", null, "Everything already learned still works without it. Turn Claude on in Settings when you want new writing."), h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(settings) }, "Open Settings"), closer())) });
 function answerView() {
-  if (!s.brand.ready) return [h("section", { className: "card ask" }, h("h1", { className: "q" }, "First, let us know this brand"), h("p", { className: "soft" }, "Without these five things every post would look like anyone's. So no post is made until they are here."), brandSteps(ctx(), (k) => { go("brand"); document.getElementById("b-" + k)?.scrollIntoView({ block: "start" }); }), h("button", { className: "btn main", onclick: () => go("brand") }, "Set up the brand"))];
+  if (!s.brand.ready) return [h("section", { className: "card ask" }, h("h1", { className: "q" }, "First, let us know this brand"), h("p", { className: "soft" }, "Without these five things every post would look like anyone's. So no post is made until they are here."), brandSteps(ctx(), (k) => toStep(ctx(), k)), h("button", { className: "btn main", onclick: () => go("brand") }, "Set up the brand"))];
   const q = s.questions[0], left = s.questions.length;
   const out = [working("busy")];
   if (q) {
@@ -206,7 +206,8 @@ function editView(p) {
 // ---------- Results ----------
 function resultsView() {
   const w = s.weeks, now = w.at(-1).count, goal = s.profile.weekly, max = Math.max(goal, ...w.map((x) => x.count)), posted = s.posts.filter((x) => x.status === "posted").sort((a, b) => (b.posted_at > a.posted_at ? 1 : b.posted_at < a.posted_at ? -1 : b.id - a.id));
-  const withViews = posted.filter((x) => x.views != null).length;
+  const withViews = posted.filter((x) => x.views != null).length, live = s.reels.some((r) => r.stage === "posted");
+  if (!posted.length && !live && !w.some((x) => x.count)) return [h("section", { className: "card empty" }, h("span", { className: "glyph" }, icon("results")), h("h2", null, "Nothing posted yet"), h("p", { className: "soft" }, "Post something and press I posted it. A few days later add the views, and this page shows what to make more of."), h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => go("publish") }, "See what is ready")))];
   return [
     h("section", { className: "card" }, h("p", { className: "soft" }, "Posted this week"), h("p", null, h("span", { className: "big" }, now), h("span", { className: "soft" }, ` of ${goal}`), now >= goal ? h("span", { className: "ok" }, "  Goal reached") : null), goalBar(now, goal), pages(s).length ? h("p", { className: "soft small" }, `Reels live: ${pages(s).map((p) => `${p.name} ${p.posted}/${p.all}`).join(", ")}`) : null,
       h("div", { className: "weeks", role: "img", ariaLabel: "Posts in each of the last 8 weeks: " + w.map((x) => x.count).join(", ") }, w.map((x, i) => h("div", { className: i === 7 ? "now" : "" }, h("span", null, x.count), h("i", { style: { height: `${(x.count / max) * 72}px` } })))), h("p", { className: "soft small" }, "Last 8 weeks. This week is on the right.")),

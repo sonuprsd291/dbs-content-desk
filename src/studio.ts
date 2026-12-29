@@ -158,7 +158,7 @@ export function studioScene(l: Look, b: Brand, f: Floor, id: string, x: Scene, l
     }).join("\n");
     return done(html);
   }
-  const rows = x.rows.map((y, i) => ({ ...y, i, t: i || !["chat", "cards", "flow", "compare", "list"].includes(x.kind) ? at(y.line, i) : Math.min(x.title ? 0.35 : 0.06, at(y.line, i)) })); // without a headline the first thing is there at once, so no scene begins empty
+  const rows = x.rows.map((y, i) => ({ ...y, i, t: i || !(["chat", "cards", "flow", "compare", "list"].includes(x.kind) || x.act === "break") ? at(y.line, i) : Math.min(x.title ? 0.35 : 0.06, at(y.line, i)) })); // without a headline the first thing is there at once, so no scene begins empty
   // Labels that follow each other in one place each stay long enough to be read.
   if (x.kind === "act" && ["crowd", "target", "ring"].includes(x.act ?? "") && rows.length > 1) {
     const gap = Math.min(0.8, Math.max(0, len - 0.6) / rows.length); rows[0].t = Math.min(rows[0].t, 0.06);

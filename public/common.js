@@ -12,6 +12,8 @@ export function h(tag, props, ...kids) {
   return e;
 }
 /** Tabs under a page title. items: [key, text, number]. `live` keeps the numbers up to date. */
+/** A title for people to read: a blank that is still to be filled shows as a line, not as an instruction. */
+export const plain = (t) => String(t ?? "").replace(/\[ADD:[^\]]*\]?/gi, "____").trim();
 export const tabline = (label, items, on, go, live) => h("nav", { className: "tabline", ariaLabel: label }, items.map(([k, t, n]) => h("button", { type: "button", ariaCurrent: on === k ? "page" : null, onclick: () => go(k) }, t, n == null ? null : (() => { const e = h("span", { className: "n", hidden: !n }, n); if (live) e.dataset.n = k; return e; })())));
 const ICONS = {
   home: "M4 11l8-7 8 7v9h-5.500v-5.500h-5V20H4z", content: "M7 7h10v13H7zM10 3.500h10V17M4 9v11", plus: "M12 5v14M5 12h14", more: "M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z", reel: "M7 3h10v18H7zM10.500 9.500v5l4-2.500z", carousel: "M4 6h11v12H4zM18 7.500v9M21 9v6", picture: "M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9h.01", story: "M7 3h10v18H7zM10 6h4", text: "M5 6h14M5 10.500h14M5 15h9", video: "M3 6h18v12H3zM10 9.500v5l4.500-2.500z",

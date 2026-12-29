@@ -1,11 +1,15 @@
 import { productsCard } from "./plan.js";
-import { act, call, h, icon, send, toast } from "./common.js";
+import { act, call, h, icon, send, toast, tabline } from "./common.js";
 const enc = encodeURIComponent;
+/** The Brand page in four parts, and in which one each step is. */
+const TABS = [["", "Look"], ["media", "Photos and clips"], ["people", "Customers"], ["products", "Products"]], WHERE = { look: "", folder: "media", shoot: "media", refs: "media", done: "media", audience: "people", niche: "people", products: "products" };
+/** Opens the part of the Brand page where this step is. */
+export const toStep = async (c, k) => { await c.go(WHERE[k] ? `brand/${WHERE[k]}` : "brand"); document.getElementById("b-" + k)?.scrollIntoView({ block: "start" }); };
 const NAMES = { look: "Logo and design", folder: "Photos and clips", refs: "Reference folder", audience: "Who it is for", niche: "What you do" };
 export const thumbUrl = (id, f) => `/api/folder/thumb?profile=${id}&f=${enc(f)}`;
 
-export function brandSteps(c, onpick) {
-  return h("ul", { className: "need" }, c.s.brand.steps.map((x) => h("li", { className: x.ok ? "ok" : "" }, h("button", { type: "button", onclick: () => onpick(x.key) }, h("i", null, x.ok ? icon("check") : null), h("b", null, NAMES[x.key]), h("span", null, x.ok ? "Done" : x.need)))));
+export function brandSteps(c, onpick, open) {
+  return h("ul", { className: "need" }, c.s.brand.steps.filter((x) => !open || !x.ok).map((x) => h("li", { className: x.ok ? "ok" : "" }, h("button", { type: "button", onclick: () => onpick(x.key) }, h("i", null, x.ok ? icon("check") : null), h("b", null, NAMES[x.key]), h("span", null, x.ok ? "Done" : x.need)))));
 }
 
 /** Choose one photo or clip from the content folder. */
@@ -42,14 +46,14 @@ function shootCard(c) {
 
 let sample = null, sampleFor = 0;
 export function brandView(c) {
-  const { s } = c, p = s.profile, id = p.id, step = (k) => s.brand.steps.find((x) => x.key === k);
+  const { s } = c, p = s.profile, id = p.id, tab = TABS.some(([k]) => k === c.route[1]) ? c.route[1] : "", step = (k) => s.brand.steps.find((x) => x.key === k);
   if (sampleFor !== id) { sample = null; sampleFor = id; }
   const steps = h("div"), marks = {};
   // Ticks update in place, so nothing jumps while someone is typing.
-  const paint = () => { steps.replaceChildren(brandSteps(c, (k) => document.getElementById("b-" + k)?.scrollIntoView({ block: "start", behavior: "smooth" }))); for (const x of c.s.brand.steps) if (marks[x.key]) { marks[x.key].className = x.ok ? "ok small" : "warn"; marks[x.key].textContent = x.ok ? "Done" : x.need; } go.hidden = !c.s.brand.ready; };
+  const paint = () => { steps.replaceChildren(brandSteps(c, (k) => toStep(c, k), true)); for (const x of c.s.brand.steps) if (marks[x.key]) { marks[x.key].className = x.ok ? "ok small" : "warn"; marks[x.key].textContent = x.ok ? "Done" : x.need; } go.hidden = !c.s.brand.ready; };
   const save = async (b, redraw) => { await call(`/api/profiles/${id}/brand`, b); await c.refresh(!!redraw); if (!redraw) { c.s = (await call(`/api/state?profile=${id}`)); paint(); } };
   const text = (k, label, hint, rows, help) => h("label", { className: "field" }, h("span", null, label), help ? h("small", { className: "soft" }, help) : null, h(rows ? "textarea" : "input", { ...(rows ? { rows } : { type: "text" }), value: p[k] ?? "", placeholder: hint ?? "", onchange: async (e) => { try { await save({ [k]: e.target.value }); toast("Saved."); } catch (x) { toast(x.message); } } }));
-  const card = (k, title, why, ...kids) => h("section", { className: "card", id: "b-" + k }, h("div", { className: "row" }, h("h2", { className: "grow" }, title), marks[k] = h("span")), h("p", { className: "soft" }, why), ...kids);
+  const card = (k, title, why, ...kids) => WHERE[k] === tab && h("section", { className: "card", id: "b-" + k }, h("div", { className: "row" }, h("h2", { className: "grow" }, title), marks[k] = h("span")), h("p", { className: "soft" }, why), ...kids);
   const pickUp = (kind, label, accept, after) => { const f = h("input", { type: "file", accept, hidden: true, onchange: act(async () => { const x = f.files[0]; if (!x) return; b.textContent = "Reading it..."; try { const r = await send(`/api/brandfile?profile=${id}&kind=${kind}&name=${enc(x.name)}`, x); after?.(r); sample = null; await c.refresh(true); } finally { b.textContent = label; f.value = ""; } }) }), b = h("button", { className: "btn", type: "button", onclick: () => f.click() }, label); return h("span", null, b, f); };
   const pic = (v, dark) => (v ? h("img", { className: "logo" + (dark ? " dark" : ""), src: "/brandfile/" + JSON.parse(v).f, alt: "Logo" }) : null);
   const found = JSON.parse(p.found || "[]");
@@ -61,7 +65,9 @@ export function brandView(c) {
   const opens = (what, there) => (there ? h("button", { className: "btn", type: "button", onclick: act(() => call(`/api/profiles/${id}/open`, { what })) }, "Open folder") : null);
   const go = h("section", { className: "card" }, h("h2", null, "The brand is ready"), h("p", { className: "soft" }, "Your customers' questions are waiting in Ideas, under Questions."), h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => c.go("answer") }, "Answer a question")));
 
-  const out = [h("h1", null, "Brand"), h("section", { className: "card" }, h("p", null, "Every post is made from what is on this page. No post is made until all five are done."), steps), go,
+  const left = s.brand.steps.filter((x) => !x.ok).length;
+  const out = [h("h1", null, "Brand"), left ? h("section", { className: "card" }, h("h2", null, left === 1 ? "One thing left" : `${left} things left`), h("p", { className: "soft" }, "Every post is made from what is here, so no post is made until all five are done."), steps, go) : null,
+    tabline("Brand", TABS, tab, (k) => c.go(k ? "brand/" + k : "brand")),
     card("look", NAMES.look, "Used on every slide and reel.",
       h("div", { className: "row" }, pic(p.logo), pickUp("logo", p.logo ? "Change logo" : "Add logo", ".png,.svg,.jpg,.jpeg,.webp,.pdf"), p.logo ? null : h("label", { className: "row" }, h("input", { type: "checkbox", checked: !!p.nologo, onchange: act(async (e) => { await save({ nologo: e.target.checked }, true); }), style: { width: "22px", height: "22px" } }), h("span", null, "No logo, use the name"))),
       p.logo ? h("div", { className: "row" }, pic(p.logo_dark, true), pickUp("logo_dark", p.logo_dark ? "Change light logo" : "Add light logo for dark backgrounds", ".png,.svg,.webp")) : null,
@@ -74,7 +80,7 @@ export function brandView(c) {
     card("folder", NAMES.folder, "A folder on this Mac. Your files in it are never changed. Folders named Reference or Storyboard are skipped, so other people's posts and sketches never get into yours.",
       p.folder ? h("p", { className: "path" }, p.folder) : null, p.folder ? h("p", null, `${s.brand.photos} photos and ${s.brand.clips} clips`) : null,
       h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { toast("Choose the folder in the Mac window."); const x = await call(`/api/profiles/${id}/folder`, {}); if (!x.cancelled) toast(`Found ${x.photos} photos and ${x.clips} clips.`); await c.refresh(true); }) }, p.folder ? "Change folder" : "Choose folder"), opens("folder", p.folder))),
-    shootCard(c),
+    tab === "media" ? shootCard(c) : null,
     card("refs", `${NAMES.refs}${refs.length ? ` (${refs.length})` : ""}`, "The folder where you save Reels you like. New ones are studied by themselves, and your scripts and editing style learn from them. The videos stay on this computer.",
       p.refs_folder ? h("p", { className: "path" }, p.refs_folder) : null,
       h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { toast("Choose the folder in the Mac window."); const x = await call(`/api/profiles/${id}/refsfolder`, {}); if (!x.cancelled) toast("Saved. New Reels are picked up within a minute."); await c.refresh(true); }) }, p.refs_folder ? "Change folder" : "Choose folder"), h("button", { className: "btn", type: "button", onclick: () => c.go("learn") }, refs.length ? "See what was learned" : "Or paste a link"), opens("refs", p.refs_folder))),
@@ -84,7 +90,7 @@ export function brandView(c) {
       text("audience", "Who are they?", "Clinic owners in Delhi who get walk-ins but no online bookings", 2), text("pains", "What worries them before they buy?", "They paid an agency before and got nothing", 3), text("cta", "What should they do after watching?", "Send a message with the word PRICE")),
     card("niche", NAMES.niche, "Each customer question becomes something you answer in Ideas, under Questions.",
       text("niche", "What exactly do you do?", "SEO and Meta ads for clinics", 2), text("offers", "What do you sell?", "", 2), text("asks", "What do customers ask you?", "How much does it cost?\nHow long does it take?", 6, "One question on each line, in their words."),
-      text("voice", "How do you speak?", "Short sentences, like on a call", 3), text("avoid", "Words to avoid", "guaranteed, cheapest"), text("handle", "Instagram name", "without the @"), text("website", "Website", "example.com")), productsCard(c)];
+      text("voice", "How do you speak?", "Short sentences, like on a call", 3), text("avoid", "Words to avoid", "guaranteed, cheapest"), text("handle", "Instagram name", "without the @"), text("website", "Website", "example.com")), tab === "products" ? productsCard(c) : null];
   paint();
-  return out;
+  return out.filter(Boolean);
 }

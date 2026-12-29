@@ -1,4 +1,4 @@
-import { act, call, h, tabline, toast, working } from "./common.js";
+import { act, call, h, tabline, toast, working, plain } from "./common.js";
 import { planView } from "./plan.js";
 import { nameOf, newReel, today } from "./reels.js";
 
@@ -52,7 +52,7 @@ function clientsView(c) {
 function items(c) {
   const { s } = c;
   return [
-    ...s.reels.filter((r) => !r.buffer || r.stage === "posted").map((r) => ({ type: "reel", title: r.topic, date: r.stage === "posted" ? r.posted_at : r.date, state: nameOf(r), done: r.stage === "posted", ready: ["edited", "scheduled"].includes(r.stage), sent: r.sent, open: () => c.go(`open/r${r.id}`), move: (date) => call(`/api/reels/${r.id}`, { date }) })),
+    ...s.reels.filter((r) => !r.buffer || r.stage === "posted").map((r) => ({ type: "reel", title: plain(r.topic), date: r.stage === "posted" ? r.posted_at : r.date, state: nameOf(r), done: r.stage === "posted", ready: ["edited", "scheduled"].includes(r.stage), sent: r.sent, open: () => c.go(`open/r${r.id}`), move: (date) => call(`/api/reels/${r.id}`, { date }) })),
     ...s.posts.map((p) => ({ type: p.type, title: p.title, date: p.status === "posted" ? p.posted_at : p.due, state: { plan: s.jobs[`post:${p.id}`]?.busy ? "Being written" : "Planned", check: p.render === "ready" ? "Check it" : p.render === "failed" ? "Could not be made" : "Being made", kept: "Ready", posted: "Posted" }[p.status], done: p.status === "posted", ready: p.status === "kept", sent: p.sent, open: () => c.go(`open/p${p.id}`), move: (due) => call(`/api/posts/${p.id}`, { due }) })),
     ...s.hub.posts.map((x) => ({ type: "hub", title: x.text || "Post in Marketing Hub", date: x.date, state: `Marketing Hub${x.status ? `, ${x.status.replace(/_/g, " ")}` : ""}`, done: x.status === "published", open: () => c.openDialog(h("h2", null, long(x.date)), h("p", { className: "caption" }, x.text), h("p", { className: "soft" }, "This post lives in Marketing Hub. Change it there."), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.dlg().close() }, "Close"))) })),
   ];
