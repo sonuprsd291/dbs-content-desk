@@ -230,8 +230,8 @@ function resultRow(p) {
 
 // ---------- Profiles and settings ----------
 function openDialog(...kids) {
-  dlg?.remove();
-  const me = dlg = h("dialog", { onclose: () => me.remove(), onclick: (e) => e.target === me && me.close() }, h("div", null, ...kids));
+  const still = !!dlg?.open; dlg?.remove(); // another part of an open window does not fade in again
+  const me = dlg = h("dialog", { className: still ? "still" : "", onclose: () => me.remove(), onclick: (e) => e.target === me && me.close() }, h("div", null, ...kids));
   document.body.append(dlg); dlg.showModal();
 }
 const closer = () => h("button", { className: "btn", onclick: () => dlg.close() }, "Close");

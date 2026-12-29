@@ -79,7 +79,7 @@ export function startView(c) {
   };
   show();
   const fresh = last !== step; last = step;
-  const el = h("main", { className: "start" + (fresh ? " enter" : ""), }, h("section", { className: "starthalf" },
+  const el = h("main", { className: "start" + (fresh && !document.hidden ? " enter" : "") }, h("section", { className: "starthalf" },
     h("header", null, h("span", { className: "mark" }, mark()), n < 0 ? h("b", null, "Content Desk") : h("div", { className: "bars", role: "progressbar", ariaLabel: "Setup", ariaValueMin: 1, ariaValueMax: steps.length, ariaValueNow: n + 1 }, steps.map((_, i) => h("i", { className: i <= n ? "on" : "" }))),
       n >= 0 ? h("button", { className: "btn link", type: "button", onclick: act(async () => { if (at.more && !at.id && s.profile) { write(null); v = null; return c.refresh(true); } await back(); }) }, at.more && !at.id ? "Cancel" : "Back") : null),
     (VIEW[step] ?? VIEW.hello)()), stage);
