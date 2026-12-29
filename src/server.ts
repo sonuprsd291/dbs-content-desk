@@ -20,6 +20,7 @@ import * as R from "./reels.ts";
 import * as C from "./content.ts";
 import * as A from "./archive.ts";
 import * as F from "./folders.ts";
+import * as S from "./shoot.ts";
 import { addPhoto, otherLists, photoList } from "./photos.ts";
 import * as H from "./hub.ts";
 import { syncAll } from "./link.ts";
@@ -126,10 +127,12 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
     like: questions[0] ? closeRefs(p.id, questions[0].text, 1)[0] ?? null : null,
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
-    hub: { on: H.hubOn(), linked: !!p.hub_id, look: H.lookOnly(), ...H.hubCalendar(p) }, weeks, themes: goodThemes(p.id), reels: R.reelCards(p.id), skills: L.skillsOf(p.id), jobs: L.jobsOf(), results: L.results(p.id),
-    reel: reel ? R.reelFull(reel) : null, ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(),
+    hub: { on: H.hubOn(), linked: !!p.hub_id, look: H.lookOnly(), ...H.hubCalendar(p) }, weeks, themes: goodThemes(p.id), reels: await Promise.all(R.reelCards(p.id).map(async (x) => ({ ...x, found: lies(await found(x)) }))), skills: L.skillsOf(p.id), jobs: L.jobsOf(), results: L.results(p.id),
+    reel: reel ? { ...R.reelFull(reel), found: await found(reel) } : null, ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(),
   };
 }
+/** What lies in the folder of a video the person shoots. */
+const found = async (r: { id: number; way: string; stage: string }) => (r.way === "film" && r.stage !== "posted" ? S.look(r.id) : null), lies = (x: S.Found | null) => x && { there: x.there, n: x.n, copying: x.copying };
 const lanHost = () => Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal && /^(192\.168|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(i.address))?.address ?? "";
 
 function saveProfile(b: any, id?: number) {
@@ -230,12 +233,14 @@ async function clientRoutes(req: IncomingMessage, res: ServerResponse, url: URL)
   throw new Bad("Not found.", 404);
 }
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/, wayOf = (x: any) => (R.WAYS.includes(x.way) ? x.way as string : undefined);
+/** The last choice in a list is where the next video starts. */
+const lastWay = (p: any, list: { way?: string }[]) => { const x = list.findLast((x) => x.way); if (x) R.choseWay(p.id, x.way!); };
 async function newReels(p: any, b: any) {
-  const list = (Array.isArray(b.list) ? b.list : [b]).slice(0, 20).map((x: any) => ({ topic: str(x.topic, 300), skill_id: Number(x.skill_id) || null, ref_id: Number(x.ref_id) || null, page: str(x.page, 60), date: DATE.test(x.date ?? "") ? x.date : "", notes: str(x.notes, 2000) }));
+  const list = (Array.isArray(b.list) ? b.list : [b]).slice(0, 20).map((x: any) => ({ topic: str(x.topic, 300), skill_id: Number(x.skill_id) || null, ref_id: Number(x.ref_id) || null, page: str(x.page, 60), date: DATE.test(x.date ?? "") ? x.date : "", notes: str(x.notes, 2000), way: wayOf(x) }));
   if (!list.length || list.some((x: any) => !x.topic)) throw new Bad("Write the topic first.");
   if (b.write) await mustBeReady(p.id, true);
-  const ids = list.map((x: any) => R.addReel(p, x));
+  const ids = list.map((x: any) => R.addReel(p, x)); lastWay(p, list);
   if (b.write) await start(ids[0], "script", "");
   return { ids };
 }
@@ -259,6 +264,7 @@ async function editReel(r: any, action: string, b: any) {
   const id = r.id;
   if (b.script !== undefined) R.save(id, str(b.script, 20000));
   if (action === "video") return editVideo(r, b);
+  if (action === "shoot") return editShoot(r, b);
   if (action === "make") {
     if (!(b.step in R.LABEL)) throw new Bad("Unknown step.");
     await mustBeReady(r.profile_id, true);
@@ -297,9 +303,9 @@ async function editReel(r: any, action: string, b: any) {
   for (const [k, t] of [["skill_id", "skills"], ["ref_id", "refs"]]) if (b[k] !== undefined) { const v = Number(b[k]) || null; if (v && need(t, v).profile_id !== r.profile_id) throw new Bad("Not found.", 404); o[k] = v; }
   for (const k of ["views", "saves", "leads"]) if (b[k] !== undefined) o[k] = count(b[k]);
   if (b.way !== undefined) {
-    if (!["film", "voice"].includes(b.way)) throw new Bad("Choose how to make it.");
-    if (b.way === "film" && cur.video?.clips.some((c) => c.voice)) throw new Bad("Take the AI voice out first."); o.way = b.way;
-    if (b.way === "voice" && r.stage === "shot" && !cur.video?.clips.some((c) => c.voice)) o.stage = "approved"; // filmed, but the voice is still to come
+    if (!wayOf(b)) throw new Bad("Choose how to make it."); if (L.busy(`reel:${id}`)) throw new Bad("Wait until it is finished.");
+    if (b.way === "film" && R.aiVoice(cur.video)) throw new Bad("Take the AI voice out first."); o.way = b.way; R.choseWay(r.profile_id, b.way);
+    if (b.way === "voice" && r.stage === "shot" && !R.aiVoice(cur.video)) o.stage = "approved"; // filmed, but the voice is still to come
   }
   if (b.stage !== undefined) {
     const at = R.STAGES.indexOf(b.stage); if (at < 0) throw new Bad("Unknown stage.");
@@ -311,7 +317,25 @@ async function editReel(r: any, action: string, b: any) {
     o.stage = b.stage; o.posted_at = b.stage === "posted" ? r.posted_at || localDay(new Date()) : null;
   }
   patch("reels", id, o);
+  if (["way", "stage", "date", "topic"].some((k) => b[k] !== undefined)) await F.keepShoot(id); // the folder is there as soon as the script is approved
   return { ok: true };
+}
+/** The folder of a video the person shoots: open it, or edit what lies in it. */
+async function editShoot(r: any, b: any) {
+  const id = r.id, key = `reel:${id}`;
+  if (r.way !== "film") throw new Bad("This one is made with AI. Choose I shoot it first."); if (R.STAGES.indexOf(r.stage) < 2) throw new Bad("Approve the script first. Then the folder is made.");
+  if (b.open) {
+    const dir = await plain(() => F.openShoot(id)); if (!dir) throw new Bad("The folder could not be made.");
+    await media.sh("open", ["-a", "Finder", dir]); return { ok: true };
+  }
+  if (r.stage === "posted") throw new Bad("This one is already posted."); if (L.busy(key)) throw new Bad("Something is already being made for this Reel.");
+  await mustBeReady(r.profile_id, true);
+  const x = await S.look(id, true); if (!x?.there) throw new Bad("The folder is gone. Press Open the folder, and the app makes it again.");
+  if (x.copying) throw new Bad("Some files are still coming in. Wait a moment."); if (!x.n) throw new Bad("There is nothing new in the folder.");
+  if (!x.have.raw && !x.have.extra && !x.have.voice && !V.videoOf(r)?.clips.length) throw new Bad(`Put your clips in ${F.BINS.raw} first.`);
+  L.job(key, "Taking in what you shot", async () => {
+    try { await S.takeIn(id, L.step(key)); if (R.STAGES.indexOf(r.stage) < 3) patch("reels", id, { stage: "shot" }); await V.makeShot(id, S.extraOf(id), L.step(key)); } finally { R.settle(id); }
+  }); return { ok: true };
 }
 /** Cutting the filmed clips. It takes minutes, so it always runs in the background. */
 async function editVideo(r: any, b: any) {
@@ -319,7 +343,7 @@ async function editVideo(r: any, b: any) {
   if (b.open) return { url: await plain(() => V.openEditor(id)) };
   const then = (fn: () => Promise<any>) => async () => { try { await fn(); } finally { R.settle(id); } };
   if (L.busy(key)) throw new Bad("Something is already being made for this Reel.");
-  if (b.dropClip) { if (V.isVoice(id, Number(b.dropClip))) patch("reels", id, { way: "film" }); await V.dropClip(id, Number(b.dropClip)); R.settle(id); return { ok: true }; }
+  if (b.dropClip) { if (V.isVoice(id, Number(b.dropClip))) { patch("reels", id, { way: "film" }); R.choseWay(r.profile_id, "film"); } await V.dropClip(id, Number(b.dropClip)); R.settle(id); await F.keepShoot(id); return { ok: true }; }
   if (b.putBack) { await V.putBack(id, Number(b.putBack)); R.settle(id); return { ok: true }; }
   if (b.dropMusic) { await V.dropMusic(id); R.settle(id); return { ok: true }; }
   if (b.voice) {
@@ -330,8 +354,10 @@ async function editVideo(r: any, b: any) {
     if (!SERVICES[api].voices(one("SELECT language FROM profiles WHERE id=?", r.profile_id).language).some((x) => x[0] === name)) throw new Bad("Choose a voice.");
     const roles = rolesOf(text), ok = SERVICES[api].voices(one("SELECT language FROM profiles WHERE id=?", r.profile_id).language).map((x) => x[0]);
     const cast = roles.length ? Object.fromEntries(roles.map((x) => { const v = str(b.voice.cast?.[x] ?? name, 60); if (!ok.includes(v)) throw new Bad(`Choose a voice for ${x}.`); return [x, v]; })) : undefined;
-    L.job(key, cast ? "Making the voices" : "Making the voice", then(() => V.makeVoice(id, text, api, name, L.step(key), cast))); return { ok: true };
+    // It takes the place of a voice the person recorded. Their file stays in the folder and is found again when they go back to filming.
+    L.job(key, cast ? "Making the voices" : "Making the voice", then(async () => { const own = V.voiceApi(id) === "own" ? V.videoOf(r)?.clips.find((c) => c.voice)?.tidy?.file : ""; await V.makeVoice(id, text, api, name, L.step(key), cast); S.forgetVoice(id); if (own) await rm(path.join(V.dirOf(id), own), { force: true }); })); return { ok: true };
   }
+  if ((b.hear || b.again !== undefined || b.pace) && V.voiceApi(id) === "own") throw new Bad("This is your own voice. Record it again and put the new file in the folder.");
   if (b.hear) { L.job(key, "Listening to every line", () => V.checkVoice(id, L.step(key))); return { ok: true }; }
   if (b.again !== undefined) {
     const n = Number(b.again); if (!Number.isInteger(n) || n < 0) throw new Bad("Choose a line.");
@@ -347,7 +373,7 @@ async function editVideo(r: any, b: any) {
   await mustBeReady(r.profile_id, true);
   const how = str(b.how, 1000); if (b.how !== undefined && !how) throw new Bad("Say what should change.");
   if (how) insert(b.remember ? "lessons" : "asks", { profile_id: r.profile_id, text: how.slice(0, 400) });
-  L.job(key, "Reading your clips", then(() => V.make(id, how, L.step(key)))); return { ok: true };
+  L.job(key, "Reading your clips", then(() => (r.way === "film" && !how ? V.makeShot(id, S.extraOf(id), L.step(key)) : V.make(id, how, L.step(key))))); return { ok: true };
 }
 async function clipUpload(req: IncomingMessage, url: URL) {
   const r = need("reels", Number(url.searchParams.get("reel"))), name = str(url.searchParams.get("name"), 120), ext = path.extname(name).toLowerCase(), music = url.searchParams.get("kind") === "music";
@@ -452,10 +478,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       try { return json(res, { items: await C.planMix(p, types, n, str(b.focus, 300)) }); } catch (e) { throw new Bad(explain(e)); }
     }
     if (action === "items") {
-      const list = (Array.isArray(b.list) ? b.list : []).slice(0, 31).map((x: any) => ({ type: str(x.type, 20), topic: str(x.topic, 300), date: DATE.test(x.date ?? "") ? x.date : "", skill_id: Number(x.skill_id) || null, ref_id: Number(x.ref_id) || null }));
+      const list = (Array.isArray(b.list) ? b.list : []).slice(0, 31).map((x: any) => ({ type: str(x.type, 20), topic: str(x.topic, 300), date: DATE.test(x.date ?? "") ? x.date : "", skill_id: Number(x.skill_id) || null, ref_id: Number(x.ref_id) || null, way: x.type === "reel" ? wayOf(x) : undefined }));
       if (!list.length || list.some((x: any) => !x.topic)) throw new Bad("Write the topic first.");
       if (list.some((x: any) => x.type !== "reel" && !Object.hasOwn(C.TYPES, x.type))) throw new Bad("Unknown kind.");
-      return json(res, { items: C.addItems(p, list) });
+      lastWay(p, list); return json(res, { items: C.addItems(p, list) });
     }
     if (action === "late") return json(res, { moved: R.moveLate(id) });
     if (action === "week") { const n = Math.min(12, Math.max(1, Number(b.n) || 5)); try { return json(res, { picks: await R.weekPicks(p, n, str(b.focus, 300)) }); } catch (e) { throw new Bad(explain(e)); } }

@@ -75,6 +75,8 @@ export async function look(id: number, wait = false): Promise<Found | null> {
 }
 /** The clips that are only shown while somebody talks. */
 export const extraOf = (id: number) => takenOf(id).flatMap((t) => (t.bin === "extra" && t.clip !== undefined ? [t.clip] : []));
+/** An AI voice took its place. The recording counts as new when the person films again. */
+export const forgetVoice = (id: number) => { const list = takenOf(id); if (list.some((t) => t.bin === "voice")) keepTaken(id, list.filter((t) => t.bin !== "voice")); };
 
 /** Takes everything new into the app. What was taken is written down after every file, so a stopped job goes on where it was. */
 export async function takeIn(id: number, say: Say) {
