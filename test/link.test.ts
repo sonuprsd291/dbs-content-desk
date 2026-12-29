@@ -9,6 +9,9 @@ import path from "node:path";
 const calls: any[] = []; let requests: any[] = [], withSync = true, canWrite = true;
 const hub = http.createServer(async (req, res) => {
   let s = ""; for await (const c of req) s += c;
+  // Signing in: where it is, this app introduces itself, and it gets its pass.
+  const at = `http://${req.headers.host}`, page: Record<string, unknown> = { "/.well-known/oauth-authorization-server": { authorization_endpoint: `${at}/ask`, token_endpoint: `${at}/token`, registration_endpoint: `${at}/new` }, "/new": { client_id: "c" }, "/token": { access_token: "a", refresh_token: "r", expires_in: 3600 } };
+  if (page[req.url!]) { res.writeHead(200, { "content-type": "application/json" }); return void res.end(JSON.stringify(page[req.url!])); }
   const m = JSON.parse(s || "{}"), a = m.params?.arguments, text = (v: unknown) => ({ content: [{ type: "text", text: JSON.stringify(v) }] });
   if (m.method === "tools/call") calls.push({ name: m.params.name, ...a });
   if (m.params?.name === "content_hub_sync" && a.taken) requests = requests.filter((r) => !a.taken.some((t: any) => t.id === r.id));
@@ -54,4 +57,9 @@ test("a connection that may only look says so, and sends nothing", async () => {
   H.leaveHub(); canWrite = false; writeFileSync(path.join(keys, "marketing-hub.json"), JSON.stringify({ client: "c", access: "a", refresh: "r", until: Date.now() + 3600_000 }));
   assert.equal(H.lookOnly(), false, "not claimed before the Hub has answered"); await H.hubCan(); assert.equal(H.lookOnly(), true);
   const n = calls.length; await assert.rejects(H.sendToHub({ hub_id: "client-a" }, { ref: "x", kind: "text", text: "Hi", date: "2099-01-01", time: "10:00", media: [] }), /connect again/); assert.equal(calls.length, n);
+});
+test("after signing in again the person comes back to the page they were on", async () => {
+  const signIn = async (from?: string) => { const u = new URL(await H.startHub(4310, from)); return H.finishHub(new URLSearchParams({ state: u.searchParams.get("state")!, code: "x" })); };
+  H.leaveHub(); assert.equal(H.hubOn(), false); assert.equal(await signIn("publish/r4"), "publish/r4"); assert.equal(H.hubOn(), true);
+  assert.equal(await signIn(), ""); for (const bad of ['"><script>', "//evil.example", "https://evil.example", "a b", "publish/r4/"]) assert.equal(await signIn(bad), "", bad);
 });

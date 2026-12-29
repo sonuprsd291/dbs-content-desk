@@ -20,13 +20,15 @@ const LOOK = "Marketing Hub lets this app look, but not send.", TICK = "On the H
 export function schedule(c, url, x) {
   const { s } = c;
   if (s.hub.on && s.hub.look) return c.openDialog(h("h2", null, "Connect once more"), h("p", null, LOOK), h("p", null, TICK), h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(connect) }, "Connect again"), h("button", { className: "btn", onclick: () => c.dlg().close() }, "Cancel")));
-  if (!s.hub.on || !s.hub.linked) return c.openDialog(h("h2", null, "Schedule and post"), h("p", null, s.hub.on ? `Link ${s.profile.name} to its Marketing Hub client first.` : "Marketing Hub posts to Facebook and Instagram for you. Connect it once."), h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(async () => { if (s.hub.on) { c.dlg().close(); return c.go("plan/clients"); } await connect(); }) }, s.hub.on ? "Choose the client" : "Connect Marketing Hub"), h("button", { className: "btn", onclick: () => c.dlg().close() }, "Cancel")));
+  if (!s.hub.on || !s.hub.linked) return c.openDialog(h("h2", null, !s.hub.on && s.hub.linked ? "Connect once more" : "Schedule and post"), h("p", null, s.hub.on ? `Link ${s.profile.name} to its Marketing Hub client first.` : s.hub.linked ? "Marketing Hub asks you to connect again. Then you come back here and choose the day and the time." : "Marketing Hub posts to Facebook and Instagram for you. Connect it once."), s.hub.on ? null : h("p", null, TICK), h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(async () => { if (s.hub.on) { c.dlg().close(); return c.go("plan/clients"); } await signIn(location.hash.slice(1)); }) }, s.hub.on ? "Choose the client" : "Connect Marketing Hub"), h("button", { className: "btn", onclick: () => c.dlg().close() }, "Cancel")));
   const d = h("input", { type: "date", min: today(), value: x.date && x.date >= today() ? x.date : plus(today(), 1) }), t = h("input", { type: "time", value: x.time || "19:00" });
   c.openDialog(h("h2", null, "Schedule and post"), h("div", { className: "two-in" }, h("label", { className: "field" }, h("span", null, "Date"), d), h("label", { className: "field" }, h("span", null, "Time (India)"), t)),
     h("p", { className: "soft" }, s.hub.media ? "It goes to Marketing Hub with its files. After you approve it there, it is posted at this time." : "For now only the words, date and time go to Marketing Hub. Add the picture or video there, then approve it."),
     h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(async () => { await call(url, { date: d.value, time: t.value }); c.dlg().close(); await c.refresh(true); }) }, x.sent ? "Send again" : "Send to Marketing Hub"), h("button", { className: "btn", onclick: () => c.dlg().close() }, "Cancel")));
 }
-export const connect = async () => { location.href = (await call("/api/hub/connect", {})).url; };
+/** `from`: the page to come back to, so the person can go on where they were. */
+const signIn = async (from) => { location.href = (await call("/api/hub/connect", { from })).url; };
+export const connect = () => signIn("");
 export function hubCard(c, close) {
   const { hub } = c.s;
   return h("section", { className: "card" }, h("h2", null, "Marketing Hub"), h("p", null, hub.on ? hub.look ? h("span", { className: "warn" }, `${LOOK} ${TICK}`) : h("span", { className: "ok" }, "Connected.") : "Schedules and posts to Facebook and Instagram, and brings in your clients."),

@@ -72,7 +72,7 @@ Reels, carousels, pictures, stories, text posts and long videos on one calendar,
 
 ## Marketing Hub
 
-Settings, "Connect Marketing Hub". You sign in on the Hub's own page. This app keeps only the pass, in `~/.config/content-hub/marketing-hub.json`, readable by you alone.
+Settings, "Connect Marketing Hub". You sign in on the Hub's own page. This app keeps only the pass, in `~/.config/content-hub/marketing-hub.json`, readable by you alone. If the Hub asks you to connect again, **Schedule and post** offers it and then brings you back to the same post.
 
 - Clients come in as profiles, or are linked to a profile that is already here.
 - A post is sent with its words, date, time (India) and files, and waits there for approval. Sending again replaces it. Files are sent only if the Hub has the `create_media_upload` tool; without it, only the words go.

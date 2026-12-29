@@ -20,15 +20,15 @@ const GONE = "Marketing Hub asks you to connect again. Open Settings.";
 const post = (url: string, body: string, type: string, more: Record<string, string> = {}) => fetch(url, { method: "POST", body, headers: { "content-type": type, accept: "application/json, text/event-stream", ...more }, redirect: "error", signal: AbortSignal.timeout(30_000) }).catch(() => { throw new Error("Marketing Hub did not answer. Check the internet and try again."); });
 
 // ---------- signing in ----------
-let waiting: { state: string; verifier: string; client: string; back: string; token: string; at: number } | null = null;
-/** Where to send the person to sign in. Every address must belong to the Hub itself. */
-export async function startHub(port: number) {
+let waiting: { state: string; verifier: string; client: string; back: string; token: string; at: number; from: string } | null = null;
+/** Where to send the person to sign in. Every address must belong to the Hub itself. `from`: the page of this app to go back to. */
+export async function startHub(port: number, from = "") {
   const m: any = await fetch(HUB + "/.well-known/oauth-authorization-server", { signal: AbortSignal.timeout(15_000) }).then((r) => r.json()).catch(() => { throw new Error("Marketing Hub did not answer. Check the internet and try again."); });
   for (const k of ["authorization_endpoint", "token_endpoint", "registration_endpoint"]) if (!URL.canParse(m[k]) || new URL(m[k]).origin !== HUB) throw new Error("Marketing Hub gave an unexpected sign-in address.");
   const back = `http://localhost:${port}/hub/back`;
   const r = await post(m.registration_endpoint, JSON.stringify({ client_name: "Content Desk", redirect_uris: [back], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }), "application/json"), c: any = await r.json().catch(() => ({}));
   if (!r.ok || !c.client_id) throw new Error("Marketing Hub did not accept the connection. Try again later.");
-  waiting = { state: randomBytes(16).toString("hex"), verifier: randomBytes(32).toString("base64url"), client: c.client_id, back, token: m.token_endpoint, at: Date.now() };
+  waiting = { state: randomBytes(16).toString("hex"), verifier: randomBytes(32).toString("base64url"), client: c.client_id, back, token: m.token_endpoint, at: Date.now(), from: /^[a-z]+(\/[a-z0-9]+){0,3}$/i.test(from) ? from : "" };
   const u = new URL(m.authorization_endpoint);
   for (const [k, v] of Object.entries({ response_type: "code", client_id: c.client_id, redirect_uri: back, scope: "hub:read hub:write", state: waiting.state, code_challenge: createHash("sha256").update(waiting.verifier).digest("base64url"), code_challenge_method: "S256", resource: HUB + "/api/mcp" })) u.searchParams.set(k, v);
   return u.href;
@@ -37,7 +37,7 @@ export async function finishHub(q: URLSearchParams) {
   const w = waiting; if (!w || q.get("state") !== w.state || Date.now() - w.at > 15 * 60_000) throw new Error("This sign-in is too old. Press Connect again.");
   waiting = null; if (!q.get("code")) throw new Error("Marketing Hub was not connected.");
   await token(w.token, { grant_type: "authorization_code", code: q.get("code")!, redirect_uri: w.back, client_id: w.client, code_verifier: w.verifier, resource: HUB + "/api/mcp" }, w.client, "");
-  session = ""; ready = false; tools = null; cache.clear();
+  session = ""; ready = false; tools = null; cache.clear(); return w.from;
 }
 async function token(url: string, form: Record<string, string>, client: string, refresh: string) {
   const r = await post(url, new URLSearchParams(form).toString(), "application/x-www-form-urlencoded"), t: any = await r.json().catch(() => ({}));
