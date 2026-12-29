@@ -153,12 +153,15 @@ export const rolesOf = (text: string) => [...new Set(turnsOf(text).map((t) => t.
 /** The words without the names. */
 export const unnamed = (text: string) => (turnsOf(text).length ? text.split("\n").map((x) => ROLE.exec(x.trim())?.[2] ?? x).join("\n") : text);
 
-/** The words to speak: what stands in quotes in the SCRIPT part. Directions and screen text stay out. */
+/** A line in quotes, alone or after the speaker's name: You: "words". A label such as On screen: "words" is not a speaker. */
+const SAID = /^(?:(\p{L}[\p{L}\p{M} ]{0,20}?)\s*(?:\([^)]*\))?\s*:\s*)?["“](.+)["”]$/u, LABEL = /screen|text|caption|label|title|sound|music|sfx|effect|card|note|cover|logo|cta/i;
+/** The words to speak: what stands in quotes in the SCRIPT part. Directions and screen text stay out. More than one speaker makes a scene. */
 export function spoken(script: string) {
   const all = script.split("\n"), a = all.findIndex((x) => /^\W*SCRIPT\W*$/.test(x.trim()));
   const rest = all.slice(a + 1), z = rest.findIndex((x) => /^\W*(SOUND|MUSIC|SHOT NOTES|CAPTION|CTA|HASHTAGS)\W*$/.test(x.trim()));
-  const part = (z < 0 ? rest : rest.slice(0, z)).map((x) => x.trim()).filter((x) => x && !BLANK.test(x)), quoted = part.flatMap((x) => /^["“](.+)["”]$/.exec(x)?.[1] ?? []);
-  if (quoted.length || a < 0) return quoted.join("\n");
+  const part = (z < 0 ? rest : rest.slice(0, z)).map((x) => x.trim()).filter((x) => x && !BLANK.test(x)), said = part.flatMap((x) => { const m = SAID.exec(x.replace(/\s*\[[^\]]*\]\s*/g, " ").trim()); return m && !(m[1] && LABEL.test(m[1])) ? [{ who: (m[1] ?? "").trim().toUpperCase(), text: m[2] }] : []; });
+  const names = new Set(said.flatMap((x) => x.who || [])), cast = names.size > 1 && !!said[0].who && [...names].every((n) => ROLE.test(`${n}: x`));
+  if (said.length || a < 0) return said.map((x) => (cast && x.who ? `${x.who}: ${x.text}` : x.text)).join("\n");
   // A scene: every line has a name. A direction in brackets beside the words is never spoken. Two timed directions in a row mean a moment where nobody speaks.
   const scene = part.map((x) => (ROLE.test(x) ? x.replace(/\s*\[[^\]]*\]\s*/g, " ").trim() : x)).flatMap((x, i) => (ROLE.test(x) ? [x] : /^\[\d/.test(x) && /^\[\d/.test(part[i + 1] ?? "") ? ["..."] : []));
   if (scene.some((x) => x !== "...")) return scene.join("\n");

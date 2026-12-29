@@ -119,6 +119,12 @@ test("a new take of one line takes only its own place, and later lines move with
   assert.ok(x.lines[1].s > L[0].e && x.lines[2].s > x.lines[1].e); assert.ok(Math.abs(x.lines[2].s - L[2].s - (x.length - 4.2)) < 1e-9);
   const first = A.splice(L, 0, 4.2, 1), last = A.splice(L, 2, 4.2, 1); assert.equal(first.a, 0); assert.equal(last.z, 4.2); assert.ok(last.length > last.lines[2].e);
 });
+test("a speaker's name before the quotes is understood, and words on screen are not spoken", () => {
+  const s = 'SCRIPT\nOne person speaks.\n\n0-4s\n[Sheet scrolls. On "So", cut to your face.]\nYou: "We got leads. So how many paid?"\nOn screen, to the end: one line, "His leads".\nOn screen: "Paid?" big. Below it: "Tell me".\nOn screen: "Paid?"\nSmall label: "customers"\n[Closer]\nYou (quietly): "No bill, right?" [nods]\n"And the rest?"\n\nSOUND\nYou: "not this"';
+  assert.equal(A.spoken(s), "We got leads. So how many paid?\nNo bill, right?\nAnd the rest?");
+  const two = A.spoken('SCRIPT\nGuard: "Yes?"\nOn screen: "Gate 2"\nVisitor: "Hello."\n\nSOUND\nx'); assert.equal(two, "GUARD: Yes?\nVISITOR: Hello."); assert.deepEqual(A.rolesOf(two), ["GUARD", "VISITOR"]);
+  assert.equal(A.spoken('SCRIPT\nमालिक: "कौन?"\nग्राहक: "मैं।"\n\nSOUND\nx'), "कौन?\nमैं।", "names the voice step cannot use are never read aloud");
+});
 test("a scene gives every person their own turns, and a held silence stays", () => {
   const s = "SCRIPT\nOne man plays both.\n[0-2s, stall]\nHELPER: Koi bhi chalegi.\n[2-3s, he writes]\n[3-5s, stall]\nHELPER: Kaam hai kya?\n[5-6s, office]\nOWNER: Bhai, nahi! Bas.\n[The word appears]\n\nSOUND\nx", t = A.spoken(s);
   assert.equal(t, "HELPER: Koi bhi chalegi.\n...\nHELPER: Kaam hai kya?\nOWNER: Bhai, nahi! Bas."); assert.deepEqual(A.rolesOf(t), ["HELPER", "OWNER"]);

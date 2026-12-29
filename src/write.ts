@@ -185,7 +185,7 @@ ${HONEST}\n${DATA_NOTE}`;
   return (await ask("hooks", p.id, system, `${about(p)}\n${lessonText(l, ["voice", "viral"])}\n<reference_openings>\n${ids}\n</reference_openings>\n<topic>${topic}</topic>\n${pattern ? `Use this kind of opening for all ten: ${pattern}` : "Use at least five kinds of openings."}`, HooksOut)).hooks.slice(0, 10);
 }
 
-const LAYOUT = `Lay the script out in plain text with these headings, each on its own line: HOOK (the picture in frame one, the words on screen, the first line), SCRIPT (who says what, line by line, with short stage directions in brackets), SOUND (voice, music, effects and silence, with the moment each one changes), SHOT NOTES, CAPTION, CTA, HASHTAGS (at most 3, specific).`;
+const LAYOUT = `Lay the script out in plain text with these headings, each on its own line: HOOK (the picture in frame one, the words on screen, the first line), SCRIPT (who says what, line by line, with short stage directions in brackets on their own lines. Every spoken line stands on its own line as the speaker, a colon and the words in double quotes, like You: "words". Words on screen are written as On screen: "words"), SOUND (voice, music, effects and silence, with the moment each one changes), SHOT NOTES, CAPTION, CTA, HASHTAGS (at most 3, specific).`;
 const ScriptOut = z.object({ script: z.string() });
 export async function writeScript(p: any, l: Learned, reel: any, how = "") {
   const old = reel.script && how;
