@@ -59,7 +59,7 @@ const both = (a) => (a.length ? h("p", { className: "warn small" }, `Part of thi
 let film = { key: "", plan: null, error: "" }, openAt = null;
 export function filmView(c) {
   const { s } = c, slot = `film:${s.profile.id}`, all = s.reels.filter((r) => r.script && r.way !== "voice" && ["scripted", "approved"].includes(r.stage)).sort((a, b) => (a.date || "9").localeCompare(b.date || "9"));
-  const has = all.filter((r) => r.shots), none = all.filter((r) => !r.shots);
+  const has = all.filter((r) => r.shots), none = all.filter((r) => !r.shots && r.stage === "approved" && r.way === "film");
   let on; try { on = JSON.parse(localStorage[slot]); } catch { on = null; }
   on = (Array.isArray(on) ? on : [has.find((r) => r.done < r.shots)?.id]).filter((id) => has.some((r) => r.id === id));
   const key = `${s.profile.id}:${on}`, load = async () => { try { const plan = on.length ? await call(`/api/profiles/${s.profile.id}/film`, { ids: on }) : null; if (film.key === key) film = { key, plan, error: "" }; } catch (e) { film = { key, plan: null, error: e.message }; } };
@@ -167,8 +167,8 @@ function shotCard(id, x, after) {
     h("details", null, h("summary", null, "Framing, light and changes"), h("div", { className: "field" }, line("Framing", x.comp), line("Light", x.light), line("Place", x.scene), line("Props", x.props), h("details", null, h("summary", null, "Change this shot"), h("div", { className: "field" }, inp("action", "What happens"), inp("line", "Say"), inp("text", "On screen"), inp("size", "Size"), inp("angle", "Angle"), inp("move", "Camera move"), inp("comp", "Framing"), inp("light", "Light"), h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { await call(`/api/reels/${id}/shot`, { n: x.n, ...Object.fromEntries(Object.entries(f).map(([k, e]) => [k, e.value])) }); document.activeElement?.blur(); await after(); toast("Saved."); }) }, "Save"))))))));
 }
 function shotsPart(c, r, save, busy) {
-  const p = r.shots, make = maker(c, r);
-  if (!p) return [h("section", { className: "card" }, h("p", { className: "soft" }, r.script ? "Every shot with its size, light, words and place, in the order that films fastest." : "Write the script first."), r.script ? h("div", { className: "row" }, h("button", { className: "btn", disabled: busy, onclick: act(make("shots")) }, "Plan the shots")) : null)];
+  const p = r.shots, make = maker(c, r), ready = r.script && r.way === "film" && KEYS.indexOf(r.stage) >= 2;
+  if (!p) return [h("section", { className: "card" }, h("p", { className: "soft" }, !r.script ? "Write the script first." : ready ? "Every shot with its size, light, words and place, in the order that films fastest." : "Approve the script and choose to film it. Then the shots are planned once."), ready ? h("div", { className: "row" }, h("button", { className: "btn", disabled: busy, onclick: act(make("shots")) }, "Plan the shots")) : null)];
   const shot = (x) => shotCard(r.id, x, () => c.refresh(true));
   const get = (n) => p.shots.find((x) => x.n === n), done = p.shots.filter((x) => x.done).length;
   const need = [["Props", p.props], ["Clothes", p.wardrobe], ["Kit", p.kit]].filter(([, a]) => a?.length);

@@ -20,6 +20,8 @@ export const wide = () => matchMedia("(min-width: 900px)").matches;
 
 // ---------- one list for everything ----------
 /** The page where the next step happens. */
+/** A shot plan costs credit, so it is offered only when the script is approved and the person chose to film. */
+const toFilm = (r) => r.stage === "approved" && r.way === "film";
 const reelStage = (r) => (["idea", "scripted"].includes(r.stage) || (r.stage === "approved" && !r.way) ? "write" : r.stage === "approved" ? (r.way === "voice" ? "edit" : "shots") : r.stage === "shot" ? "edit" : "publish");
 const postStage = (p) => ({ plan: "write", check: "check" })[p.status] ?? "publish";
 const reelState = (r, page) => {
@@ -34,7 +36,7 @@ const postState = (p) => (p.status === "plan" ? ["Planned", ""] : p.render === "
 export function things(s) {
   return [
     ...s.reels.map((r) => ({ key: `r${r.id}`, type: "reel", title: r.topic, date: r.stage === "posted" ? "" : r.date, spare: !!r.buffer && r.stage !== "posted", page: r.page, stage: reelStage(r), done: r.stage === "posted", raw: r, state: (at) => reelState(r, at), job: `reel:${r.id}`,
-      on: (at) => (at === "shots" ? r.script && r.way !== "voice" && ["scripted", "approved"].includes(r.stage) : at === reelStage(r) && !(r.stage === "posted" && r.views != null)) })),
+      on: (at) => (at === "shots" ? r.script && r.way !== "voice" && ["scripted", "approved"].includes(r.stage) && (r.shots || toFilm(r)) : at === reelStage(r) && !(r.stage === "posted" && r.views != null)) })),
     ...s.posts.map((p) => ({ key: `p${p.id}`, type: p.type, title: p.title, date: p.status === "posted" ? "" : p.due, spare: false, stage: postStage(p), done: p.status === "posted", raw: p, state: () => postState(p), job: `post:${p.id}`, on: (at) => at === postStage(p) && p.status !== "posted" })),
   ];
 }
@@ -124,7 +126,7 @@ export function listPage(c, one, top) {
   const all = listOf(s, at), types = [...new Set(all.map((x) => x.type))], only = types.includes(kind[at]) ? kind[at] : "", list = only ? all.filter((x) => x.type === only) : all;
   const x = isKey(c.route[1]) && things(s).find((y) => y.key === c.route[1]), rows = list.flatMap((y, i) => [y.spare && !list[i - 1]?.spare ? h("h3", { className: "soft" }, "Spare Reels") : null, item(c, y)]);
   const film = at === "shots" && list.filter((y) => y.raw.shots > y.raw.done).length > 1;
-  const none = { write: ["Nothing to write", "Start something new, or pick one of your ideas.", "Show ideas", "ideas"], shots: ["Nothing to film", "A Reel comes here once its script is written.", "Open Write", "write"], edit: ["Nothing to edit", "Approved scripts with an AI voice, and filmed Reels, come here.", "Open Write", "write"], check: ["Nothing to check", "New posts come here as soon as they are made.", "Open Write", "write"], publish: ["Nothing is ready yet", "What you keep in Check, and finished videos, come here.", "Open Check", "check"] }[at];
+  const none = { write: ["Nothing to write", "Start something new, or pick one of your ideas.", "Show ideas", "ideas"], shots: ["Nothing to film", "A Reel comes here when its script is approved and you choose to film it.", "Open Write", "write"], edit: ["Nothing to edit", "Approved scripts with an AI voice, and filmed Reels, come here.", "Open Write", "write"], check: ["Nothing to check", "New posts come here as soon as they are made.", "Open Write", "write"], publish: ["Nothing is ready yet", "What you keep in Check, and finished videos, come here.", "Open Check", "check"] }[at];
   return [h("div", { className: "desk" + (x ? " open" : "") }, contentHead(c), top,
     all.length ? h("div", { className: "desk-list" }, film ? h("button", { className: "btn", onclick: () => c.go("shots/together") }, "Film several together") : null, types.length > 1 ? h("select", { ariaLabel: "Show", onchange: (e) => { kind[at] = e.target.value; c.draw(); } }, h("option", { value: "" }, `Everything (${all.length})`), types.map((t) => h("option", { value: t, selected: t === only }, `${TYPE[t]} (${all.filter((y) => y.type === t).length})`))) : null, chooseBar(c, list), rows)
       : !x ? h("section", { className: "card empty" }, h("span", { className: "glyph" }, icon("content")), h("h2", null, none[0]), h("p", { className: "soft" }, none[1]), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.go(none[3]) }, none[2]))) : null,

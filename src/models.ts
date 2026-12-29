@@ -10,8 +10,8 @@ const BASE: Model[] = [
 ];
 const LINES = ["opus", "sonnet", "haiku"]; // the lines this app was tested with
 export const START = "claude-opus-5-6";
-export const JOBS: Record<string, string> = { write: "Writing scripts and posts", check: "Scoring scripts", video: "Editing videos", learn: "Studying references", small: "Small jobs" };
-const JOB: Record<string, string> = { check: "check", video: "video", study: "learn", playbook: "learn", grow: "learn", craft: "check", voicetext: "small", voicecheck: "small" };
+export const JOBS: Record<string, string> = { write: "Writing scripts and posts", plan: "Changing scripts and planning shots", check: "Scoring scripts", video: "Editing videos", learn: "Studying references", small: "Small jobs" };
+const JOB: Record<string, string> = { revise: "plan", shots: "plan", check: "check", video: "video", study: "learn", playbook: "learn", grow: "learn", craft: "check", voicetext: "small", voicecheck: "small" };
 export const jobOf = (purpose: string) => JOB[purpose] ?? "write";
 
 type Saved = { at: string; models: Model[] };
@@ -20,7 +20,7 @@ export const models = (): Model[] => saved()?.models ?? BASE;
 export const best = (line: string, list = models()) => list.filter((m) => m.line === line).sort((a, b) => b.made.localeCompare(a.made))[0];
 /** The person's choice. A model that Claude has retired is replaced by the newest of its line, so work never stops. */
 export function modelFor(purpose: string, list = models()): Model {
-  const id = setting(`model_${jobOf(purpose)}`) || START, m = list.find((x) => x.id === id); if (m) return m;
+  const job = jobOf(purpose), id = setting(`model_${job}`) || (job === "plan" ? "claude-sonnet-5-6" : START), m = list.find((x) => x.id === id); if (m) return m;
   return best(LINES.find((l) => id.includes(l)) ?? "opus", list) ?? BASE[0];
 }
 export const costOf = (m: Pick<Model, "in" | "out">, input: number, output: number) => (input * m.in + output * m.out) / 1e6;
@@ -40,14 +40,14 @@ export async function updateModels(list: () => Promise<any[]>) {
   const [found, page] = await Promise.all([list(), fetch("https://platform.claude.com/docs/en/about-claude/pricing.md", { signal: AbortSignal.timeout(20_000) }).then((r) => { if (!r.ok) throw new Error(`Price page: ${r.status}`); return r.text(); })]);
   const prices = readPrices(page), next = found.filter((m) => m.lifecycle !== "retired" && m.lifecycle !== "deprecated" && LINES.includes(m.line) && prices[m.display_name]).map((m): Model => ({ id: m.id, name: m.display_name, line: m.line, made: m.created_at, ...prices[m.display_name] }));
   // The newest of each line is enough to choose from, plus whatever is in use now and the ones that were compared.
-  const using = new Set(Object.keys(JOBS).map((j) => setting(`model_${j}`) || START)), keep = next.filter((m) => using.has(m.id) || tested(m.id) || best(m.line, next)?.id === m.id);
+  const using = new Set(Object.keys(JOBS).map((j) => modelFor(Object.keys(JOB).find((k) => JOB[k] === j) ?? "script").id)), keep = next.filter((m) => using.has(m.id) || tested(m.id) || best(m.line, next)?.id === m.id);
   if (!keep.length) throw new Error("Claude's model list came back empty.");
   setSetting("models", JSON.stringify({ at: new Date().toISOString(), models: keep } satisfies Saved));
 }
 export const modelsAge = () => { const s = saved(); return s ? Date.now() - Date.parse(s.at) : Infinity; };
 
 /** Sizes measured in the comparison, until the app has its own. */
-const SIZE: Record<string, { n: number; input: number; output: number }> = { write: { n: 1, input: 9258, output: 3900 }, check: { n: 1, input: 11750, output: 2500 }, video: { n: 1, input: 10500, output: 2100 }, small: { n: 1, input: 460, output: 450 } };
+const SIZE: Record<string, { n: number; input: number; output: number }> = { write: { n: 1, input: 9258, output: 3900 }, plan: { n: 2, input: 27567, output: 12828 }, check: { n: 1, input: 11750, output: 2500 }, video: { n: 1, input: 10500, output: 2100 }, small: { n: 1, input: 460, output: 450 } };
 /** What each job used on average, so a price means something. */
 function usual() {
   const u: Record<string, { n: number; input: number; output: number }> = {};
@@ -55,8 +55,8 @@ function usual() {
   return u;
 }
 export type Tip = { job: string; to: string; text: string };
-/** The cheapest line that did the job well on one real script, judged without seeing the names (26 December 2026, see README). Studying references was not compared, so it stays on Opus. */
-export const VALUE: Record<string, string> = { write: "opus", check: "sonnet", video: "sonnet", learn: "opus", small: "haiku" };
+/** The cheapest line that did the job well on one real script, judged without seeing the names (26 December 2026, plan on 29 December, see README). Studying references was not compared, so it stays on Opus. */
+export const VALUE: Record<string, string> = { write: "opus", plan: "sonnet", check: "sonnet", video: "sonnet", learn: "opus", small: "haiku" };
 const tested = (id: string) => BASE.some((m) => m.id === id);
 /** The newest model of the line that did well, as long as it does not cost more than the one that was compared. */
 function pickFor(job: string, list: Model[]) {

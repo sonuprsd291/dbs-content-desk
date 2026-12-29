@@ -186,15 +186,35 @@ ${HONEST}\n${DATA_NOTE}`;
 }
 
 const LAYOUT = `Lay the script out in plain text with these headings, each on its own line: HOOK (the picture in frame one, the words on screen, the first line), SCRIPT (who says what, line by line, with short stage directions in brackets on their own lines. Every spoken line stands on its own line as the speaker, a colon and the words in double quotes, like You: "words". Words on screen are written as On screen: "words"), SOUND (voice, music, effects and silence, with the moment each one changes), SHOT NOTES, CAPTION, CTA, HASHTAGS (at most 3, specific).`;
-const ScriptOut = z.object({ script: z.string() });
+const ScriptOut = z.object({ script: z.string() }), ChangeOut = z.object({ changes: z.array(z.object({ from: z.number(), to: z.number(), text: z.string() })) });
 export async function writeScript(p: any, l: Learned, reel: any, how = "") {
-  const old = reel.script && how;
-  const system = `You ${old ? "change" : "write"} the script for one Reel that this person will film with a phone.
+  if (reel.script && how) return changeScript(p, l, reel, how);
+  const system = `You write the script for one Reel that this person will film with a phone.
 ${LAYOUT}
-Work in the order of the viral formula. Use what the playbook says about opening, storytelling, visuals, sound and editing. Copy how the main reference is built, never what it says.${old ? "\nChange only what the request asks for. Leave every other line exactly as it is." : ""}
+Work in the order of the viral formula. Use what the playbook says about opening, storytelling, visuals, sound and editing. Copy how the main reference is built, never what it says.
 ${HONEST}\n${DATA_NOTE}`;
-  const user = `${about(p)}\n${lessonText(l)}\n<reel page="${reel.page || p.name}">\nTopic: ${reel.topic}\nNotes from the person: ${reel.notes || "none"}\n${old ? `<script>\n${reel.script}\n</script>` : ""}\n</reel>${old ? `\n<request>${how}</request>` : ""}`;
-  return (await ask(old ? "revise" : "script", p.id, system, user, ScriptOut)).script.trim();
+  const user = `${about(p)}\n${lessonText(l)}\n<reel page="${reel.page || p.name}">\nTopic: ${reel.topic}\nNotes from the person: ${reel.notes || "none"}\n</reel>`;
+  return (await ask("script", p.id, system, user, ScriptOut)).script.trim();
+}
+/** Only the lines that change are written again. That costs less, and every other line is sure to stay as it is. */
+async function changeScript(p: any, l: Learned, reel: any, how: string) {
+  const lines = reel.script.split("\n");
+  const system = `You change the script for one Reel that this person will film with a phone. Every line of the script has its number and a bar in front.
+changes: only the lines that must be different. from and to: the first and the last line that text takes the place of; the same number for one line. text: the new line or lines, without numbers; empty takes the lines out. To add lines, replace the line before them with itself and the new ones. Two changes never touch the same line.
+Change only what the request asks for. When a change moves something else, such as the times of the parts, a word on screen, a sound, a note or the caption, change that line too, so the whole script still fits together.
+The script keeps this layout. ${LAYOUT}
+Follow what the playbook says about opening, storytelling, visuals, sound and editing. Copy how the main reference is built, never what it says.
+${HONEST}\n${DATA_NOTE}`;
+  const user = `${about(p)}\n${lessonText(l)}\n<reel page="${reel.page || p.name}">\nTopic: ${reel.topic}\nNotes from the person: ${reel.notes || "none"}\n<script>\n${lines.map((x: string, i: number) => `${i + 1}| ${x}`).join("\n")}\n</script>\n</reel>\n<request>${how}</request>`;
+  return changeLines(reel.script, (await ask("revise", p.id, system, user, ChangeOut)).changes);
+}
+/** Puts new lines in the place of old ones. Changes that do not fit the script are never half used. */
+export function changeLines(script: string, changes: { from: number; to: number; text: string }[]) {
+  const lines = script.split("\n"), list = [...changes].sort((a, b) => a.from - b.from);
+  if (!list.length) throw new Error("Claude found nothing to change. Say it in other words.");
+  list.forEach((x, i) => { if (!Number.isInteger(x.from) || !Number.isInteger(x.to) || x.from < 1 || x.to < x.from || x.to > lines.length || (i && x.from <= list[i - 1].to)) throw new Error("Claude mixed up the lines, so nothing was changed. Try again."); });
+  for (const x of list.reverse()) lines.splice(x.from - 1, x.to - x.from + 1, ...(x.text ? x.text.split("\n").map((t) => t.replace(/^\d+\| ?/, "")) : []));
+  return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 const ViralOut = z.object({ gates: z.array(z.object({ name: z.string(), score: z.number(), fix: z.string() })) });
 export async function viralCheck(p: any, l: Learned, reel: any): Promise<Viral> {

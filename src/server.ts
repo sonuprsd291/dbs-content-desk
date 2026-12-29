@@ -261,6 +261,10 @@ async function editReel(r: any, action: string, b: any) {
     await mustBeReady(r.profile_id, true);
     const how = str(b.how, 1000);
     if (b.step !== "script" && !one("SELECT script FROM reels WHERE id=?", id)!.script) throw new Bad("Write the script first.");
+    // A shot plan costs credit. A Reel with an AI voice never uses one, and a script that still changes makes it out of date.
+    if (b.step === "shots" && r.way === "voice") throw new Bad("This Reel uses an AI voice, so there is nothing to film.");
+    if (b.step === "shots" && R.STAGES.indexOf(r.stage) < 2) throw new Bad("Approve the script first. Then the shots are planned once.");
+    if (b.step === "shots" && !r.way) throw new Bad("Choose how to make this Reel first.");
     if (b.step === "change" && !how) throw new Bad("Say what should change.");
     if (how) insert(b.remember ? "lessons" : "asks", { profile_id: r.profile_id, text: how.slice(0, 400) });
     await start(id, b.step, how); return { ok: true };
