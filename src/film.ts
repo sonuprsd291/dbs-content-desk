@@ -65,7 +65,7 @@ export function shotsOf(x: Scene, lines: Said[], s: number, e: number, plays: Re
 // ---------- Blender ----------
 let line: Promise<unknown> = Promise.resolve();
 /** One job at a time in Blender, with a few helpers side by side, behind everything else the computer does. */
-function blender(jobs: any[], onDone: (n: number) => void): Promise<void> {
+function blender(jobs: any[], onDone: (n: number, i: number) => void): Promise<void> {
   const go = async () => {
     const list = path.join(PICS, `list-${Date.now()}.json`); await mkdir(PICS, { recursive: true });
     // The longest first, always to the helper with the least to do.
@@ -73,19 +73,25 @@ function blender(jobs: any[], onDone: (n: number) => void): Promise<void> {
     await writeFile(list, JSON.stringify({ jobs })); let done = 0;
     try { await Promise.all(load.map((_, k) => new Promise<void>((ok, bad) => {
       const c = spawn("nice", ["-n", "8", BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "-P", path.join(CODE, "film.py"), "--", list, `${k}/${load.length}`], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } }); let tail = "";
-      const read = (d: Buffer) => { const t = String(d); for (const _ of t.matchAll(/^DONE \d+/gm)) onDone(++done); if (/Error|Traceback|line \d+/.test(t)) tail = (tail + t).slice(-900); }; c.stdout.on("data", read); c.stderr.on("data", read);
+      const read = (d: Buffer) => { const t = String(d); for (const m of t.matchAll(/^DONE (\d+)/gm)) onDone(++done, Number(m[1])); if (/Error|Traceback|line \d+/.test(t)) tail = (tail + t).slice(-900); }; c.stdout.on("data", read); c.stderr.on("data", read);
       const stop = setTimeout(() => c.kill(), 90 * 60_000); c.on("error", bad); c.on("close", (code) => { clearTimeout(stop); code === 0 ? ok() : bad(new Error(`The 3D characters could not be filmed. ${tail.split("\n").filter((x) => /Error/.test(x)).at(-1) ?? ""}`.trim())); });
     }))); } finally { await rm(list, { force: true }); }
   };
   const next = line.then(go, go); line = next.catch(() => {}); return next;
 }
+/** About how many seconds filming still takes: first a guess from the number of pictures, then from how fast this Mac really is. */
+export function filmLeft(pictures: number[], done: number[] = [], spent = 0): number {
+  const cost = pictures.map((n) => n * 1.8 + 4), all = cost.reduce((a, x) => a + x, 0); if (!done.length) return all;
+  // The other helper is about half way through a shot of its own.
+  const did = Math.min(all, done.reduce((a, i) => a + cost[i], 0) + (done.length < cost.length ? (all / cost.length) * 0.5 : 0)); return (all - did) * Math.min(4, Math.max(0.3, spent / did));
+}
 /** Every shot is kept under what is in it, so a change in one scene films only that scene again. */
 export async function filmShots(scenes: { from: string; shots: Shot[] }[], say: (t: string) => void): Promise<Record<string, string>> {
   await mkdir(CLIPS, { recursive: true }); const nameOf = (s: Shot) => createHash("sha1").update(version + JSON.stringify(s)).digest("hex").slice(0, 20), todo = new Map<string, Shot>(); for (const s of scenes.flatMap((x) => x.shots)) { const n = nameOf(s); if (!existsSync(path.join(CLIPS, `${n}.mp4`))) todo.set(n, s); }
   const list = [...todo]; if (list.length) {
-    const left = Math.max(1, Math.round((list.reduce((a, [, s]) => a + s.n * 0.9 + 5, 0)) / 60)); say(`Filming the 3D characters, 0 of ${list.length}. About ${left} ${left === 1 ? "minute" : "minutes"}`);
+    const began = Date.now(), done: number[] = [], tell = () => { const m = Math.max(1, Math.round(filmLeft(list.map(([, s]) => s.n), done, (Date.now() - began) / 1000) / 60)); say(`Filming the 3D characters, ${done.length} of ${list.length}${done.length < list.length ? `. About ${m} ${m === 1 ? "minute" : "minutes"} left` : ""}`); }; tell();
     try {
-      await blender(list.map(([n, s]) => ({ ...s, out: path.join(CLIPS, n) })), (n) => say(`Filming the 3D characters, ${n} of ${list.length}`));
+      await blender(list.map(([n, s]) => ({ ...s, out: path.join(CLIPS, n) })), (_, i) => { done.push(i); tell(); });
       for (const [n, s] of list) { const d = path.join(CLIPS, n); if ((await readdir(d)).length < s.n) throw new Error("Some pictures of the 3D characters are missing. Try again."); await ff("-framerate", String(RATE), "-i", path.join(d, "%04d.png"), "-vf", "fps=30,scale=1080:1920:flags=lanczos", "-c:v", "libx264", "-crf", "14", "-g", "12", "-pix_fmt", "yuv420p", `${d}-new.mp4`); await rename(`${d}-new.mp4`, `${d}.mp4`); }
     } finally { for (const [n] of list) await rm(path.join(CLIPS, n), { recursive: true, force: true }); }
   }
