@@ -655,7 +655,7 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
     if (url.pathname === "/look/gsap.js") return await sendFile(req, res, V.previewFile("gsap.js"));
     const lk = /^\/look\/(\d+)\/(font|[0-3])$/.exec(url.pathname);
     if (lk) { const p = need("profiles", Number(lk[1])); if (lk[2] === "font") return await sendFile(req, res, V.previewFile("font", p)); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); return void res.end(V.preview(p, Number(lk[2]))); }
-    if (["/app.js", "/ads.js", "/brand.js", "/plan.js", "/calendar.js", "/desk.js", "/archive.js", "/learn.js", "/reels.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
+    if (["/app.js", "/ads.js", "/brand.js", "/plan.js", "/calendar.js", "/desk.js", "/archive.js", "/learn.js", "/reels.js", "/start.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
     if (/^\/worlds\/[a-z]+\d\.jpg$/.test(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname)); // the pictures of the worlds
     if (url.pathname.startsWith("/cut/")) {
       const [, , rid, k] = url.pathname.split("/"), r = need("reels", Number(rid)); if (!["video", "cover", "voice"].includes(k)) throw new Bad("Not found.", 404);

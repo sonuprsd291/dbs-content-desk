@@ -1,19 +1,20 @@
 // The Mac app: a window for Content Desk, and the program behind it. Built by mac/build.sh.
 import AppKit
 import WebKit
+import UserNotifications
 
 let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Content Desk")
 let pointer = support.appendingPathComponent("data folder.txt")
 
 @main
-final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandlerWithReply, UNUserNotificationCenterDelegate {
   static let me = Desk()
   static func main() { let a = NSApplication.shared; a.delegate = me; a.setActivationPolicy(.regular); a.run() }
 
   let updates = Updater()
   let port = ProcessInfo.processInfo.environment["PORT"] ?? "4310"
   lazy var home = URL(string: "http://localhost:\(port)/")!
-  var window: NSWindow!, web: WKWebView!, server: Process?, popups: [WKWebView] = [], saved: [WKDownload: URL] = [:], quitting = false
+  var window: NSWindow!, web: WKWebView!, server: Process?, popups: [WKWebView] = [], saved: [WKDownload: URL] = [:], quitting = false, awake: NSObjectProtocol?, news = 0
 
   /// Where the work is kept: a folder the person chose, or the usual place for Mac apps.
   var data: URL {
@@ -26,18 +27,22 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
     menu()
     let c = WKWebViewConfiguration(); c.mediaTypesRequiringUserActionForPlayback = []; c.preferences.isElementFullscreenEnabled = true
-    c.userContentController.addScriptMessageHandler(updates, contentWorld: .page, name: "updates")
+    c.userContentController.addScriptMessageHandler(updates, contentWorld: .page, name: "updates"); c.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "mac"); c.preferences.inactiveSchedulingPolicy = .none
     web = WKWebView(frame: .zero, configuration: c); web.navigationDelegate = self; web.uiDelegate = self; web.allowsBackForwardNavigationGestures = true
-    window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 840), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-    window.title = "Content Desk"; window.minSize = NSSize(width: 390, height: 600); window.contentView = web; window.delegate = self; window.isReleasedWhenClosed = false
+    window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 840), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+    window.title = "Content Desk"; window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true; web.setValue(false, forKey: "drawsBackground") // no white flash before the page is there
+    window.backgroundColor = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(srgbRed: 0.055, green: 0.063, blue: 0.078, alpha: 1) : NSColor(srgbRed: 0.949, green: 0.957, blue: 0.969, alpha: 1) }
+    if let d = UserDefaults.standard.string(forKey: "theme") { wear(d) }
+    window.minSize = NSSize(width: 390, height: 600); window.contentView = web; window.delegate = self; window.isReleasedWhenClosed = false
     window.center(); window.setFrameAutosaveName("main"); window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); updates.begin(window)
-    say("Opening Content Desk", "The first time takes up to a minute.")
+    say("Opening Content Desk", ""); DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self.web.url?.host != "localhost", self.server?.isRunning == true { self.say("Opening Content Desk", "Your Mac checks a new version once. This can take a minute.") } }
+    UNUserNotificationCenter.current().delegate = self
     open()
   }
 
   func say(_ t: String, _ more: String = "") {
     let esc = { (s: String) in s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;") }
-    web.loadHTMLString("<meta name=color-scheme content='light dark'><body style='font:17px -apple-system;display:grid;place-content:center;height:90vh;text-align:center;gap:8px'><b>\(esc(t))</b><span style='opacity:.7;font-size:14px;white-space:pre-wrap;max-width:60ch'>\(esc(more))</span>", baseURL: nil)
+    web.loadHTMLString("<meta name=color-scheme content='light dark'><body style='font:17px -apple-system;display:grid;place-content:center;justify-items:center;height:90vh;text-align:center;gap:8px;-webkit-user-select:none;cursor:default'><svg width=64 height=64 viewBox='0 0 64 64' style='background:#003DFB;border-radius:16px;margin-bottom:10px'><path fill='#fff' d='M29.5 14v10.2a8 8 0 0 0 0 15.600V50a18.2 18.2 0 0 1 0-36zM34.500 14a18.2 18.2 0 0 1 0 36z'/></svg><b>\(esc(t))</b><span style='opacity:.7;font-size:14px;white-space:pre-wrap;max-width:60ch'>\(esc(more))</span>", baseURL: nil)
   }
 
   /// Uses a Content Desk that is already running, or starts its own.
@@ -137,7 +142,51 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
   }
   func webView(_ w: WKWebView, requestMediaCapturePermissionFor o: WKSecurityOrigin, initiatedByFrame f: WKFrameInfo, type: WKMediaCaptureType, decisionHandler d: @escaping (WKPermissionDecision) -> Void) { d(ours(home) && o.host == "localhost" ? .grant : .deny) }
 
+  // What the page asks the Mac for: a folder, a notice, staying awake, light or dark
+  func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage, replyHandler re: @escaping (Any?, String?) -> Void) {
+    guard m.frameInfo.isMainFrame, ours(m.frameInfo.request.url), m.frameInfo.securityOrigin.host == "localhost", let b = m.body as? [String: Any], let what = b["what"] as? String else { return re(nil, "Not allowed") }
+    let text = String((b["text"] as? String ?? "").prefix(300))
+    switch what {
+    case "folder":
+      let o = NSOpenPanel(); o.canChooseDirectories = true; o.canChooseFiles = false; o.canCreateDirectories = true; o.prompt = "Choose"; o.message = text
+      o.beginSheetModal(for: window) { re($0 == .OK ? o.url?.path ?? "" : "", nil) }
+    case "busy": // a video that is being made keeps the Mac from falling asleep
+      if b["on"] as? Bool == true { if awake == nil { awake = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Making content") } } else if let a = awake { ProcessInfo.processInfo.endActivity(a); awake = nil }
+      re(nil, nil)
+    case "done": if !NSApp.isActive { notice(text, b["go"] as? String ?? "") }; re(nil, nil)
+    case "theme": UserDefaults.standard.set(text, forKey: "theme"); wear(text); re(nil, nil)
+    default: re(nil, "Unknown")
+    }
+  }
+  func wear(_ t: String) { window.appearance = t == "dark" ? NSAppearance(named: .darkAqua) : t == "light" ? NSAppearance(named: .aqua) : nil }
+  /// Something is ready while the person works in another app.
+  func notice(_ text: String, _ go: String) {
+    news += 1; NSApp.dockTile.badgeLabel = "\(news)"; NSApp.requestUserAttention(.informationalRequest)
+    let n = UNMutableNotificationContent(); n.title = "Content Desk"; n.body = text; n.sound = .default; n.userInfo = ["go": go]
+    let c = UNUserNotificationCenter.current(); c.requestAuthorization(options: [.alert, .sound]) { ok, _ in if ok { c.add(UNNotificationRequest(identifier: UUID().uuidString, content: n, trigger: nil)) } }
+  }
+  func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler d: @escaping () -> Void) {
+    let go = r.notification.request.content.userInfo["go"] as? String ?? ""
+    DispatchQueue.main.async { NSApp.activate(ignoringOtherApps: true); self.window.makeKeyAndOrderFront(nil); if !go.isEmpty { self.page("go", go) }; d() }
+  }
+  func applicationDidBecomeActive(_ n: Notification) { news = 0; NSApp.dockTile.badgeLabel = nil }
+  /// Tells the page what was chosen in the menu.
+  func page(_ what: String, _ to: String = "") {
+    window.makeKeyAndOrderFront(nil)
+    web.callAsyncJavaScript("dispatchEvent(new CustomEvent('desk', { detail: { what, to } }))", arguments: ["what": what, "to": to], in: nil, in: .page)
+  }
+
   // The menu
+  static let places = [("Home", "today"), ("Ideas", "ideas"), ("Content", "content"), ("Calendar", "plan"), ("Results", "results"), ("Learn", "learn"), ("Brand", "brand")]
+  @objc func goTo(_ i: NSMenuItem) { if let p = Desk.places.first(where: { $0.0 == i.title }) { page("go", p.1) } }
+  @objc func newContent() { page("new") }
+  @objc func settings() { page("settings") }
+  @objc func lightDark() { page("theme") }
+  @objc func bigger() { web.pageZoom = min(2, web.pageZoom + 0.1) }
+  @objc func smaller() { web.pageZoom = max(0.7, web.pageZoom - 0.1) }
+  @objc func usual() { web.pageZoom = 1 }
+  @objc func before() { web.goBack() }
+  @objc func after() { web.goForward() }
   @objc func again() { if server?.isRunning == true || web.url?.host == "localhost" { web.reload() } else { say("Opening Content Desk"); open() } }
   @objc func inBrowser() { NSWorkspace.shared.open(home) }
   @objc func showData() { NSWorkspace.shared.open(data) }
@@ -152,10 +201,12 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
       let m = NSMenu(title: title), top = NSMenuItem(); top.submenu = m; bar.addItem(top)
       for (t, s, k) in items { if t.isEmpty { m.addItem(.separator()); continue }; let i = m.addItem(withTitle: t, action: s, keyEquivalent: k); if k == "Z" || k == "F" { i.keyEquivalentModifierMask = k == "F" ? [.command, .control] : [.command, .shift]; i.keyEquivalent = k.lowercased() }; if let s { if responds(to: s) { i.target = self } else if updates.responds(to: s) { i.target = updates } } }
     }
-    add("Content Desk", [("About Content Desk", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("Check for updates…", #selector(Updater.now), ""), ("", nil, ""), ("Hide Content Desk", #selector(NSApplication.hide(_:)), "h"), ("Quit Content Desk", #selector(NSApplication.terminate(_:)), "q")])
-    add("File", [("Open again", #selector(again), "r"), ("Open in the browser", #selector(inBrowser), "b"), ("", nil, ""), ("Show the data folder", #selector(showData), ""), ("Use another data folder…", #selector(otherData), ""), ("", nil, ""), ("Close window", #selector(NSWindow.performClose(_:)), "w")])
+    add("Content Desk", [("About Content Desk", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("Check for updates…", #selector(Updater.now), ""), ("", nil, ""), ("Settings…", #selector(settings), ","), ("", nil, ""), ("Hide Content Desk", #selector(NSApplication.hide(_:)), "h"), ("Quit Content Desk", #selector(NSApplication.terminate(_:)), "q")])
+    add("File", [("New content", #selector(newContent), "n"), ("", nil, ""), ("Open in the browser", #selector(inBrowser), "b"), ("", nil, ""), ("Show the data folder", #selector(showData), ""), ("Use another data folder…", #selector(otherData), ""), ("", nil, ""), ("Close window", #selector(NSWindow.performClose(_:)), "w")])
     add("Edit", [("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"), ("", nil, ""), ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select all", #selector(NSText.selectAll(_:)), "a")])
-    add("Window", [("Minimise", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Full screen", #selector(NSWindow.toggleFullScreen(_:)), "F")])
-    NSApp.mainMenu = bar
+    add("View", [("Light or dark", #selector(lightDark), ""), ("", nil, ""), ("Bigger", #selector(bigger), "+"), ("Smaller", #selector(smaller), "-"), ("Usual size", #selector(usual), "0"), ("", nil, ""), ("Reload", #selector(again), "r"), ("Full screen", #selector(NSWindow.toggleFullScreen(_:)), "F")])
+    add("Go", Desk.places.enumerated().map { ($1.0, #selector(goTo(_:)), "\($0 + 1)") } + [("", nil, ""), ("Back", #selector(before), "["), ("Forward", #selector(after), "]")])
+    add("Window", [("Minimise", #selector(NSWindow.performMiniaturize(_:)), "m")])
+    NSApp.windowsMenu = bar.items.last?.submenu; NSApp.mainMenu = bar
   }
 }

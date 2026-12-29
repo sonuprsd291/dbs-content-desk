@@ -1,5 +1,5 @@
 import { productsCard } from "./plan.js";
-import { act, call, h, icon, send, toast, tabline, working } from "./common.js";
+import { act, call, h, icon, pickFolder, send, toast, tabline, working } from "./common.js";
 const enc = encodeURIComponent;
 /** The Brand page in four parts, and in which one each step is. */
 const TABS = [["", "Look"], ["media", "Photos and clips"], ["people", "Customers"], ["products", "Products"]], WHERE = { look: "", folder: "media", shoot: "media", refs: "media", done: "media", audience: "people", niche: "people", products: "products" };
@@ -92,11 +92,11 @@ export function brandView(c) {
     tab === "" ? castCard(c) : null,
     card("folder", NAMES.folder, "A folder on this Mac. Your files in it are never changed. Folders named Reference or Storyboard are skipped, so other people's posts and sketches never get into yours.",
       p.folder ? h("p", { className: "path" }, p.folder) : null, p.folder ? h("p", null, `${s.brand.photos} photos and ${s.brand.clips} clips`) : null,
-      h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { toast("Choose the folder in the Mac window."); const x = await call(`/api/profiles/${id}/folder`, {}); if (!x.cancelled) toast(`Found ${x.photos} photos and ${x.clips} clips.`); await c.refresh(true); }) }, p.folder ? "Change folder" : "Choose folder"), opens("folder", p.folder))),
+      h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { const to = await pickFolder("Your photos and clips"); if (!to) return; const x = await call(`/api/profiles/${id}/folder`, to); if (!x.cancelled) toast(`Found ${x.photos} photos and ${x.clips} clips.`); await c.refresh(true); }) }, p.folder ? "Change folder" : "Choose folder"), opens("folder", p.folder))),
     tab === "media" ? shootCard(c) : null,
     card("refs", `${NAMES.refs}${refs.length ? ` (${refs.length})` : ""}`, "The folder where you save Reels you like. New ones are studied by themselves, and your scripts and editing style learn from them. The videos stay on this computer.",
       p.refs_folder ? h("p", { className: "path" }, p.refs_folder) : null,
-      h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { toast("Choose the folder in the Mac window."); const x = await call(`/api/profiles/${id}/refsfolder`, {}); if (!x.cancelled) toast("Saved. New Reels are picked up within a minute."); await c.refresh(true); }) }, p.refs_folder ? "Change folder" : "Choose folder"), h("button", { className: "btn", type: "button", onclick: () => c.go("learn") }, refs.length ? "See what was learned" : "Or paste a link"), opens("refs", p.refs_folder))),
+      h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { const to = await pickFolder("Reels you like"); if (!to) return; const x = await call(`/api/profiles/${id}/refsfolder`, to); if (!x.cancelled) toast("Saved. New Reels are picked up within a minute."); await c.refresh(true); }) }, p.refs_folder ? "Change folder" : "Choose folder"), h("button", { className: "btn", type: "button", onclick: () => c.go("learn") }, refs.length ? "See what was learned" : "Or paste a link"), opens("refs", p.refs_folder))),
     card("done", "Finished work", "Every finished Reel and every post you keep is saved here by date and title, ready to send. Delete one in the app and its copy goes too, unless you changed the file.",
       p.trouble ? h("p", { className: "err", role: "alert" }, "The app could not save to the business folder. Check that this Mac has free space and lets the app use your Desktop.") : null, p.done ? h("p", { className: "path" }, p.done) : null, h("div", { className: "row" }, opens("done", p.done))),
     card("audience", NAMES.audience, "The more exact this is, the less general the posts are.",

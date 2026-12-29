@@ -5,7 +5,8 @@ import { TYPE, calendarView, hubCard, newItem, schedule, sentLine } from "./cale
 import { BAR, MENU, SETUP, contentHead, counts, follow, ideasView, isKey, isList, land, listPage, pages, partFor, sectionOf, things, homeView } from "./desk.js";
 import { learnView } from "./learn.js";
 import { NOTE, newReel, next, setPart, toNext } from "./reels.js";
-import { act, call, calm, h, icon, mark, mmss, recorder, send, tabline, toast, working as working1, WORK, usd, uses, useLine } from "./common.js";
+import { starting, startBrand, startView } from "./start.js";
+import { act, call, calm, h, icon, inMac, mac, mark, mmss, recorder, send, tabline, toast, working as working1, WORK, usd, uses, useLine } from "./common.js";
 const app = document.getElementById("app");
 const enc = encodeURIComponent;
 const read = () => { const r = location.hash.slice(1).split("/"); return r[0] ? r : ["today"]; };
@@ -23,7 +24,7 @@ async function refresh(force) {
   const key = JSON.stringify(next);
   if (!force && key === drawn) return;
   const busy = rec?.busy() || editing || dlg?.open || [...document.querySelectorAll("video")].some((v) => !v.paused) || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
-  const ended = s ? Object.keys(s.jobs).filter((k) => s.jobs[k].busy && !next.jobs[k]?.busy) : [], was = s, before = shown; s = next; drawn = key;
+  const ended = s?.jobs ? Object.keys(s.jobs).filter((k) => s.jobs[k].busy && !next.jobs?.[k]?.busy) : [], was = s, before = shown; s = next; drawn = key;
   // Never redraw under someone who is recording, typing or watching.
   if (!force && busy) { badge(); drawn = ""; ended.forEach((k) => tell(k, was)); return; } // drawn as soon as the person is free
   if (s.profile) {
@@ -36,11 +37,11 @@ async function refresh(force) {
 /** Says that something is finished and what comes next. Returns true when the open item now shows that next step. */
 function tell(key, was, show) {
   const [what, id] = key.split(":"), bad = s.jobs[key]?.error, x = what === "reel" ? s.reels.find((r) => r.id === +id) : what === "post" ? s.posts.find((p) => p.id === +id) : null, k = `${what[0]}${id}`, here = route[1] === k;
-  if (what === "think" || what === "ideas") { if (what === "ideas" ? +id === s.profile?.id : s.thoughts?.some((t) => t.id === +id)) toast(bad || (what === "ideas" ? "10 new ideas are ready." : "Claude has thought about your idea."), tab === "ideas" ? null : "Open", () => go("ideas")); return false; }
+  if (what === "think" || what === "ideas") { if (what === "ideas" ? +id === s.profile?.id : s.thoughts?.some((t) => t.id === +id)) mac("done", { text: bad || (what === "ideas" ? "10 new ideas are ready." : "Claude has thought about your idea."), go: "ideas" }), toast(bad || (what === "ideas" ? "10 new ideas are ready." : "Claude has thought about your idea."), tab === "ideas" ? null : "Open", () => go("ideas")); return false; }
   if (!x) return false;
   const old = (what === "reel" ? was.reels : was.posts).find((y) => y.id === +id), n = what === "reel" ? (here && show && !bad ? toNext(ctx(), x) : next(ctx(), x)) : null;
   const say = bad ? `It stopped: ${bad}` : x.sent && !old?.sent ? "It is in Marketing Hub." : n ? `Done. Next: ${n.text}.` : x.status === "check" ? "Written. Check it now." : "Done.";
-  toast(say, here ? null : "Open", () => go(`open/${k}`));
+  mac("done", { text: `${x.title}. ${say}`, go: `open/${k}` }); toast(say, here ? null : "Open", () => go(`open/${k}`));
   return here && show && !bad;
 }
 const toCheck = () => s.posts.filter((p) => p.status === "check");
@@ -59,16 +60,17 @@ const post = async (id, b) => { await call(`/api/posts/${id}`, b); await refresh
 function badge() { const n = counts(s); for (const e of document.querySelectorAll("nav [data-n]")) { e.textContent = n[e.dataset.n]; e.hidden = !n[e.dataset.n]; } }
 
 const isDark = () => document.documentElement.dataset.theme === "dark";
+const turn = () => { const t = isDark() ? "light" : "dark"; document.documentElement.dataset.theme = localStorage.theme = t; document.querySelector("meta[name=theme-color]").content = t === "dark" ? "#171A21" : "#FFFFFF"; for (const b of document.querySelectorAll(".mode")) b.ariaPressed = String(t === "dark"); mac("theme", { text: t }); };
 function draw() {
   rec?.stop(); rec = null;
-  if (!s.profile) return app.replaceChildren(h("main", { className: "first" }, brand(), h("section", { className: "card" }, h("div", null, h("h1", null, "Who are the posts for?"), h("p", { className: "soft" }, "You answer a few questions. Content Desk turns your answers into posts for you to check.")), profileForm(null, saved))));
+  if (starting(s)) return app.replaceChildren(startView(ctx()));
   const n = counts(s), here = sectionOf(tab), link = ([k, t], after) => h("button", { className: k === "settings" && s.tips ? "new" : "", ariaCurrent: here === k ? "page" : null, onclick: () => { after?.(); if (k === "settings") void act(settings)(); else void go(k); } }, icon(k === "today" ? "home" : k), h("span", null, t), n[k] == null || k === "ideas" ? null : (() => { const e = h("span", { className: "n", hidden: !n[k] }, n[k]); e.dataset.n = k; return e; })());
   const menus = (after) => [MENU, SETUP].map((a) => h("div", { className: "navs" }, a.map((x) => link(x, after))));
   const nav = h("nav", { ariaLabel: "Main" }, menus());
   const bar = h("nav", { className: "tabs", ariaLabel: "Main" }, MENU.filter(([k]) => BAR.includes(k)).map((x) => link(x)), h("button", { ariaCurrent: BAR.includes(here) ? null : "page", ariaHasPopup: "dialog", onclick: () => openDialog(h("h2", null, "More"), h("nav", { ariaLabel: "More pages" }, h("div", { className: "navs" }, [...MENU, ...SETUP].filter(([k]) => !BAR.includes(k)).map((x) => link(x, () => dlg.close())))), h("div", { className: "row" }, closer())) }, icon("more"), h("span", null, "More")));
   const who = () => h("button", { className: "who", onclick: chooseProfile, title: "Change profile" }, dot(s.profile), h("span", { className: "nm" }, s.profile.name), icon("down")), fresh2 = () => newItem(ctx());
   // Only colours change, so nothing is redrawn and a recording or a half-written text is safe.
-  const mode = () => h("button", { className: "iconbtn mode", title: "Light or dark", ariaLabel: "Dark mode", ariaPressed: String(isDark()), onclick: () => { const t = isDark() ? "light" : "dark"; document.documentElement.dataset.theme = localStorage.theme = t; document.querySelector("meta[name=theme-color]").content = t === "dark" ? "#171A21" : "#FFFFFF"; for (const b of document.querySelectorAll(".mode")) b.ariaPressed = String(t === "dark"); } }, ["moon", "sun"].map((k) => h("span", { className: k }, icon(k))));
+  const mode = () => h("button", { className: "iconbtn mode", title: "Light or dark", ariaLabel: "Dark mode", ariaPressed: String(isDark()), onclick: turn }, ["moon", "sun"].map((k) => h("span", { className: k }, icon(k))));
   const done = s.weeks.at(-1).count;
   // Movement only when the person gets something new to look at, not on every background update.
   const key = [s.profile.id, route.join("/"), editing, route[1] === "questions" ? s.questions[0]?.id : done].join(), fresh = key !== seen; seen = key;
@@ -235,7 +237,7 @@ function openDialog(...kids) {
 const closer = () => h("button", { className: "btn", onclick: () => dlg.close() }, "Close");
 function chooseProfile() {
   openDialog(h("h2", null, "Profiles"), s.profiles.map((p) => h("button", { className: "pick", ariaCurrent: String(p.id === s.profile.id), onclick: act(async () => { localStorage.profile = p.id; dlg.close(); editing = null; await refresh(true); }) }, dot(p), h("span", null, p.name))),
-    h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => openDialog(h("h2", null, "Add a profile"), profileForm(null, saved)) }, "Add a profile"), h("button", { className: "btn", onclick: () => openDialog(h("h2", null, `Edit ${s.profile.name}`), profileForm(s.profile, saved)) }, `Edit ${s.profile.name}`), s.profiles.length > 1 ? h("button", { className: "btn link", onclick: act(async () => { const x = { kind: "profile", id: s.profile.id, title: s.profile.name }; dlg.close(); await putAway(ctx(), [x]); }) }, `Archive ${s.profile.name}`) : null));
+    h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(async () => { dlg.close(); startBrand(); await refresh(true); }) }, "Add a profile"), h("button", { className: "btn", onclick: () => openDialog(h("h2", null, `Edit ${s.profile.name}`), profileForm(s.profile, saved)) }, `Edit ${s.profile.name}`), s.profiles.length > 1 ? h("button", { className: "btn link", onclick: act(async () => { const x = { kind: "profile", id: s.profile.id, title: s.profile.name }; dlg.close(); await putAway(ctx(), [x]); }) }, `Archive ${s.profile.name}`) : null));
 }
 const saved = async (id) => { localStorage.profile = id; dlg?.close(); await refresh(true); toast("Saved."); if (!s.brand.ready) go("brand"); };
 function profileForm(p, done) {
@@ -338,4 +340,14 @@ addEventListener("beforeunload", (e) => { if (rec?.busy()) e.preventDefault(); }
 addEventListener("hashchange", () => { if (s?.profile && read().join("/") !== route.join("/")) void go(read().join("/")); });
 const first = () => refresh(true).catch((e) => app.replaceChildren(h("main", null, h("h1", null, "Content Desk is not running"), h("p", null, e.message), h("button", { className: "btn main", onclick: first }, "Try again"))));
 await first(); if (s?.profile) { setPart(partFor(s, route) ?? "script"); await go(route.join("/")); }
-setInterval(() => { if (!document.hidden && s) refresh().catch(() => {}); }, 2500);
+// In the Mac app work that is being made is followed behind other windows too, so a notice can say that it is ready.
+let awake = false;
+const inWork = () => Object.values(s?.jobs ?? {}).some((j) => j.busy);
+setInterval(() => { if (s && (!document.hidden || (inMac && inWork()))) refresh().then(() => { if (awake !== inWork()) { awake = inWork(); mac("busy", { on: awake }); } }).catch(() => {}); }, 2500);
+// The menu of the Mac app
+addEventListener("desk", ({ detail: { what, to } }) => {
+  if (what === "theme") return turn();
+  if (!s?.profile || starting(s) || rec?.busy()) return;
+  if (what === "settings") return void act(settings)();
+  dlg?.close(); if (what === "new") newItem(ctx()); else if (what === "go") void go(to);
+});

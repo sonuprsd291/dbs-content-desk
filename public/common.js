@@ -45,6 +45,14 @@ export async function call(url, body) {
   if (!r.ok) throw new Error(j.error || "Something went wrong. Please try again.");
   return j;
 }
+/** The Mac app's own window: folders, notices and the Dock. Nothing happens in a browser. */
+export const mac = (what, more) => window.webkit?.messageHandlers?.mac?.postMessage({ what, ...more });
+export const inMac = !!window.webkit?.messageHandlers?.mac;
+/** Asks for a folder. In the Mac app the window answers, in a browser the program behind it asks. Null when the person changed their mind. */
+export async function pickFolder(title) {
+  if (!inMac) { toast("Choose the folder in the Mac window."); return {}; }
+  const path = await mac("folder", { text: title }); return path ? { path } : null;
+}
 let toastEl, toastTimer;
 export function toast(text, action, fn) {
   toastEl?.remove(); clearTimeout(toastTimer);

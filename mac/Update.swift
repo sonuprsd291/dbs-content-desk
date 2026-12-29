@@ -32,14 +32,14 @@ final class Updater: NSObject, WKScriptMessageHandlerWithReply {
   func begin(_ w: NSWindow) {
     button.bezelStyle = .rounded; button.controlSize = .small; button.target = self; button.action = #selector(pressed)
     let v = NSView(frame: NSRect(x: 0, y: 0, width: 230, height: 28)); button.frame = NSRect(x: 0, y: 2, width: 222, height: 24); button.autoresizingMask = [.minXMargin]; v.addSubview(button)
-    bar.view = v; bar.layoutAttribute = .right; bar.isHidden = true; w.addTitlebarAccessoryViewController(bar)
+    bar.view = v; bar.layoutAttribute = .right; bar.isHidden = true; button.isHidden = bar.isHidden; w.addTitlebarAccessoryViewController(bar)
     let first = Double(ProcessInfo.processInfo.environment["CONTENT_DESK_UPDATES"] == nil ? 20 : 1)
     DispatchQueue.main.asyncAfter(deadline: .now() + first) { self.look() }
     Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in self.look() }
   }
   func paint() {
     let t = working && share >= 0 ? "Getting the update, \(share)%" : ready != nil ? "Restart to update to \(ready!)" : offered != nil && !working ? "Version \(offered!.version) is out" : ""
-    button.title = t; button.isEnabled = !working; bar.isHidden = t.isEmpty
+    button.title = t; button.isEnabled = !working; bar.isHidden = t.isEmpty; button.isHidden = bar.isHidden
   }
   @objc func pressed() { if ready != nil { restart = true; NSApp.terminate(nil) } else if let r = offered { ask(r) } }
 
@@ -150,7 +150,7 @@ final class Updater: NSObject, WKScriptMessageHandlerWithReply {
   /// The new copy does not start: the one before it comes back.
   func fails(_ why: String) -> Bool {
     guard files.fileExists(atPath: before.path) else { return false }
-    let a = NSAlert(); a.messageText = "Version \(version) does not start"; a.informativeText = "The version before it still works. Your work is safe.\n\(why)"; a.addButton(withTitle: "Go back"); a.addButton(withTitle: "Not now")
+    let a = NSAlert(); a.messageText = "Version \(version) does not start"; a.informativeText = "The version before it still works. Your work is safe."; NSLog("%@", why); a.addButton(withTitle: "Go back"); a.addButton(withTitle: "Not now")
     guard a.runModal() == .alertFirstButtonReturn, swap(before) else { return false }
     byItself = false; try? files.removeItem(at: before.deletingLastPathComponent()); ready = nil; restart = true; NSApp.terminate(nil); return true
   }

@@ -1,5 +1,5 @@
 import { awayRow } from "./archive.js";
-import { act, call, h, icon, send, tabline, toast, working } from "./common.js";
+import { act, call, h, icon, send, tabline, toast, working, pickFolder } from "./common.js";
 const num = (n) => (n == null ? "" : n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}K` : String(n));
 const tabs = (c) => tabline("Learn", [["learn", "References", c.s.refs.length], ["book", "Playbook"], ["book/style", "Video style"]], c.route[1] === "style" ? "book/style" : c.route[0], (k) => c.go(k));
 const list = (a) => h("ul", { className: "list" }, a.map((x) => h("li", null, x)));
@@ -29,7 +29,7 @@ function refsView(c) {
       h("div", { className: "row" }, h("select", { ariaLabel: "Show", onchange: (e) => { filter = e.target.value; paint(); } }, [["all", "All"], ["use", "Right for us"], ["format", "Format only"], ["skip", "Not for us"]].map(([k, t]) => h("option", { value: k, selected: filter === k }, `${t} (${count(k)})`))),
         h("select", { ariaLabel: "Sort", onchange: (e) => { sort = e.target.value; paint(); } }, [["new", "Newest first"], ["hook", "Best opening first"], ["did", "Best performing first"]].map(([k, t]) => h("option", { value: k, selected: sort === k }, t)))), box),
     h("section", { className: "card" }, h("h2", null, "Your folder of saved Reels"), h("p", { className: "soft" }, s.profile.refs_folder ? "Every new video you save here is picked up within a minute." : "Choose the folder where you save Reels. New ones are then picked up by themselves."), s.profile.refs_folder ? h("p", { className: "path" }, s.profile.refs_folder) : null,
-      h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { toast("Choose the folder in the Mac window."); await call(`/api/profiles/${id}/refsfolder`, {}); await c.refresh(true); }) }, s.profile.refs_folder ? "Change folder" : "Choose folder")))];
+      h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { const to = await pickFolder("Reels you like"); if (!to) return; await call(`/api/profiles/${id}/refsfolder`, to); await c.refresh(true); }) }, s.profile.refs_folder ? "Change folder" : "Choose folder")))];
 }
 function addRef(c) {
   const id = c.s.profile.id, link = h("input", { type: "text", inputMode: "url", autocapitalize: "off", placeholder: "https://www.instagram.com/reel/...", ariaLabel: "Link to the Reel" }), learn = h("textarea", { rows: 2, placeholder: "Example: how the numbers come in" });
