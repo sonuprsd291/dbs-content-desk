@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+process.env.CONTENT_HUB_DATA = mkdtempSync(path.join(tmpdir(), "content-hub-test-"));
+delete process.env.CONTENT_DESK_FOLDER;
+const { BASE, MEDIA, insert, one, patch } = await import("../src/db.ts");
+const F = await import("../src/folders.ts"), A = await import("../src/archive.ts"), R = await import("../src/reels.ts"), V = await import("../src/video.ts"), B = await import("../src/brand.ts");
+await import("../src/plan.ts"); await import("../src/content.ts");
+const row = (id: number) => one("SELECT * FROM profiles WHERE id=?", id)!;
+const add = (name: string, o = {}) => { const id = insert("profiles", { name, kind: "service", language: "english", token: String(Math.random()), ...o }); F.makeHomes(); return row(id); };
+const inDone = (p: any) => { const d = path.join(p.home, "Finished"); return existsSync(d) ? readdirSync(d).sort() : null; };
+const reel = (p: any, topic: string, date = "", hook = "") => { const id = R.addReel(p, { topic, date }); mkdirSync(V.dirOf(id), { recursive: true }); film(id, "one", "2026-01-02T08:00:00Z", hook); return id; };
+const film = (id: number, words: string, at: string, hook = "") => { writeFileSync(path.join(V.dirOf(id), "reel.mp4"), words); patch("reels", id, { video: JSON.stringify({ next: 1, clips: [], music: null, hook, hookUntil: "", items: [], scenes: [], ask: "", note: "", warn: "", by: "", at, length: 3, stale: false }) }); };
+
+test("a new business gets three connected folders, and two with one name stay apart", () => {
+  const a = add("Test: Clinic / Delhi"), b = add("Test: Clinic / Delhi");
+  assert.equal(a.home, path.join(BASE, "Test Clinic Delhi")); assert.equal(b.home, path.join(BASE, "Test Clinic Delhi 2"));
+  assert.deepEqual(readdirSync(a.home).sort(), ["Finished", "Photos and clips", "References"]);
+  assert.equal(a.folder, path.join(a.home, "Photos and clips")); assert.equal(a.refs_folder, path.join(a.home, "References"));
+  assert.ok(add("../..").home.startsWith(BASE + path.sep)); assert.ok(add("///").home.startsWith(path.join(BASE, "Business")));
+});
+test("folders chosen earlier stay in use", () => {
+  const p = add("Chosen", { folder: "/my/photos", refs_folder: "/my/refs" });
+  assert.equal(p.folder, "/my/photos"); assert.equal(p.refs_folder, "/my/refs"); assert.deepEqual(readdirSync(p.home), ["Finished"]);
+});
+test("a finished Reel is saved by date and title, and a new version takes its place", async () => {
+  const p = add("Reels"), id = reel(p, "Why ads fail?", "2026-01-05"); await F.fileFinished();
+  assert.deepEqual(inDone(p), ["2026-01-05 Why ads fail.mp4"]);
+  film(id, "two!", "2026-01-03T08:00:00Z"); patch("reels", id, { date: "2026-01-06" }); await F.fileFinished();
+  assert.deepEqual(inDone(p), ["2026-01-06 Why ads fail.mp4"]); assert.equal(readFileSync(path.join(p.home, "Finished", "2026-01-06 Why ads fail.mp4"), "utf8"), "two!");
+  rmSync(path.join(p.home, "Finished", "2026-01-06 Why ads fail.mp4")); await F.fileFinished(); assert.deepEqual(inDone(p), [], "moved away by the person, so it stays away");
+});
+test("a title with a blank uses the words of the opening", async () => {
+  const p = add("Blank"); reel(p, "We got [ADD: number] leads", "2026-01-05", "Leads. Who paid?"); await F.fileFinished();
+  assert.deepEqual(inDone(p), ["2026-01-05 Leads. Who paid.mp4"]);
+});
+test("a file the person changed is never replaced or deleted", async () => {
+  const p = add("Mine"), id = reel(p, "A", "2026-01-05"), f = path.join(p.home, "Finished", "2026-01-05 A.mp4"); await F.fileFinished();
+  writeFileSync(f, "my own cut"); film(id, "two!", "2026-01-03T08:00:00Z"); await F.fileFinished();
+  assert.deepEqual(inDone(p), ["2026-01-05 A 2.mp4", "2026-01-05 A.mp4"]);
+  await A.erase("reel", [id]); assert.deepEqual(inDone(p), ["2026-01-05 A.mp4"]); assert.equal(readFileSync(f, "utf8"), "my own cut");
+});
+test("only kept posts are saved, and slides stay together in order", async () => {
+  const p = add("Posts"); for (const n of ["z.png", "b.png"]) writeFileSync(path.join(MEDIA, n), n);
+  const id = insert("posts", { profile_id: p.id, type: "carousel", title: "Five tips", due: "2026-01-07", render: "ready", files: JSON.stringify(["z.png", "b.png"]) });
+  await F.fileFinished(); assert.deepEqual(inDone(p), []);
+  patch("posts", id, { status: "kept" }); await F.fileFinished();
+  const d = path.join(p.home, "Finished", "2026-01-07 Five tips"); assert.deepEqual(readdirSync(d), ["1.png", "2.png"]); assert.equal(readFileSync(path.join(d, "1.png"), "utf8"), "z.png");
+  await A.erase("post", [id]); assert.deepEqual(inDone(p), []);
+});
+test("deleting a business keeps every folder that has the person's files", async () => {
+  add("Other"); const p = add("Gone"), q = add("Empty"); reel(p, "A", "2026-01-05"); await F.fileFinished(); writeFileSync(path.join(p.folder, "me.jpg"), "x");
+  for (const x of [p, q]) { A.archive("profile", [x.id]); await A.erase("profile", [x.id]); }
+  assert.deepEqual(readdirSync(p.home), ["Photos and clips"]); assert.ok(!existsSync(q.home));
+});
+test("finished work is never offered as a photo or clip", async () => {
+  const p = add("Whole"); reel(p, "A", "2026-01-05"); await F.fileFinished(); writeFileSync(path.join(p.folder, "me.jpg"), "x");
+  assert.deepEqual((await B.folder({ folder: p.home }, true)).items.map((x) => x.path), [path.join("Photos and clips", "me.jpg")]);
+});

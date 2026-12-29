@@ -1,10 +1,13 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const DATA = process.env.CONTENT_HUB_DATA || path.join(ROOT, "data");
+/** Where every business gets its own folder. A test copy keeps them inside its own data. */
+export const BASE = process.env.CONTENT_DESK_FOLDER || (process.env.CONTENT_HUB_DATA ? path.join(DATA, "Content Desk") : path.join(homedir(), "Desktop", "Content Desk"));
 export const MEDIA = path.join(DATA, "media");
 mkdirSync(MEDIA, { recursive: true });
 

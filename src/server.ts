@@ -17,6 +17,7 @@ import { PARTS as LOOK, colours, ideaOf, partsOf } from "./look.ts";
 import * as R from "./reels.ts";
 import * as C from "./content.ts";
 import * as A from "./archive.ts";
+import * as F from "./folders.ts";
 import * as H from "./hub.ts";
 import { syncAll } from "./link.ts";
 import * as V from "./video.ts";
@@ -118,7 +119,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
   });
   const questions = all("SELECT * FROM questions WHERE profile_id=? AND status='open' ORDER BY source!='day', id", p.id), refs = L.refCards(p.id), reel = open.reel ? one("SELECT * FROM reels WHERE id=? AND profile_id=?", open.reel, p.id) : null, ref = open.ref ? one("SELECT * FROM refs WHERE id=? AND profile_id=? AND archived=''", open.ref, p.id) : null;
   return {
-    profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), profile: { ...p, guide_text: "", guide: p.guide_text.length }, questions, refs, brand: await readiness(p), products: productsOf(p.id), plan: await planOf(p),
+    profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), profile: { ...p, guide_text: "", guide: p.guide_text.length, done: F.placeOf(p, "done"), trouble: F.folderTrouble() }, questions, refs, brand: await readiness(p), products: productsOf(p.id), plan: await planOf(p),
     like: questions[0] ? closeRefs(p.id, questions[0].text, 1)[0] ?? null : null,
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
@@ -137,7 +138,7 @@ function saveProfile(b: any, id?: number) {
   if (!["service", "shop", "creator"].includes(o.kind) || !["english", "hinglish", "hindi"].includes(o.language) || !["leads", "sales", "reach"].includes(o.goal)) throw new Bad("Choose one option in each row.");
   if (!(o.weekly >= 1 && o.weekly <= 21)) throw new Bad("Posts a week must be between 1 and 21.");
   if (id) { patch("profiles", id, o); return id; }
-  return insert("profiles", { ...o, token: randomBytes(16).toString("hex") });
+  const made = insert("profiles", { ...o, token: randomBytes(16).toString("hex") }); F.makeHomes(); return made;
 }
 
 function editPost(post: any, b: any) {
@@ -409,6 +410,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (action === "brand") { await plain(() => saveBrand(p, b)); void makeAhead(); return json(res, { ok: true }); }
     if (action === "sample") return json(res, await makeSample(p));
     if (action === "folder") { const r = await plain(() => setFolder(p, typeof b.path === "string" ? b.path : undefined)); void makeAhead(); return json(res, r); }
+    if (action === "open") {
+      const dir = F.placeOf(p, str(b.what, 10)); if (!dir || !(await stat(dir).catch(() => null))?.isDirectory()) throw new Bad("This folder is not there any more. Was it moved or renamed?");
+      await media.sh("open", ["-a", "Finder", dir]); return json(res, { ok: true });
+    }
     if (action === "products") return json(res, { id: await plain(() => saveProduct(p, b)) });
     if (action === "day") {
       const key = str(b.key, 60);
@@ -531,7 +536,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (what === "hub") {
     if (idText === "connect") return json(res, { url: await plain(() => H.startHub(PORT)) });
     if (idText === "clients") return json(res, { clients: await plain(() => H.hubClients()) });
-    if (idText === "take") return json(res, await plain(async () => { const got = await H.takeClient(str(b.client, 80), Number(b.profile) || 0); void syncAll(PORT); return got; }));
+    if (idText === "take") return json(res, await plain(async () => { const got = await H.takeClient(str(b.client, 80), Number(b.profile) || 0); F.makeHomes(); void syncAll(PORT); return got; }));
     if (idText === "unlink") { patch("profiles", need("profiles", Number(b.profile)).id, { hub_id: "" }); return json(res, { ok: true }); }
     if (idText === "leave") { H.leaveHub(); return json(res, { ok: true }); }
   }
@@ -603,7 +608,7 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
       if (!post) throw new Bad("Not found.", 404);
       return await sendFile(req, res, path.join(MEDIA, name), url.searchParams.has("dl") ? nice(post, name) : "", "private, max-age=3600");
     }
-    if (url.pathname.startsWith("/api/")) return await api(req, res, url);
+    if (url.pathname.startsWith("/api/")) { await api(req, res, url); if (req.method !== "GET") F.fileSoon(); return; }
     throw new Bad("Not found.", 404);
   } catch (e) {
     if (!(e instanceof Bad)) console.error(e);
@@ -622,6 +627,7 @@ async function toggleShare() {
 }
 
 R.settleOld();
+F.makeHomes();
 http.createServer({ requestTimeout: 0 }, handler(false)).listen(PORT, "127.0.0.1", () => console.log(`Content Desk is ready: http://localhost:${PORT}`));
 toggleShare().catch((e) => console.error("Phone link could not start:", e.message));
 if (!media.kitReady()) console.error("The speech helper is missing. Run: npm run build:native");
@@ -635,6 +641,6 @@ setInterval(() => void makeAhead(), 3600_000).unref();
 const look = () => { if (aiOn() && M.modelsAge() > 24 * 3600_000) refreshModels().catch((e) => console.error("Claude models:", e.message)); };
 setTimeout(look, 3000).unref();
 setInterval(look, 3600_000).unref();
-const pick = () => void L.pickUp().catch((e) => console.error("references", e)).then(() => L.keepLearning());
+const pick = () => void L.pickUp().catch((e) => console.error("references", e)).then(() => L.keepLearning()).then(() => F.fileFinished()).catch((e) => console.error("Finished work", e));
 setTimeout(pick, 5000).unref();
 setInterval(pick, 60_000).unref();

@@ -4,7 +4,7 @@ import { TYPE } from "./calendar.js";
 
 const NAME = { ...TYPE, ref: "Reference", profile: "Profile" };
 const LOSE = {
-  reel: "The script, shots, video and the copies of your clips are deleted.", post: "The words and what was made from them are deleted. A recording goes too when no other post uses it.",
+  reel: "The script, shots, video, its copy in Finished and the copies of your clips are deleted.", post: "The words and what was made from them are deleted, with its copy in Finished. A recording goes too when no other post uses it.",
   ref: "What was learned from it one by one is deleted. The playbook stays.", profile: "Its brand, Reels, posts, references and playbook are deleted.",
 };
 const inHub = (x) => x?.sent && x.sent.status !== "published";

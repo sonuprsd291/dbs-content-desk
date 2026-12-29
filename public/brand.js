@@ -37,6 +37,7 @@ export function brandView(c) {
   const showSample = act(async () => { sample = await call(`/api/profiles/${id}/sample`, {}); await c.refresh(true); });
 
   const refs = s.refs;
+  const opens = (what, there) => (there ? h("button", { className: "btn", type: "button", onclick: act(() => call(`/api/profiles/${id}/open`, { what })) }, "Open folder") : null);
   const go = h("section", { className: "card" }, h("h2", null, "The brand is ready"), h("p", { className: "soft" }, "Your customers' questions are waiting in Ideas, under Questions."), h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => c.go("answer") }, "Answer a question")));
 
   const out = [h("h1", null, "Brand"), h("section", { className: "card" }, h("p", null, "Every post is made from what is on this page. No post is made until all five are done."), steps), go,
@@ -51,10 +52,12 @@ export function brandView(c) {
       text("rules", "Design and wording rules", "Example: never use red. Captions in Roman Hindi.", 2)),
     card("folder", NAMES.folder, "A folder on this Mac. We only read it; nothing in it is changed. Folders named Reference or Storyboard are skipped, so other people's posts and sketches never get into yours.",
       p.folder ? h("p", { className: "path" }, p.folder) : null, p.folder ? h("p", null, `${s.brand.photos} photos and ${s.brand.clips} clips`) : null,
-      h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { toast("Choose the folder in the Mac window."); const x = await call(`/api/profiles/${id}/folder`, {}); if (!x.cancelled) toast(`Found ${x.photos} photos and ${x.clips} clips.`); await c.refresh(true); }) }, p.folder ? "Change folder" : "Choose folder"))),
+      h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { toast("Choose the folder in the Mac window."); const x = await call(`/api/profiles/${id}/folder`, {}); if (!x.cancelled) toast(`Found ${x.photos} photos and ${x.clips} clips.`); await c.refresh(true); }) }, p.folder ? "Change folder" : "Choose folder"), opens("folder", p.folder))),
     card("refs", `${NAMES.refs}${refs.length ? ` (${refs.length})` : ""}`, "The folder where you save Reels you like. New ones are studied by themselves, and your scripts and editing style learn from them. The videos stay on this computer.",
       p.refs_folder ? h("p", { className: "path" }, p.refs_folder) : null,
-      h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { toast("Choose the folder in the Mac window."); const x = await call(`/api/profiles/${id}/refsfolder`, {}); if (!x.cancelled) toast("Saved. New Reels are picked up within a minute."); await c.refresh(true); }) }, p.refs_folder ? "Change folder" : "Choose folder"), h("button", { className: "btn", type: "button", onclick: () => c.go("learn") }, refs.length ? "See what was learned" : "Or paste a link"))),
+      h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { toast("Choose the folder in the Mac window."); const x = await call(`/api/profiles/${id}/refsfolder`, {}); if (!x.cancelled) toast("Saved. New Reels are picked up within a minute."); await c.refresh(true); }) }, p.refs_folder ? "Change folder" : "Choose folder"), h("button", { className: "btn", type: "button", onclick: () => c.go("learn") }, refs.length ? "See what was learned" : "Or paste a link"), opens("refs", p.refs_folder))),
+    card("done", "Finished work", "Every finished Reel and every post you keep is saved here by date and title, ready to send. Delete one in the app and its copy goes too, unless you changed the file.",
+      p.trouble ? h("p", { className: "err", role: "alert" }, "The app could not save to the business folder. Check that this Mac has free space and lets the app use your Desktop.") : null, p.done ? h("p", { className: "path" }, p.done) : null, h("div", { className: "row" }, opens("done", p.done))),
     card("audience", NAMES.audience, "The more exact this is, the less general the posts are.",
       text("audience", "Who are they?", "Clinic owners in Delhi who get walk-ins but no online bookings", 2), text("pains", "What worries them before they buy?", "They paid an agency before and got nothing", 3), text("cta", "What should they do after watching?", "Send a message with the word PRICE")),
     card("niche", NAMES.niche, "Each customer question becomes something you answer in Ideas, under Questions.",

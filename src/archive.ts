@@ -2,6 +2,7 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 import { BRAND } from "./brand.ts";
 import { MEDIA, all, one, patch, run } from "./db.ts";
+import { dropHome, takeBack } from "./folders.ts";
 import { busy, removeRef } from "./learn.ts";
 import { removeReel } from "./reels.ts";
 import { removeAll } from "./video.ts";
@@ -41,17 +42,19 @@ async function erasePost(p: any, all_ = false) {
   // A festival post leaves an empty mark, so the calendar does not make the same post again by itself.
   if (p.plan_key && !all_) patch("posts", p.id, { status: "dropped", archived: "", render: "ready", title: "", topic: "", caption: "", body: "", slides: "[]", lines: "[]", photos: "{}", files: "[]", warn: "", hub_sent: "" });
   else run("DELETE FROM posts WHERE id=?", p.id);
+  await takeBack("post", p.id);
   if (p.answer_id && !one("SELECT 1 FROM posts WHERE answer_id=?", p.answer_id)) { // nothing uses the recording now
     await eraseAnswer(one("SELECT * FROM answers WHERE id=?", p.answer_id)); patch("answers", p.answer_id, { status: "removed", words: "[]" });
   }
 }
+const eraseReel = async (id: number) => { removeReel(id); await removeAll(id); await takeBack("reel", id); };
 async function eraseRef(r: any) {
   if (r.key) run("INSERT OR REPLACE INTO settings (k,v) VALUES (?,'1')", `noref:${r.profile_id}:${r.key}`); // so the folder does not bring it back
   await removeRef(r.id);
 }
 async function eraseProfile(p: any) {
   if (!p.archived) throw new Error("Archive this profile first.");
-  for (const r of all("SELECT id FROM reels WHERE profile_id=?", p.id)) { removeReel(r.id); await removeAll(r.id); }
+  for (const r of all("SELECT id FROM reels WHERE profile_id=?", p.id)) await eraseReel(r.id);
   for (const x of all("SELECT * FROM posts WHERE profile_id=?", p.id)) await erasePost(x, true);
   for (const r of all("SELECT * FROM refs WHERE profile_id=?", p.id)) await removeRef(r.id);
   for (const a of all("SELECT * FROM answers WHERE profile_id=?", p.id)) await eraseAnswer(a);
@@ -59,13 +62,14 @@ async function eraseProfile(p: any) {
   for (let i = 0; i < 10; i++) await drop(path.join(BRAND, `sample-${p.id}-${i}.png`));
   for (const t of ["answers", "questions", "plan", "products", "playbooks", "lessons", "skills", "hooks", "asks", "hidden", "ideas", "thoughts"]) run(`DELETE FROM ${t} WHERE profile_id=?`, p.id);
   run("DELETE FROM settings WHERE k LIKE ?", `noref:${p.id}:%`);
+  await dropHome(p.home);
   run("DELETE FROM profiles WHERE id=?", p.id); // what Claude cost stays in Usage, as Deleted profile
 }
 export async function erase(kind: Kind, ids: number[]) {
   const rows = ids.map((id) => get(kind, id));
   for (const r of rows) free(kind, r);
   for (const r of rows) {
-    if (kind === "reel") { removeReel(r.id); await removeAll(r.id); } else if (kind === "post") await erasePost(r); else if (kind === "ref") await eraseRef(r); else await eraseProfile(r);
+    if (kind === "reel") await eraseReel(r.id); else if (kind === "post") await erasePost(r); else if (kind === "ref") await eraseRef(r); else await eraseProfile(r);
   }
 }
 /** An idea belongs to its reference, so it is only hidden. */
