@@ -77,10 +77,11 @@ function blender(jobs: any[], onDone: (n: number, i: number) => void): Promise<v
     const load = Array(Math.min(PARTS, jobs.length)).fill(0); for (const j of [...jobs].sort((a, q) => (q.n ?? 60) - (a.n ?? 60))) { const k = load.indexOf(Math.min(...load)); j.part = k; load[k] += (j.n ?? 60) + 8; }
     await writeFile(list, JSON.stringify({ jobs })); let done = 0;
     try { await Promise.all(load.map((_, k) => new Promise<void>((ok, bad) => {
-      const c = spawn("nice", ["-n", "8", BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "-P", path.join(CODE, "film.py"), "--", list, `${k}/${load.length}`], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } }); let tail = "";
-      const read = (d: Buffer) => { const t = String(d); for (const m of t.matchAll(/^DONE (\d+)/gm)) onDone(++done, Number(m[1])); if (/Error|Traceback|line \d+/.test(t)) tail = (tail + t).slice(-900); }; c.stdout.on("data", read); c.stderr.on("data", read);
-      const stop = setTimeout(() => c.kill(), 90 * 60_000); c.on("error", bad); c.on("close", (code) => { clearTimeout(stop); code === 0 ? ok() : bad(new Error(`The 3D characters could not be filmed. ${tail.split("\n").filter((x) => /Error/.test(x)).at(-1) ?? ""}`.trim())); });
-    }))); } finally { await rm(list, { force: true }); }
+      const c = spawn("nice", ["-n", "8", BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "-P", path.join(CODE, "film.py"), "--", list, `${k}/${load.length}`], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } }); let tail = "", broken = false; // Blender only prints an error inside a picture and goes on, so it is caught here
+      const read = (d: Buffer) => { const t = String(d); broken ||= t.includes("Traceback"); for (const m of t.matchAll(/^DONE (\d+)/gm)) onDone(++done, Number(m[1])); if (/Error|Traceback|line \d+/.test(t)) tail = (tail + t).slice(-900); }; c.stdout.on("data", read); c.stderr.on("data", read);
+      const stop = setTimeout(() => c.kill(), 90 * 60_000); c.on("error", bad); c.on("close", (code) => { clearTimeout(stop); code === 0 && !broken ? ok() : bad(new Error(`The 3D characters could not be filmed. ${tail.split("\n").filter((x) => /Error/.test(x)).at(-1) ?? ""}`.trim())); });
+    }))); } catch (e) { for (const j of jobs) if (j.still) await rm(j.out, { force: true }); throw e; } // a broken picture is not kept for next time
+    finally { await rm(list, { force: true }); }
   };
   const next = line.then(go, go); line = next.catch(() => {}); return next;
 }
