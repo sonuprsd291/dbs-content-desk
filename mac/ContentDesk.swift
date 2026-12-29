@@ -29,7 +29,7 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 840), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
     window.title = "Content Desk"; window.minSize = NSSize(width: 390, height: 600); window.contentView = web; window.delegate = self; window.isReleasedWhenClosed = false
     window.center(); window.setFrameAutosaveName("main"); window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
-    say("Opening Content Desk")
+    say("Opening Content Desk", "The first time takes up to a minute.")
     open()
   }
 
@@ -44,7 +44,7 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
       if mine { self.web.load(URLRequest(url: self.home)); return }
       if busy { self.say("Another program uses the place of Content Desk", "Close the program on port \(self.port), then open Content Desk again."); return }
       do { try self.start() } catch { self.say("Content Desk could not start", error.localizedDescription); return }
-      self.wait(80)
+      self.wait(360) // the first start of a new copy can take half a minute
     }
   }
   func wait(_ left: Int) {
