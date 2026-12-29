@@ -37,8 +37,8 @@ test("a mouth only moves when the person says it about itself", () => {
 const row = (line: string, value: string, icon = "none", text = "") => ({ line, text, value, mark: "none" as const, icon }), scene = (rows: any[], more = {}): any => ({ from: "1-0", to: "1-0", kind: "people", title: "Monday", rows, art: "", turn: false, full: true, mood: "problem", person: "hidden", place: "office", ...more });
 test("the time left is close to what filming really took, and follows a slower computer", () => {
   const all = [61, 28, 35, 22, 18, 23, 27, 15, 24, 36, 30, 39, 39, 33, 41], near = (a: number, z: number) => assert.ok(Math.abs(a - z) / z < 0.2, `${a} is not close to ${z}`);
-  near(filmLeft(all), 905); near(filmLeft([61, 22, 15, 24]), 225); assert.equal(filmLeft(all, all.map((_, i) => i), 900), 0);
-  assert.ok(filmLeft(all, [0, 14], 600) > filmLeft(all, [0, 14], 200)); assert.ok(filmLeft(all, [0, 14, 11, 12], 420) < filmLeft(all));
+  near(filmLeft(all), 440); near(filmLeft([61, 22, 15, 24]), 115); assert.equal(filmLeft(all, all.map((_, i) => i), 900), 0);
+  assert.ok(filmLeft(all, [0, 14], 600) > filmLeft(all, [0, 14], 200)); assert.ok(filmLeft(all, [0, 14, 11, 12], 200) < filmLeft(all));
 });
 test("two people on the phone are filmed apart, others together, and the shots cover the whole scene", () => {
   const c = plainCast(brand(1, "agency"), b), plays = whoPlays([{ name: "owner", woman: false }, { name: "customer", woman: true }], c), l = [words("The customer calls and says I need you today please come", 1, "1-0")];

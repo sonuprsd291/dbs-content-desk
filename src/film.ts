@@ -86,7 +86,7 @@ function blender(jobs: any[], onDone: (n: number, i: number) => void): Promise<v
 }
 /** About how many seconds filming still takes: first a guess from the number of pictures, then from how fast this Mac really is. */
 export function filmLeft(pictures: number[], done: number[] = [], spent = 0): number {
-  const cost = pictures.map((n) => n * 1.8 + 4), all = cost.reduce((a, x) => a + x, 0); if (!done.length) return all;
+  const cost = pictures.map((n) => n * 0.8 + 4), all = cost.reduce((a, x) => a + x, 0); if (!done.length) return all;
   // The other helper is about half way through a shot of its own.
   const did = Math.min(all, done.reduce((a, i) => a + cost[i], 0) + (done.length < cost.length ? (all / cost.length) * 0.5 : 0)); return (all - did) * Math.min(4, Math.max(0.3, spent / did));
 }
