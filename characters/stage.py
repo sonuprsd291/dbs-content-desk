@@ -109,11 +109,26 @@ def film(W,shot,out,w,h):
         for o in people_: W.act(o,t,st,shot)
         W.view(cam,shot,people_,[c for c in cuts if c["t"]<=t+1e-6][-1],t)
     bpy.app.handlers.frame_change_pre.append(pre); sc.frame_start=0; sc.frame_end=shot["n"]-1; sc.frame_step=shot.get("step",1); sc.render.filepath=out+"/"; os.makedirs(out,exist_ok=True); bpy.ops.render.render(animation=True)
+def span(o):
+    """From where to where the shapes that hang on o reach: left, front, low, right, back, high."""
+    bpy.context.view_layer.update(); dg=bpy.context.evaluated_depsgraph_get(); L=[[],[],[]]
+    def walk(x):
+        for k in x.children:
+            if k.type in("MESH","CURVE") and not k.hide_render:
+                e=k.evaluated_get(dg)
+                for q in e.bound_box: [l.append(v) for l,v in zip(L,e.matrix_world@V(q))]
+            walk(k)
+    walk(o); return [min(l) for l in L]+[max(l) for l in L] if L[0] else [0,0,0,1,1,1]
+def fit(c,how,ratio):
+    """Every world has its own body height, so a portrait measures the person: the lowest and the highest point of the picture."""
+    b,h=span(c.root),span(c.head); eye=c.eyez*c.size
+    if how=="face" and not getattr(c,"thing",0): return eye-1.28*c.size,max(eye+.62,min(h[5],eye+1.5))+.1
+    lo,hi=(.15,b[5]+.12) if how=="face" else (-.42,b[5]+.25); more=max(0,(max(-b[0],b[3])*1.9/ratio-(hi-lo))/2); return lo-more,hi+more
 def still(W,s,out):
     """One picture of one character, or of a group side by side."""
     clear(); W.start(s); n=len(s["people"]); st=Ch("set"); gap=s.get("gap",getattr(W,"SIDE",1.72))
     for i,o in enumerate(s["people"]):
         x=(i-(n-1)/2)*gap; o=dict(o); o.update(at=(x,0,0),turn=0,n=n,i=i,seed=i*2.1,blinks=[],talk=o.get("talk",[]),keys=[{"t":0,"face":o.get("face_","happy"),"prop":o.get("prop","")}]); o.pop("face",None); o["c"]=W.make("p%d"%i,o["look"],o["at"],0,o["look"].get("size",1)); W.act(o,s.get("t",0),st,s)
-    cam=W.light(s,s["w"],s["h"]); z,lens=s.get("z",1.62),s.get("lens",70); own=getattr(W,"FRAME",{}).get(("thing" if s["people"][0]["look"].get("body") else s.get("fit"),s.get("kind",0))) if s.get("fit") else None # every world has its own height: where the middle is, and how much is seen
-    if own: z,lens=own[0],432/own[1]
+    cam=W.light(s,s["w"],s["h"]); z,lens=s.get("z",1.62),s.get("lens",70)
+    if s.get("fit"): lo,hi=fit(o["c"],s["fit"],s["w"]/s["h"]); z,lens=(lo+hi)/2,432/(hi-lo)
     aim(cam,(0,-12,z+.35),(0,0,z),lens); bpy.context.scene.render.filepath=out; bpy.ops.render.render(write_still=True)
