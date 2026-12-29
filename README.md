@@ -51,6 +51,10 @@ Settings has a model for each job; every job starts on Claude Opus 5.6, except c
 
 The app keeps its work in `~/Library/Application Support/Content Desk/data`. **File, Use another data folder** points it at the `data` folder of an older copy. If Content Desk already runs, the app shows that one and does not start a second. It is not signed with an Apple developer account, so on another Mac the first opening has to be allowed in System Settings, Privacy & Security.
 
+**Updates.** The app looks at the GitHub releases when it opens and every 6 hours, fetches a new version and puts it in place when you quit or press Restart. Only the changed part is fetched, a few MB. When one of the large tools changed, it asks before it downloads the whole DMG. Each file must have the sum GitHub lists, and the finished copy must match its own seal, or nothing is replaced. If a new version does not start, the one before it can come back. Settings, App turns this off. Code: `mac/Update.swift`.
+
+**A new version.** Raise `version` in `package.json`, commit and push, run `npm run app`, try the DMG, then `npm run release -- notes.md`. It publishes only when GitHub has both files unchanged.
+
 ## The way through
 
 Home shows one thing to do next, the coming 7 days and what follows. Everything being made is on one page, Content, in stages. The open item is beside the list (on a phone it opens on its own), and it moves to the next stage by itself.

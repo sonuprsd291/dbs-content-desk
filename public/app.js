@@ -310,15 +310,26 @@ function usageCard(u) {
     u.months.length > 1 ? h("details", null, h("summary", null, "By month"), u.months.map((x) => useLine(new Date(x.month + "-15").toLocaleDateString("en-IN", { month: "long", year: "numeric" }), x))) : null,
     h("p", { className: "soft small" }, "Worked out from list prices. The exact bill is in your Claude Console."));
 }
+// The Mac app updates itself. In a browser there is nothing to ask, so nothing is shown.
+const macApp = (what) => window.webkit?.messageHandlers?.updates?.postMessage(what);
+function updateCard(u, redo) {
+  const send = (what) => act(async () => { upd = await macApp(what); await redo(); });
+  const now = u.ready ? `Version ${u.ready} is ready. It starts when you restart the app.` : u.out ? `Version ${u.out} is out.` : u.problem ? `Could not look for a new version. ${u.problem}` : u.checked ? "You have the newest version." : "Not looked for a new version yet.";
+  return h("section", { className: "card" }, h("h2", null, `Version ${u.version}`), h("p", { className: "soft" }, now),
+    h("div", { className: "row" }, u.ready || u.out ? h("button", { className: "btn main", onclick: send("go") }, u.ready ? "Restart now" : "Get it") : h("button", { className: "btn", onclick: act(async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = "Looking..."; upd = await macApp("check"); await redo(); }) }, "Look for updates")),
+    h("p", { className: "soft small" }, u.byItself ? "New versions are fetched by themselves and start the next time you open the app. Your work is not touched." : "Updates are off. You only get a new version when you look for one."),
+    h("div", { className: "row" }, h("button", { className: "btn link", onclick: send(u.byItself ? "off" : "on") }, u.byItself ? "Turn automatic updates off" : "Turn automatic updates on")));
+}
+let upd = null;
 async function settings() {
-  const c = await call("/api/settings");
+  const c = await call("/api/settings"); upd = (await macApp("state")) ?? null;
   const redo = act(settings), has = (x) => c.locales.installed.includes(x);
   const speech = (id, name) => h("div", { className: "row" }, h("span", { className: "grow" }, name), has(id) ? h("span", { className: "ok" }, "Ready") : c.locales.supported.includes(id) ? h("button", { className: "btn", onclick: act(async (e) => { e.currentTarget.textContent = "Getting it from Apple..."; try { await call("/api/settings/speech", { locale: id }); } finally { await settings(); } }) }, "Add") : h("span", { className: "soft" }, "Not on this Mac"));
-  const show = { claude: () => [claudeCard(c, redo), modelCard(c, redo)], voice: () => [voiceCard(c, redo)], cost: () => [usageCard(c.usage)], posting: () => [hubCard(ctx(), () => dlg.close())],
+  const show = { claude: () => [claudeCard(c, redo), modelCard(c, redo)], voice: () => [voiceCard(c, redo)], cost: () => [usageCard(c.usage)], app: () => [updateCard(upd, redo)], posting: () => [hubCard(ctx(), () => dlg.close())],
     more: () => [h("section", { className: "card" }, h("h2", null, "Captions"), h("p", { className: "soft" }, "Speech is turned into words on this Mac, free. Adding a language gets it from Apple."), speech("en_IN", "English (India)"), speech("hi_IN", "Hindi"), speech("mul_IN", "Hinglish (mixed Indian languages)")),
       h("section", { className: "card" }, h("h2", null, "Phone links"), h("p", { className: "soft" }, "Lets phones on the same Wi-Fi open a profile's private link to answer and approve. Anyone who has a link can use it. Use only on Wi-Fi you trust."),
         h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { await call("/api/settings/share", { on: !c.share }); await refresh(); await redo(); }) }, c.share ? "Turn off" : "Turn on"), c.share && s.profile ? h("button", { className: "btn link", onclick: act(async () => { await call(`/api/profiles/${s.profile.id}/newlink`, {}); await refresh(); toast(`${s.profile.name} has a new link. The old one stopped working.`); }) }, `New link for ${s.profile.name}`) : null))] };
-  const paint = () => openDialog(h("div", { className: "row" }, h("h2", { className: "grow" }, "Settings"), closer()), tabline("Settings", [["claude", "Claude"], ["voice", "Voice"], ["cost", "Cost"], ["posting", "Posting"], ["more", "Phones"]], setAt, (k) => { setAt = k; paint(); }), ...show[setAt]());
+  const paint = () => openDialog(h("div", { className: "row" }, h("h2", { className: "grow" }, "Settings"), closer()), tabline("Settings", [["claude", "Claude"], ["voice", "Voice"], ["cost", "Cost"], ["posting", "Posting"], ["more", "Phones"], ...(upd ? [["app", "App"]] : [])], setAt, (k) => { setAt = k; paint(); }), ...show[setAt]());
   paint();
 }
 let setAt = "claude";

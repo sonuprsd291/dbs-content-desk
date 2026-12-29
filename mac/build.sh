@@ -11,7 +11,7 @@ cp -Rc "$ROOT/tools/" "$R/app/tools"; mkdir -p "$R/app/bin"; swiftc -O -parse-as
 cp -Rc "$ROOT/node_modules/" "$R/app/node_modules"; for x in typescript @typescript @types; do rm -rf "$R/app/node_modules/$x"; done; rm -f "$R"/app/node_modules/.bin/tsc*
 MODEL=ggml-large-v3-turbo-q5_0.bin; [[ -f data/models/$MODEL ]] && { mkdir -p "$R/app/models"; cp -c "data/models/$MODEL" "$R/app/models/"; } || echo "Without the listening model: the check of the voice stays off."
 swiftc mac/icon.swift -o "$OUT/icon" && "$OUT/icon" public/icon.svg "$OUT/icon.iconset" && iconutil -c icns "$OUT/icon.iconset" -o "$R/AppIcon.icns"; rm -rf "$OUT/icon.iconset" "$OUT/icon"
-swiftc -O -parse-as-library -target arm64-apple-macosx27.0 mac/ContentDesk.swift -o "$APP/Contents/MacOS/Content Desk"
+swiftc -O -parse-as-library -target arm64-apple-macosx27.0 mac/ContentDesk.swift mac/Update.swift -o "$APP/Contents/MacOS/Content Desk"
 cat > "$APP/Contents/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict>
 <key>CFBundleName</key><string>Content Desk</string><key>CFBundleDisplayName</key><string>Content Desk</string><key>CFBundleIdentifier</key><string>com.marketingwithdbs.contentdesk</string>
@@ -28,4 +28,7 @@ zsh mac/check.sh "$R/app"
 xattr -cr "$APP"; codesign --force --sign - "$APP"; codesign --verify --strict "$APP"
 D="$OUT/dmg"; rm -rf "$D"; mkdir "$D"; cp -Rc "$APP" "$D/"; ln -s /Applications "$D/Applications"
 F="$OUT/Content Desk $V.dmg"; rm -f "$F"; hdiutil create -quiet -volname "Content Desk" -srcfolder "$D" -fs APFS -format ULFO "$F"; rm -rf "$D"
-echo "Ready: $F ($(du -h "$F" | cut -f1)), app $(du -sh "$APP" | cut -f1)"
+# The changed part alone, for copies that update themselves: everything except the large tools.
+U="$OUT/Content-Desk-$V-update.zip"; P="$OUT/part"; rm -rf "$P" "$U"; mkdir "$P"; cp -Rc "$APP" "$P/"; for x in tools node_modules models; do rm -rf "$P/Content Desk.app/Contents/Resources/app/$x"; done
+ditto -c -k --keepParent "$P/Content Desk.app" "$U"; rm -rf "$P"
+echo "Ready: $U ($(du -h "$U" | cut -f1)) and $F ($(du -h "$F" | cut -f1)), app $(du -sh "$APP" | cut -f1)"

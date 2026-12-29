@@ -10,6 +10,7 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
   static let me = Desk()
   static func main() { let a = NSApplication.shared; a.delegate = me; a.setActivationPolicy(.regular); a.run() }
 
+  let updates = Updater()
   let port = ProcessInfo.processInfo.environment["PORT"] ?? "4310"
   lazy var home = URL(string: "http://localhost:\(port)/")!
   var window: NSWindow!, web: WKWebView!, server: Process?, popups: [WKWebView] = [], saved: [WKDownload: URL] = [:], quitting = false
@@ -25,10 +26,11 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
     menu()
     let c = WKWebViewConfiguration(); c.mediaTypesRequiringUserActionForPlayback = []; c.preferences.isElementFullscreenEnabled = true
+    c.userContentController.addScriptMessageHandler(updates, contentWorld: .page, name: "updates")
     web = WKWebView(frame: .zero, configuration: c); web.navigationDelegate = self; web.uiDelegate = self; web.allowsBackForwardNavigationGestures = true
     window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 840), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
     window.title = "Content Desk"; window.minSize = NSSize(width: 390, height: 600); window.contentView = web; window.delegate = self; window.isReleasedWhenClosed = false
-    window.center(); window.setFrameAutosaveName("main"); window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
+    window.center(); window.setFrameAutosaveName("main"); window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); updates.begin(window)
     say("Opening Content Desk", "The first time takes up to a minute.")
     open()
   }
@@ -41,7 +43,7 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
   /// Uses a Content Desk that is already running, or starts its own.
   func open() {
     look { mine, busy in
-      if mine { self.web.load(URLRequest(url: self.home)); return }
+      if mine { self.web.load(URLRequest(url: self.home)); self.updates.works(); return }
       if busy { self.say("Another program uses the place of Content Desk", "Close the program on port \(self.port), then open Content Desk again."); return }
       do { try self.start() } catch { self.say("Content Desk could not start", error.localizedDescription); return }
       self.wait(360) // the first start of a new copy can take half a minute
@@ -49,8 +51,8 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
   }
   func wait(_ left: Int) {
     look { mine, _ in
-      if mine { self.web.load(URLRequest(url: self.home)); return }
-      if left == 0 || self.server?.isRunning != true { self.say("Content Desk could not start", self.lastLines()); return }
+      if mine { self.web.load(URLRequest(url: self.home)); self.updates.works(); return }
+      if left == 0 || self.server?.isRunning != true { if self.updates.fails(self.lastLines()) { return }; self.say("Content Desk could not start", self.lastLines()); return }
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.wait(left - 1) }
     }
   }
@@ -83,12 +85,14 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     URLSession.shared.dataTask(with: q) { d, _, _ in
       let busy = d.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["busy"] as? Bool ?? false
       DispatchQueue.main.async {
-        if busy { let b = NSAlert(); b.messageText = "Something is still being made"; b.informativeText = "If you quit now, it stops and you start it again later."; b.addButton(withTitle: "Keep working"); b.addButton(withTitle: "Quit"); if b.runModal() == .alertFirstButtonReturn { a.reply(toApplicationShouldTerminate: false); return } }
+        if busy { let b = NSAlert(); b.messageText = "Something is still being made"; b.informativeText = "If you quit now, it stops and you start it again later."; b.addButton(withTitle: "Keep working"); b.addButton(withTitle: "Quit"); if b.runModal() == .alertFirstButtonReturn { self.updates.restart = false; a.reply(toApplicationShouldTerminate: false); return } }
         self.quitting = true; s.terminate(); a.reply(toApplicationShouldTerminate: true)
       }
     }.resume()
     return .terminateLater
   }
+
+  func applicationWillTerminate(_ n: Notification) { updates.leaving(server) }
 
   // Links: Content Desk stays in the window, everything else opens in the usual browser.
   func ours(_ u: URL?) -> Bool { guard let u else { return true }; return u.scheme == "about" || u.scheme == "blob" || u.scheme == "data" || (["localhost", "127.0.0.1"].contains(u.host ?? "") && u.port == Int(port)) }
@@ -146,9 +150,9 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     let bar = NSMenu()
     func add(_ title: String, _ items: [(String, Selector?, String)]) {
       let m = NSMenu(title: title), top = NSMenuItem(); top.submenu = m; bar.addItem(top)
-      for (t, s, k) in items { if t.isEmpty { m.addItem(.separator()); continue }; let i = m.addItem(withTitle: t, action: s, keyEquivalent: k); if k == "Z" || k == "F" { i.keyEquivalentModifierMask = k == "F" ? [.command, .control] : [.command, .shift]; i.keyEquivalent = k.lowercased() }; if let s, responds(to: s) { i.target = self } }
+      for (t, s, k) in items { if t.isEmpty { m.addItem(.separator()); continue }; let i = m.addItem(withTitle: t, action: s, keyEquivalent: k); if k == "Z" || k == "F" { i.keyEquivalentModifierMask = k == "F" ? [.command, .control] : [.command, .shift]; i.keyEquivalent = k.lowercased() }; if let s { if responds(to: s) { i.target = self } else if updates.responds(to: s) { i.target = updates } } }
     }
-    add("Content Desk", [("About Content Desk", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("", nil, ""), ("Hide Content Desk", #selector(NSApplication.hide(_:)), "h"), ("Quit Content Desk", #selector(NSApplication.terminate(_:)), "q")])
+    add("Content Desk", [("About Content Desk", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("Check for updates…", #selector(Updater.now), ""), ("", nil, ""), ("Hide Content Desk", #selector(NSApplication.hide(_:)), "h"), ("Quit Content Desk", #selector(NSApplication.terminate(_:)), "q")])
     add("File", [("Open again", #selector(again), "r"), ("Open in the browser", #selector(inBrowser), "b"), ("", nil, ""), ("Show the data folder", #selector(showData), ""), ("Use another data folder…", #selector(otherData), ""), ("", nil, ""), ("Close window", #selector(NSWindow.performClose(_:)), "w")])
     add("Edit", [("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"), ("", nil, ""), ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select all", #selector(NSText.selectAll(_:)), "a")])
     add("Window", [("Minimise", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Full screen", #selector(NSWindow.toggleFullScreen(_:)), "F")])
