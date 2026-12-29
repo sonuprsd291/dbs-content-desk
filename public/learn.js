@@ -5,6 +5,7 @@ const tabs = (c) => tabline("Learn", [["learn", "References", c.s.refs.length], 
 const list = (a) => h("ul", { className: "list" }, a.map((x) => h("li", null, x)));
 const cover = (r) => (r.pic ? h("img", { src: `/ref/${r.id}/cover`, alt: "", loading: "lazy" }) : h("span", { className: "nopic" }, icon("clip")));
 let filter = "all", sort = "new";
+const DID = { strong: "Strong", usual: "Usual", weak: "Weak", early: "Too new to tell", unknown: "" }, RANK = { strong: 0, usual: 1, early: 2, unknown: 2, weak: 3 };
 
 export function learnView(c) {
   if (c.route[1] === "ref") return refView(c);
@@ -16,17 +17,17 @@ export function learnView(c) {
 function refsView(c) {
   const { s } = c, all = s.refs, id = s.profile.id;
   const pass = { all: () => true, use: (r) => r.verdict === "use", format: (r) => r.verdict === "format", skip: (r) => r.verdict === "skip" };
-  const by = { new: (a, b) => b.id - a.id, hook: (a, b) => (b.score ?? 0) - (a.score ?? 0), likes: (a, b) => (b.likes ?? 0) - (a.likes ?? 0) };
+  const by = { new: (a, b) => b.id - a.id, hook: (a, b) => (b.score ?? 0) - (a.score ?? 0), did: (a, b) => RANK[a.did.level] - RANK[b.did.level] || (b.did.times ?? 0) - (a.did.times ?? 0) };
   const box = h("div", { className: "covers" });
   const paint = () => { const show = all.filter(pass[filter]).sort(by[sort]); box.replaceChildren(...(show.length ? show.map((r) => h("button", { type: "button", onclick: () => c.go("learn/ref/" + r.id) }, h("div", { className: "pic9" }, cover(r), r.length ? h("i", null, `${Math.round(r.length)}s`) : null), h("b", null, r.title),
-    h("span", null, s.jobs[`ref:${r.id}`]?.busy ? "Being studied" : [r.likes != null ? `${num(r.likes)} likes` : "", r.score ? `Opening ${r.score}/10` : "", r.studied ? "" : "Not studied"].filter(Boolean).join(", ")))) : [h("p", { className: "soft" }, "Nothing here.")])); };
+    h("span", null, s.jobs[`ref:${r.id}`]?.busy ? "Being studied" : [DID[r.did.level], r.likes != null ? `${num(r.likes)} likes` : "", r.score ? `Opening ${r.score}/10` : "", r.studied ? "" : "Not studied"].filter(Boolean).join(", ")))) : [h("p", { className: "soft" }, "Nothing here.")])); };
   const count = (k) => all.filter(pass[k]).length;
   const studied = all.filter((r) => r.studied).length;
   paint();
   return [addRef(c),
     h("section", { className: "card" }, h("h2", null, `${all.length} references, ${studied} studied`),
       h("div", { className: "row" }, h("select", { ariaLabel: "Show", onchange: (e) => { filter = e.target.value; paint(); } }, [["all", "All"], ["use", "Right for us"], ["format", "Format only"], ["skip", "Not for us"]].map(([k, t]) => h("option", { value: k, selected: filter === k }, `${t} (${count(k)})`))),
-        h("select", { ariaLabel: "Sort", onchange: (e) => { sort = e.target.value; paint(); } }, [["new", "Newest first"], ["hook", "Best opening first"], ["likes", "Most liked first"]].map(([k, t]) => h("option", { value: k, selected: sort === k }, t)))), box),
+        h("select", { ariaLabel: "Sort", onchange: (e) => { sort = e.target.value; paint(); } }, [["new", "Newest first"], ["hook", "Best opening first"], ["did", "Best performing first"]].map(([k, t]) => h("option", { value: k, selected: sort === k }, t)))), box),
     h("section", { className: "card" }, h("h2", null, "Your folder of saved Reels"), h("p", { className: "soft" }, s.profile.refs_folder ? "Every new video you save here is picked up within a minute." : "Choose the folder where you save Reels. New ones are then picked up by themselves."), s.profile.refs_folder ? h("p", { className: "path" }, s.profile.refs_folder) : null,
       h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { toast("Choose the folder in the Mac window."); await call(`/api/profiles/${id}/refsfolder`, {}); await c.refresh(true); }) }, s.profile.refs_folder ? "Change folder" : "Choose folder")))];
 }
@@ -47,6 +48,16 @@ function addRef(c) {
 
 const PARTS = [["hook_text", "Opening"], ["story", "Storytelling"], ["visuals", "Visuals"], ["sound", "Music and sound"], ["edit", "Editing"], ["captions", "Words on screen"], ["motion", "Movement"], ["engage", "What makes people react"]];
 export const five = (st) => PARTS.filter(([k]) => st[k]).map(([k, t]) => h("div", { className: "part" }, h("h3", null, t), h("p", null, st[k])));
+function performed(c, r, card) {
+  const did = card?.did; if (!did) return null;
+  const box = (k, t) => h("label", { className: "field" }, h("span", null, t), h("input", { type: "number", min: 0, step: 1, inputMode: "numeric", value: r[k] ?? "", onchange: act(async (e) => { await call(`/api/refs/${r.id}`, { [k]: e.target.value }); await c.refresh(true); }) }));
+  const at = r.stats_at ? new Date(r.stats_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "";
+  return h("section", { className: "card" }, h("h2", null, { strong: "It performed strongly", usual: "It performed as usual", weak: "It performed weakly", early: "Too new to tell", unknown: "How did it perform?" }[did.level]), h("p", null, did.line),
+    r.asks ? h("p", { className: "soft" }, "It asks people to comment a word, so many comments do not mean it was better.") : null,
+    h("p", { className: "soft small" }, did.level === "weak" ? "The app learns little from this one." : did.level === "strong" ? "The app learns the most from strong ones." : "The app learns less from this one than from strong ones."),
+    h("details", { open: !!(r.views || r.usual) }, h("summary", null, icon("results"), "Add the views for a surer answer"), h("div", { className: "field" }, h("p", { className: "soft" }, "Instagram shows views in its app, but does not give them to us. Open the creator's Reels page and type what you see."), h("div", { className: "row" }, box("views", "Views of this Reel"), box("usual", "Usual views of this creator")))),
+    r.link ? h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = "Checking"; try { await call(`/api/refs/${r.id}/numbers`, {}); } finally { b.disabled = false; b.textContent = "Check its numbers"; } await c.refresh(true); }) }, "Check its numbers"), at ? h("span", { className: "soft small" }, `Checked ${at}`) : null) : null);
+}
 function refView(c) {
   const { s } = c, r = s.ref; if (!r || r.id !== Number(c.route[2])) return [h("p", { className: "soft" }, "This reference is not there any more."), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.go("learn") }, "All references"))];
   const st = r.study, f = r.facts, job = s.jobs[`ref:${r.id}`], card = s.refs.find((x) => x.id === r.id);
@@ -61,6 +72,7 @@ function refView(c) {
         st ? h("div", { className: "field" }, h("h2", null, "Take these three things"), list(st.takeaways)) : h("p", null, r.learn),
         h("fieldset", { className: "field" }, h("legend", null, "Use it for this profile?"), h("div", { className: "seg" }, [["use", "Yes"], ["format", "Format only"], ["skip", "No"]].map(([k, t]) => h("label", null, h("input", { type: "radio", name: "verdict", checked: r.verdict === k, onchange: act(async () => { await call(`/api/refs/${r.id}`, { verdict: k }); await c.refresh(true); }) }), h("span", null, t))))), r.why ? h("p", { className: "soft small" }, r.why) : null,
         h("div", { className: "row" }, st ? h("button", { className: "btn main", onclick: () => c.newReel({ ref_id: r.id, skill_id: s.skills.find((x) => x.refs.includes(r.id))?.id }) }, "Make a Reel like this") : r.video || card?.pic || r.words || r.link ? study : h("button", { className: "btn main", onclick: () => file.click() }, "Add its video"), r.link ? h("a", { className: "btn", href: r.link, target: "_blank", rel: "noreferrer" }, "Open the post") : null, file))),
+    performed(c, r, card),
     f ? h("section", { className: "card" }, h("h2", null, "Measured from the video"), h("div", { className: "facts" }, fact(`${f.length}s`, "long"), fact(f.cuts.length, f.cuts.length === 1 ? "hard cut" : "hard cuts"), fact(f.firstCut == null ? "None" : `${f.firstCut}s`, "first cut"), fact(`${f.shot}s`, "average shot"), fact(`${f.longest}s`, "longest shot"), fact(f.loud == null ? "None" : f.loud, "loudness (LUFS)")),
       h("details", null, h("summary", null, icon("clip"), "See the frames and the sound"), h("div", { className: "field" }, h("p", { className: "soft small" }, "The first five frames are from the first three seconds."), h("div", { className: "wide" }, h("img", { src: `/ref/${r.id}/sheet`, alt: "20 frames of the video", loading: "lazy" })), f.sound ? [h("p", { className: "soft small" }, "The sound from start to end. Bright is loud, low sounds are at the bottom."), h("img", { className: "wave9", src: `/ref/${r.id}/wave`, alt: "Picture of the sound", loading: "lazy" })] : null))) : null,
     st ? h("section", { className: "card" }, h("h2", null, "How it is made"), five(st), st.beats ? h("details", null, h("summary", null, icon("plan"), "Second by second"), h("p", { className: "caption" }, st.beats)) : null) : null,

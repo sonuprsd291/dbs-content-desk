@@ -1,7 +1,8 @@
 import { all, insert, one, patch, run, spentOn } from "./db.ts";
 import { BLANK } from "./cut.ts";
 import { aiOn } from "./ai.ts";
-import { learned, playbookOf, refFull, skillsOf } from "./learn.ts";
+import { learned, playbookOf, refFull, skillsOf, performOf } from "./learn.ts";
+import { better } from "./perform.ts";
 import * as write from "./write.ts";
 import { forScreen, videoOf, voiceStart } from "./video.ts";
 import type { Shots, Viral } from "./write.ts";
@@ -109,10 +110,10 @@ export async function makeHooks(p: any, topic: string, pattern: string) {
   for (const x of list.reverse()) insert("hooks", { profile_id: p.id, topic, text: x.text, pattern: x.pattern, why: x.why, ref_id: x.ref_id && ids.has(x.ref_id) ? x.ref_id : null });
 }
 export type Pick = { topic: string; skill_id: number | null; ref_id: number | null; why: string };
-/** Ideas nobody used yet: first the ones made from the customer's worries, then those waiting in the studies, best liked references first. */
+/** Ideas nobody used yet: first the ones made from the customer's worries, then those waiting in the studies, best performing references first. */
 export function storedIdeas(p: any, n = 60): Pick[] {
   const used = all("SELECT topic, ref_id FROM reels WHERE profile_id=?", p.id), have = new Set([...used, ...all("SELECT topic FROM posts WHERE profile_id=? AND topic!=''", p.id), ...all("SELECT topic FROM hidden WHERE profile_id=?", p.id)].map((x) => x.topic.toLowerCase())), skills = skillsOf(p.id);
-  const lists = all("SELECT * FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived='' ORDER BY COALESCE(likes,0) DESC", p.id).map((r) => ((J(r.study, {}).ideas ?? []) as string[]).filter((t) => !have.has(t.toLowerCase())).map((topic) => ({ topic, skill_id: skills.find((s) => s.refs.includes(r.id))?.id ?? null, ref_id: r.id, why: `Built like: ${r.title}` })));
+  const how = performOf(p.id), lists = all("SELECT * FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived=''", p.id).sort((a, b) => better(how.get(a.id)!, how.get(b.id)!)).map((r) => ((J(r.study, {}).ideas ?? []) as string[]).filter((t) => !have.has(t.toLowerCase())).map((topic) => ({ topic, skill_id: skills.find((s) => s.refs.includes(r.id))?.id ?? null, ref_id: r.id, why: `Built like: ${r.title}` })));
   const out: Pick[] = (all("SELECT topic, skill_id, ref_id, why FROM ideas WHERE profile_id=? ORDER BY id DESC", p.id) as Pick[]).filter((x) => !have.has(x.topic.toLowerCase())).slice(0, n);
   for (let i = 0; out.length < n && lists.some((l) => l[i]); i++) for (const l of lists) if (l[i] && out.length < n) out.push(l[i]);
   return out;

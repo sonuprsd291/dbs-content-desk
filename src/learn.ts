@@ -10,6 +10,7 @@ import { brandOf, closeRefs } from "./brand.ts";
 import { apart, fixLook, startLook, type Look } from "./look.ts";
 import type { Playbook, Study } from "./write.ts";
 import * as write from "./write.ts";
+import { better, judge, performText, statsOf, type Perform } from "./perform.ts";
 
 export const REFS = path.join(DATA, "refs");
 await mkdir(REFS, { recursive: true });
@@ -23,7 +24,7 @@ export function upgradeLearn() {
   const text = "TEXT NOT NULL DEFAULT ''";
   add("profiles", { refs_folder: text, instructions: text, instructions_at: text, video_look: text }); // video_look: choices the person made by hand
   // verdict: use (fits this business), format (copy the format only), skip (ignore), or empty (not decided)
-  add("refs", { key: text, video: text, format: text, language: text, structure: text, words: text, facts: text, study: text, verdict: text, why: text, likes: "INTEGER", comments: "INTEGER", studied_by: text, studied_at: text });
+  add("refs", { key: text, video: text, format: text, language: text, structure: text, words: text, facts: text, study: text, verdict: text, why: text, likes: "INTEGER", comments: "INTEGER", views: "INTEGER", usual: "INTEGER", asks: "INTEGER", posted: text, stats_at: text, studied_by: text, studied_at: text });
   db.exec(`
 CREATE TABLE IF NOT EXISTS playbooks (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REFERENCES profiles(id), data TEXT NOT NULL, based_on INTEGER NOT NULL DEFAULT 0, by TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS lessons (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REFERENCES profiles(id), text TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')));
@@ -68,10 +69,17 @@ export const refFile = (id: number, what: string) => path.join(REFS, `${id}-${wh
 const exists = async (f: string) => !!(await stat(f).catch(() => null))?.isFile();
 export const refFull = (r: any) => ({ ...r, video: !!r.video, study: J(r.study, null) as Study | null, facts: J(r.facts, null) as Facts | null });
 /** The short form for lists. The full study is sent only for the one that is open. */
+/** How every reference of a profile did, judged together. */
+export function performOf(profileId: number): Map<number, Perform> {
+  const rows = all("SELECT id, source, likes, comments, views, usual, posted, stats_at, asks FROM refs WHERE profile_id=?", profileId);
+  return new Map(rows.map((r) => [r.id, judge(r, rows)]));
+}
+const withPerform = (id: number, rows: any[]) => { const how = performOf(id); return rows.map((r) => ({ ...r, perform: performText(r, how.get(r.id)!) })); };
 export function refCards(profileId: number) {
+  const how = performOf(profileId);
   return all("SELECT * FROM refs WHERE profile_id=? AND archived='' ORDER BY id DESC", profileId).map((r) => {
     const s: Study | null = J(r.study, null), f: Facts | null = J(r.facts, null);
-    return { id: r.id, title: r.title, link: r.link, source: r.source, hook: r.hook, learn: r.learn, format: r.format, verdict: r.verdict, likes: r.likes, comments: r.comments, length: f?.length ?? null, score: s?.scores?.hook ?? null, studied: !!s, pic: existsSync(refFile(r.id, "cover")), ideas: s?.ideas?.length ?? 0 };
+    return { id: r.id, title: r.title, link: r.link, source: r.source, hook: r.hook, learn: r.learn, format: r.format, verdict: r.verdict, likes: r.likes, comments: r.comments, did: how.get(r.id), length: f?.length ?? null, score: s?.scores?.hook ?? null, studied: !!s, pic: existsSync(refFile(r.id, "cover")), ideas: s?.ideas?.length ?? 0 };
   });
 }
 
@@ -90,6 +98,30 @@ export async function look(id: number) {
   patch("refs", id, { facts: JSON.stringify(f), words });
   return f;
 }
+const INSTAGRAM = /^https:\/\/(www\.)?instagram\.com\/(reel|reels|p)\//, checking = new Set<number>();
+/** The post's own public numbers, read again. The video is not downloaded and no login is used. */
+export async function refreshStats(id: number) {
+  const r = one("SELECT id, link FROM refs WHERE id=?", id);
+  if (!YTDLP || !r?.link || checking.has(id)) return false;
+  checking.add(id);
+  try {
+    const said = await sh(YTDLP, ["--ignore-config", "--no-playlist", "--use-extractors", "default,-generic", "--skip-download", "--socket-timeout", "20", "--no-warnings", "--print", "%(.{description,like_count,comment_count,view_count,upload_date})j", "--", r.link], 90_000);
+    const i = J(said.trim().split("\n").at(-1) ?? "", null); if (!i) return false;
+    patch("refs", id, { ...statsOf(i), stats_at: new Date().toISOString() });
+    return true;
+  } catch (e: any) { console.error("numbers", String(e.message ?? e).slice(0, 200)); return false; }
+  finally { checking.delete(id); }
+}
+let restUntil = 0;
+/** Once a week for each reference, one at a time. When the site says no, it rests for six hours. */
+export async function keepNumbers(now = Date.now()) {
+  if (now < restUntil || !YTDLP || checking.size) return 0;
+  const old = new Date(now - 7 * 86_400_000).toISOString();
+  const r = all("SELECT id, link FROM refs WHERE archived='' AND link!='' AND stats_at<? ORDER BY stats_at, id DESC", old).find((x) => INSTAGRAM.test(x.link));
+  if (!r) return 0;
+  if (await refreshStats(r.id)) return r.id;
+  restUntil = now + 6 * 3_600_000; return 0;
+}
 const b64 = async (f: string) => (await readFile(f)).toString("base64");
 /** The public video behind a link, with the free tool yt-dlp when this Mac has it. It never uses a login. */
 const YTDLP = [path.join(TOOLS, "bin", "yt-dlp"), "/opt/homebrew/bin/yt-dlp", "/usr/local/bin/yt-dlp"].find((f) => existsSync(f)) ?? "";
@@ -97,22 +129,23 @@ export const canFetch = () => !!YTDLP;
 async function fetchLink(id: number) {
   const r = one("SELECT * FROM refs WHERE id=?", id), out = path.join(REFS, `${id}.mp4`), other = "Save the video in your reference folder, or add it here with Add its video.";
   if (!YTDLP) throw new Error(`This Mac cannot open links by itself. ${other}`);
-  const said = await sh(YTDLP, ["--ignore-config", "--no-playlist", "--use-extractors", "default,-generic", "--max-filesize", "600M", "--socket-timeout", "20", "--no-warnings", "--force-overwrites", "-S", "vcodec:h264,res:1080", "--merge-output-format", "mp4", "--no-simulate", "--print", "%(.{title,description,uploader,channel,like_count,comment_count,duration})j", "-o", out, "--", r.link], 4 * 60_000)
+  const said = await sh(YTDLP, ["--ignore-config", "--no-playlist", "--use-extractors", "default,-generic", "--max-filesize", "600M", "--socket-timeout", "20", "--no-warnings", "--force-overwrites", "-S", "vcodec:h264,res:1080", "--merge-output-format", "mp4", "--no-simulate", "--print", "%(.{title,description,uploader,channel,like_count,comment_count,view_count,upload_date,duration})j", "-o", out, "--", r.link], 4 * 60_000)
     .catch((e) => { console.error("link", String(e.message ?? e).slice(0, 400)); throw new Error(`The link did not give us its video. Some posts are private or blocked. ${other}`); });
   if (!(await exists(out))) throw new Error(`The link did not give us a video. ${other}`);
-  const i = J(said.trim().split("\n").at(-1) ?? "", {}), num = (v: unknown) => (Number.isInteger(v) && Number(v) >= 0 ? Number(v) : null);
-  patch("refs", id, { video: out, facts: "", source: r.source || String(i.uploader ?? i.channel ?? "").slice(0, 80), likes: r.likes ?? num(i.like_count), comments: r.comments ?? num(i.comment_count), title: String(i.description || i.title || r.title).split("\n")[0].slice(0, 120) || r.title });
+  const i = J(said.trim().split("\n").at(-1) ?? "", {});
+  patch("refs", id, { video: out, facts: "", source: r.source || String(i.uploader ?? i.channel ?? "").slice(0, 80), ...statsOf(i), stats_at: new Date().toISOString(), title: String(i.description || i.title || r.title).split("\n")[0].slice(0, 120) || r.title });
 }
 /** Full study by Claude. The old study stays until the new one is complete. */
 export async function study(id: number) {
   let r0 = one("SELECT * FROM refs WHERE id=?", id);
   if (!r0.video && r0.link && !r0.words && !(await exists(refFile(id, "sheet")))) { step(`ref:${id}`)("Getting the video from the link"); await fetchLink(id); r0 = one("SELECT * FROM refs WHERE id=?", id); step(`ref:${id}`)("Studying it. This takes a minute or two"); }
+  if (r0.link && !(Date.parse(r0.stats_at) > Date.now() - 86_400_000)) { step(`ref:${id}`)("Checking how it performed"); await refreshStats(id); step(`ref:${id}`)("Studying it. This takes a minute or two"); }
   if (r0.video && !(r0.facts && (await exists(refFile(id, "sheet"))))) await look(id);
   if (!aiOn()) return;
   const r = one("SELECT * FROM refs WHERE id=?", id), p = one("SELECT * FROM profiles WHERE id=?", r.profile_id), facts: Facts | null = J(r.facts, null), pics = [];
   for (const [k, name] of [["sheet", "Frames, left to right. The first five are from the first three seconds, the rest are evenly spread."], ["wave", "Picture of the sound: time goes left to right, low sounds are at the bottom, bright is loud."]]) if (await exists(refFile(id, k))) pics.push({ name, data: await b64(refFile(id, k)) });
   if (!pics.length && !r.words) throw new Error("Add the video or a few screenshots first. There is nothing to study yet.");
-  const s = await write.studyRef(p, r, facts, pics);
+  const s = await write.studyRef(p, withPerform(p.id, [r])[0], facts, pics);
   const { title, format, hook, structure, verdict, why, ...rest } = s;
   patch("refs", id, { title: title || r.title, format, hook, structure, verdict: r.verdict || verdict, why, learn: s.takeaways.join(" "), study: JSON.stringify(rest), studied_by: "Claude", studied_at: new Date().toISOString() });
 }
@@ -200,13 +233,14 @@ const instructionsOf = (id: number): string => one("SELECT instructions FROM pro
 /** Everything learned that a new piece of writing should use. The chosen reference comes in full, close ones in short. */
 export function learned(p: any, topic: string, skillId?: number | null, refId?: number | null): write.Learned {
   const main = refId ? one("SELECT * FROM refs WHERE id=? AND profile_id=?", refId, p.id) : null;
-  const near = closeRefs(p.id, topic, 8).filter((r: any) => r.id !== refId && r.verdict !== "skip" && r.study).slice(0, 3);
+  const how = performOf(p.id), weak = (r: any) => (how.get(r.id)?.level === "weak" ? 1 : 0);
+  const near = closeRefs(p.id, topic, 8).filter((r: any) => r.id !== refId && r.verdict !== "skip" && r.study).sort((a: any, b: any) => weak(a) - weak(b)).slice(0, 3);
   return { instructions: instructionsOf(p.id), look: lookOf(p), book: playbookOf(p.id), lessons: lessonsOf(p.id).map((x) => x.text), skill: skillId ? skillsOf(p.id).find((s) => s.id === skillId) ?? null : null, ref: main ? refFull(main) : null, near: near.map(refFull), results: results(p.id).lines };
 }
 export async function updatePlaybook(p: any) {
   const refs = all("SELECT * FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived=''", p.id).map(refFull);
   if (refs.length < 3) throw new Error("Study at least 3 references first.");
-  const old = playbookOf(p.id), b = await write.makePlaybook(p, refs, old, skillsOf(p.id), lessonsOf(p.id).map((x) => x.text), results(p.id).lines);
+  const old = playbookOf(p.id), how = performOf(p.id), b = await write.makePlaybook(p, withPerform(p.id, refs).sort((x, y) => better(how.get(x.id)!, how.get(y.id)!)), old, skillsOf(p.id), lessonsOf(p.id).map((x) => x.text), results(p.id).lines);
   const ok = new Set(refs.map((r) => r.id)), clean = (a: number[]) => a.filter((x) => ok.has(x));
   const { skills, ...made } = b, book: Playbook = { ...made, look: old?.look, lately: old?.lately, results: postedOf(p.id) };
   book.parts = book.parts.map((s) => ({ ...s, rules: s.rules.map((r) => ({ ...r, refs: clean(r.refs) })) }));
@@ -234,9 +268,9 @@ export async function grow(p: any, say: (t: string) => void = () => {}) {
   const since = String(book.created_at), iso = since.replace(" ", "T") + "Z", from = new Date().toISOString().slice(0, 19).replace("T", " ");
   // The first style looks at every reference. After that only new ones are read, which keeps it cheap.
   const refs = all("SELECT * FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived='' AND studied_at>? ORDER BY studied_at", p.id, book.look ? iso : "").map(refFull).slice(0, book.look ? 12 : 60);
-  const best = [...refs].sort((a, b) => (b.study.scores?.visual ?? 0) - (a.study.scores?.visual ?? 0)).filter((r) => existsSync(refFile(r.id, "sheet"))).slice(0, 6), pics = await Promise.all(best.map(async (r) => ({ name: `Frames of reference ${r.id}`, data: await b64(refFile(r.id, "sheet")) })));
+  const how = performOf(p.id), top = (r: any) => (how.get(r.id)?.level === "strong" ? 3 : how.get(r.id)?.level === "weak" ? -3 : 0), best = [...refs].sort((a, b) => top(b) - top(a) + (b.study.scores?.visual ?? 0) - (a.study.scores?.visual ?? 0)).filter((r) => existsSync(refFile(r.id, "sheet"))).slice(0, 6), pics = await Promise.all(best.map(async (r) => ({ name: `Frames of reference ${r.id}`, data: await b64(refFile(r.id, "sheet")) })));
   const others = all("SELECT id FROM profiles WHERE workspace_id=? AND id!=? ORDER BY id", p.workspace_id ?? 1, p.id).flatMap((x) => learnedLook(x.id) ?? []).slice(0, 8), b = brandOf(p);
-  const g = await write.growPlaybook(p, book, { refs, instructions: instructionsOf(p.id), lessons: lessonsOf(p.id).map((x) => x.text), asks: all("SELECT text FROM asks WHERE profile_id=? ORDER BY id DESC LIMIT 20", p.id).map((x) => x.text), results: results(p.id).lines, skills: skillsOf(p.id).map((s) => s.name), look: book.look ? fixLook(book.look, p.id) : null, others, colours: `main ${b.main}, accent ${b.accent || "none"}, dark ${b.dark || "none"}` }, pics);
+  const g = await write.growPlaybook(p, book, { refs: withPerform(p.id, refs), proof: withPerform(p.id, all("SELECT * FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived=''", p.id)).map((r) => `${r.id}: ${r.perform.split(". ")[0]}`), instructions: instructionsOf(p.id), lessons: lessonsOf(p.id).map((x) => x.text), asks: all("SELECT text FROM asks WHERE profile_id=? ORDER BY id DESC LIMIT 20", p.id).map((x) => x.text), results: results(p.id).lines, skills: skillsOf(p.id).map((s) => s.name), look: book.look ? fixLook(book.look, p.id) : null, others, colours: `main ${b.main}, accent ${b.accent || "none"}, dark ${b.dark || "none"}` }, pics);
   const ok = new Set(all("SELECT id FROM refs WHERE profile_id=?", p.id).map((x) => x.id)), { id: _i, based_on: _b, by: _y, created_at: _c, fresh: _f, ...old } = book, next = write.applyGrowth(old, g, ok), look = fixLook(g.look, p.id);
   const lines = g.learned.map((x) => x.trim()).filter(Boolean).slice(0, 4);
   Object.assign(next, { look: { ...look, why: look.why.map((x) => ({ ...x, refs: x.refs.filter((y) => ok.has(y)) })) }, lately: [...(lines.length ? [{ at: new Date().toISOString(), lines }] : []), ...(old.lately ?? [])].slice(0, 12), results: postedOf(p.id) });

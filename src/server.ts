@@ -484,6 +484,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (what === "products") { const q = need("products", id); if (action === "remove") removeProduct(id); else await plain(() => saveProduct(need("profiles", q.profile_id), b, id)); return json(res, { ok: true }); }
   if (what === "refs") {
     const r = need("refs", id);
+    if (action === "numbers") { if (!r.link) throw new Bad("This one has no link to check."); if (!(await L.refreshStats(id))) throw new Bad("Instagram did not give the numbers now. Try again later."); return json(res, { ok: true }); }
     if (action === "study") {
       const pic = await stat(L.refFile(id, "sheet")).catch(() => null);
       if (!r.video && !pic && !r.link && !(aiOn() && r.words)) throw new Bad("Add its video or screenshots first.");
@@ -495,6 +496,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       if (b.verdict !== undefined) { if (!["use", "format", "skip"].includes(b.verdict)) throw new Bad("Unknown choice."); o.verdict = b.verdict; }
       if (b.words !== undefined) o.words = str(b.words, 8000);
       if (b.title !== undefined && str(b.title)) o.title = str(b.title, 160);
+      if (b.views !== undefined) o.views = count(b.views);
+      if (b.usual !== undefined) o.usual = count(b.usual) || null;
       patch("refs", id, o);
     }
     return json(res, { ok: true });
@@ -649,6 +652,6 @@ setInterval(() => void makeAhead(), 3600_000).unref();
 const look = () => { if (aiOn() && M.modelsAge() > 24 * 3600_000) refreshModels().catch((e) => console.error("Claude models:", e.message)); };
 setTimeout(look, 3000).unref();
 setInterval(look, 3600_000).unref();
-const pick = () => void L.pickUp().catch((e) => console.error("references", e)).then(() => L.keepLearning()).then(() => F.fileFinished()).catch((e) => console.error("Finished work", e));
+const pick = () => void L.pickUp().catch((e) => console.error("references", e)).then(() => void L.keepNumbers().catch((e) => console.error("numbers", e))).then(() => L.keepLearning()).then(() => F.fileFinished()).catch((e) => console.error("Finished work", e));
 setTimeout(pick, 5000).unref();
 setInterval(pick, 60_000).unref();
