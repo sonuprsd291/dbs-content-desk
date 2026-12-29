@@ -2,10 +2,10 @@
 import { all, db, one, patch } from "./db.ts";
 
 export type World = { id: string; kind: number };
-type Card = { name: string; line: string; idea: string; kinds: [string, string, string] };
+type Card = { name: string; line: string; idea: string; kinds: [string, string, string]; /** Its own idea, where a variation is a look of its own. */ also?: [string, string, string] };
 /** Every world, in plain words for the screen. "idea" tells Claude what the scenes look like. */
 export const WORLDS: Record<string, Card> = {
-  toy: { name: "Toy studio", line: "Round 3D toys in a bright studio", idea: "Round, shining 3D toys in a bright studio. White cards with colour icons that pop and bounce.", kinds: ["Open", "Dotted", "Lined"] },
+  toy: { name: "Toy studio", line: "Round 3D toys in a bright studio", idea: "Round, shining 3D toys in a bright studio. White cards with colour icons that pop and bounce.", kinds: ["Soft toys", "Vinyl", "Clay"], also: ["", "Shining vinyl figures and stickers that are slapped on, bold letters, hard shadows. Everything lands with a smack.", "Figures, cards and letters pressed from soft clay. Things squash, stretch and roll."] },
   fold: { name: "Paper", line: "Everything is folded and cut from paper", idea: "Everything is folded and cut from paper and card: paper people, paper streets, notes with a folded corner, ribbons. Things unfold, flip and slide.", kinds: ["Carton", "Cut paper", "Origami"] },
   grown: { name: "Garden", line: "Everything grows: leaves, fruit and seeds", idea: "Everything grows: people of flowers, fruit and seeds, a stem that joins the points, leaves for cards. Things sprout and sway.", kinds: ["Flowers", "Fruit", "Seeds"] },
   stitch: { name: "Cloth", line: "Everything is sewn from cloth and thread", idea: "Everything is sewn: cloth dolls, stitched patches, buttons, a washing line with pegs. Things swing and settle softly.", kinds: ["Rag dolls", "Cushions", "Knitted"] },
@@ -13,6 +13,8 @@ export const WORLDS: Record<string, Card> = {
   glass: { name: "Glass and gold", line: "Glass, gold and soft light", idea: "Glass figures with gold, dark velvet and soft light. Fine serif letters, thin gold lines, slim panels. Things glide and glow, nothing bounces.", kinds: ["Bottles", "Porcelain", "Gold wire"] },
   parts: { name: "Machines", line: "Built from screens, keys and circuits", idea: "Small machines of screens, keys and circuits. Windows, typed letters with a cursor, lists like a screen. Things move in exact steps.", kinds: ["Screens", "Pixel bots", "Retro machines"] },
 };
+/** What the scenes of a world look like, for Claude and for the style screen. */
+export const ideaIn = (id: string, kind = 0) => WORLDS[id].also?.[kind] || WORLDS[id].idea;
 const ok = (x: any): World | null => (x && typeof x.id === "string" && WORLDS[x.id] ? { id: x.id, kind: Math.min(2, Math.max(0, Math.round(Number(x.kind) || 0))) } : null);
 
 if (!all("PRAGMA table_info(profiles)").some((x) => x.name === "world")) db.exec("ALTER TABLE profiles ADD COLUMN world TEXT NOT NULL DEFAULT ''");

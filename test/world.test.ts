@@ -55,5 +55,5 @@ for (const world of Object.keys(WORLDS)) test(`${world}: every scene can be draw
   assert.ok(seen.size > 1, "the three variations differ");
 });
 test("every world has its own letters, corners, cuts and arrangement", () => {
-  const all = Object.keys(WORLDS).map((world) => skinOf({ ...startLook(1), type: "weights", world, kind: 0 } as any)); for (const f of [(k: any) => k.type.css, (k: any) => k.cards, (k: any) => k.joins[0]("#a").join(""), (k: any) => String(k.ways[0]("#a", 0, 0, 1)), (k: any) => String(k.row("#a", 0, 0))]) assert.equal(new Set(all.map(f)).size, all.length);
+  const all = [...Object.keys(WORLDS).map((world) => [world, 0]), ["toy", 1], ["toy", 2]].map(([world, kind]) => skinOf({ ...startLook(1), type: "weights", world, kind } as any)); for (const f of [(k: any) => k.type.css, (k: any) => k.cards, (k: any) => k.joins[0]("#a").join(""), (k: any) => String(k.ways[0]("#a", 0, 0, 1)), (k: any) => String(k.row("#a", 0, 0))]) assert.equal(new Set(all.map(f)).size, all.length);
 });

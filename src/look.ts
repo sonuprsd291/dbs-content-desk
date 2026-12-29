@@ -1,7 +1,7 @@
 // The editing style of one profile. It is learned from that profile's references, and every video is drawn from it.
 import { z } from "zod";
 import { contrast, darkOf, mix, type Brand } from "./design.ts";
-import { WORLDS } from "./world.ts";
+import { WORLDS, ideaIn } from "./world.ts";
 
 const E = {
   make: ["cards", "drawn"],
@@ -39,10 +39,10 @@ export const PARTS: Record<string, { label: string; of: Record<string, string> }
   turn: { label: "The key scene", of: { swap: "Light and dark change places", brand: "On the brand colour", calm: "Same background" } },
 };
 /** With cards the drawing choices mean nothing, so nobody sees them. Outside the toy studio the world decides letters, surface and corners. */
-export const partsOf = (l: Look) => Object.fromEntries(Object.entries(PARTS).filter(([k]) => l.make === "drawn" || (["make", "place", "sound"].includes(k) || ((l.world ?? "toy") === "toy" && ["ground", "type", "shape"].includes(k)))));
+export const partsOf = (l: Look) => Object.fromEntries(Object.entries(PARTS).filter(([k]) => l.make === "drawn" || (["make", "place", "sound"].includes(k) || ((l.world ?? "toy") === "toy" && !l.kind && ["ground", "type", "shape"].includes(k)))));
 export const CARDS = "Big bold words, white cards with colour icons, and a background that changes with the point: dark for the problem, light for the answer, brand colour for the rest. The strong word stands in a box: red for a loss, green for a gain. Normal letters, never words in capitals, and four clear text sizes: the strong word, the headline, the labels, the small notes. The logo stays small at the top.";
 const RULES = " The background changes with the point: dark for the problem, light for the answer, brand colour for the rest. The strong word is marked red for a loss and green for a gain. Normal letters, never words in capitals, and four clear text sizes. The logo stays small at the top.";
-export const ideaOf = (l: Look) => (l.make === "drawn" ? l.idea : (l.world ?? "toy") === "toy" || !WORLDS[l.world!] ? CARDS : WORLDS[l.world!].idea + RULES);
+export const ideaOf = (l: Look) => (l.make === "drawn" ? l.idea : ((l.world ?? "toy") === "toy" && !l.kind) || !WORLDS[l.world!] ? CARDS : ideaIn(l.world!, l.kind) + RULES);
 /** For Claude: the choices in words, so scripts and shot plans fit how the video will look. */
 export const lookText = (l: Look) => `${l.make === "drawn" ? `Name: ${l.name}. ` : ""}${ideaOf(l)}\n${Object.entries(partsOf(l)).map(([k, p]) => `${p.label}: ${p.of[(l as any)[k]]}`).join(". ")}.\nCaptions show up to ${l.words} words at a time${l.upper ? ", in capitals" : ""}. Something new is seen every ${l.change} seconds. A strong word zooms to ${Math.round(l.punch * 100)} percent.${l.pin && l.make === "drawn" ? " The topic stays pinned at the top." : ""}`;
 export const choices = () => Object.entries(PARTS).map(([k, p]) => `${k}: ${Object.entries(p.of).map(([v, t]) => `${v} (${t})`).join(", ")}`).join("\n");

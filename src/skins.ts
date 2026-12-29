@@ -23,7 +23,7 @@ export type Skin = {
   /** How far that layer moves in a second. */
   drift: number;
   /** How several cards share the picture. "grid" is the plain one. */
-  cards: "grid" | "fan" | "line" | "panel" | "sheet" | "shelf" | "stem";
+  cards: "grid" | "fan" | "line" | "panel" | "sheet" | "shelf" | "stem" | "pile" | "disc";
   /** What the cards hang on or stand on. y is the top of each row, H the height of all. */
   rig?: (d: { id: string; w: number; s: number; H: number; rows: number[]; js: string[]; until: number; b: Brand; f: Floor }) => string;
   /** How far a step stands to the side of the one before. */
@@ -520,7 +520,113 @@ function grown(l: Look, kind: number): Skin {
   };
 }
 
-const ALL: Record<string, (l: Look, kind: number) => Skin> = { toy, fold, stitch, glass, parts, wood: (l, k) => wood(l, [0, 2, 1][k]), grown };
+// ---------- toy, second: shining vinyl, and stickers that are slapped on ----------
+const burst = (points: number, out: number, inner: number) => Array.from({ length: points * 2 }, (_, i) => { const a = (i * Math.PI) / points, r = i % 2 ? inner : out; return `${i ? "L" : "M"}${n1(50 + Math.sin(a) * r)} ${n1(50 - Math.cos(a) * r)}`; }).join("") + "Z";
+function vinyl(l: Look, kind: number): Skin {
+  const PAPER = "#FFFFFF", INK = "#15121D", r = 46, hard = (x: number, y: number, a = 0.3) => `${x}px ${y}px 0 rgba(8,6,20,${a})`, edge = (w: number, k = 1) => `box-shadow:0 0 0 ${w}px ${PAPER},${n1(w * 0.7 * k)}px ${n1(w * 1.1 * k)}px 0 ${w}px rgba(8,6,20,.3)`;
+  const shine = "linear-gradient(118deg,rgba(255,255,255,.62) 0 17%,rgba(255,255,255,0) 17.4% 21%,rgba(255,255,255,.4) 21.4% 24%,rgba(255,255,255,0) 24.4%)";
+  const slap = (a: string, d: number, ease: string) => (s: string, t: number, tilt: number, side: number) => [tween(s, `${a.replace(/\[(-?\d+)\]/g, (_, k) => String(Number(k) * (side < 0 ? -1 : 1)))},opacity:0`, `x:0,y:0,scale:1,scaleX:1,skewX:0,rotation:${n1(tilt * 1.15)},opacity:1`, d, ease, t)];
+  const T = { css: '"Archivo Black","Brand"', wide: 0.7, big: 0.96, strong: 400, quiet: 400, space: "-.035em" };
+  const stick = (i: number, w: number, c: string) => `<svg width="${w}" height="${w}" viewBox="0 0 100 100" style="overflow:visible;filter:drop-shadow(${hard(7, 10, 0.28)})"><path d="${[burst(8, 48, 27), "M58 2L14 58H44L36 98L86 38H54Z", burst(14, 48, 39), "M50 90C10 62 4 36 20 20C34 8 47 18 50 28C53 18 66 8 80 20C96 36 90 62 50 90Z"][i % 4]}" fill="${c}" stroke="#fff" stroke-width="9" stroke-linejoin="round" paint-order="stroke"/><path d="M30 36C33 28 38 25 44 24" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".85"/></svg>`;
+  return {
+    ...toy(l, 0), id: "vinyl", kind, cards: "pile", type: T, text: undefined, rad: r, drift: 0, low: false, thuds: [0, 1, 2, 3], pop: small("scale:2.1,rotation:12", "scale:1,rotation:-3", 0.16, "power4.in"), box: { d: 0.12, ease: "power4.out" }, first: small("scale:1.12,rotation:3", "scale:1,rotation:0", 0.2, "power4.out"),
+    ring: (c, w) => `box-shadow:0 0 0 ${w + 3}px ${c},0 0 0 ${w + 13}px ${PAPER},10px 17px 0 ${w + 13}px rgba(8,6,20,.3)`,
+    link: (g, down, f) => step(g, down, `<path d="M4 22H40V4L78 36L40 68V50H4Z" fill="${f.box}" stroke="#fff" stroke-width="7" stroke-linejoin="round" paint-order="stroke"/>`),
+    step: (i) => (i % 2 ? 34 : -34),
+    moods: { problem: ["night", "deep", "blue"], answer: ["burst", "light"], brand: ["burst", "blue"], neutral: ["blue", "burst", "light", "deep"] },
+    floors: (b) => { const m = strongOf(b), d = darkOf(b), s = second(b), F = (n: string, bg: string, ...box: string[]) => floor(n, bg, PAPER, INK, [...box, INK, PAPER]); return { blue: F("blue", m, s, INK), glow: F("glow", mix(m, INK, 0.22), s, PAPER), night: F("night", mix(INK, m, 0.08), m, s), deep: F("deep", mix(d, INK, 0.45), s, PAPER), light: F("light", mix(m, PAPER, 0.84), m, INK), pale: F("pale", "#F4F2FA", m, INK), burst: F("burst", s, m, INK) }; },
+    ground: (f) => { const other = mix(f.bg, f.dark ? "#000000" : f.name === "light" || f.name === "pale" ? "#FFFFFF" : "#000000", f.dark ? 0.16 : 0.09); return `linear-gradient(158deg,${f.bg} 0 57%,${other} 57.1% 100%)`; },
+    tex: (f) => `background-image:radial-gradient(circle,${rgba(f.dark ? PAPER : INK, f.dark ? 0.13 : 0.09)} 0 11px,transparent 11.6px);background-size:46px 46px;-webkit-mask-image:linear-gradient(338deg,#000 4%,transparent 42%)`,
+    deco: ({ f, b, id, n, len, js }) => { const s = second(b), c = [contrast(s, f.bg) > 1.25 ? s : strongOf(b), contrast(b.main, f.bg) > 1.25 ? b.main : PAPER === f.bg ? INK : "#FFD84D"]; return [[-44, 1500, 210], [992, 262, 150], [930, 1680, 200], [-70, 470, 130]].slice(0, 2 + (n % 2)).map(([x, y, w], i) => { const k = (n + i) % 4, tilt = [-14, 11, 16, -9][i]; js.push(...slap("scale:2.4,rotation:[40]", 0.17, "power4.in")(`#${id}-o${i}`, 0.12 + i * 0.13, tilt / 1.5, i % 2 ? 1 : -1), ...sway(`#${id}-o${i}`, `rotation:${tilt}`, `rotation:${tilt + 7}`, 0.42, 0.5 + i * 0.13, len, "power1.inOut")); return put(stick(k, w, c[i % 2]), x, y, w, w, `${id}-o${i}`); }).join(""); },
+    joins: ([(a) => [cuts(a, "polygon(100% 100%,100% 100%,100% 100%)", "polygon(-110% 100%,100% -110%,100% 100%)", 0.3, "power3.in")], (a) => [tween(a, "scale:1.42,rotation:7,opacity:0", "scale:1,rotation:0,opacity:1", 0.2, "power4.in", 0)], (a) => [cuts(a, "inset(0% 50% 0% 50%)", "inset(0% 0% 0% 0%)", 0.24, "power4.out")], (a) => [cuts(a, "polygon(0% 0%,0% 0%,0% 50%,100% 50%,100% 50%,100% 100%,100% 100%,100% 50%,0% 50%)", "polygon(0% 0%,100% 0%,100% 50%,100% 50%,100% 50%,100% 100%,0% 100%,0% 50%,0% 50%)", 0.3, "power4.inOut")]] as Join[]),
+    css: (f, b) => { const m = strongOf(b); return `${vars(INK, "#55506A")}
+.stmp{background:${PAPER};border:20px solid;border-radius:30px;font-family:${T.css},"Hindi",sans-serif;${edge(12)}}
+.card{background:${shine},${mix(m, PAPER, 0.86)};border-radius:${r}px;${edge(13)}}
+.card.big,.card.note{border-radius:${r + 8}px}.card.pic{background:${PAPER}}
+.say.b{border-radius:.22em;padding:.1em .34em .16em;${edge(11)}}
+.tag,.lab b{border-radius:16px;padding:.3em .64em .38em;font-family:${T.css},"Hindi",sans-serif;font-weight:400;letter-spacing:-.02em;${edge(7)}}
+.find{border-radius:34px!important;${edge(10)}}
+.bub{background:${PAPER};color:${INK};border-radius:38px 38px 38px 0;box-shadow:${hard(9, 13)}}.bub.me{background:${mix(second(b), PAPER, 0.4)};border-radius:38px 38px 0 38px}
+.row{background:${mix(m, PAPER, 0.9)};border-radius:26px;${edge(9)}}
+.tb{background:${PAPER};color:${INK};border-radius:18px;font-family:${T.css},"Hindi",sans-serif;font-weight:400;letter-spacing:-.03em;padding:.34em .6em .44em;box-shadow:${hard(9, 13, 0.36)}}`; },
+    word: (s, t, i) => [`tl.fromTo("${s}",{scale:1.7,rotation:${i % 2 ? 9 : -9},opacity:0},{scale:1,rotation:0,opacity:1,duration:.14,ease:"power4.in"},${n3(t)});`],
+    row: (s, t, i) => [tween(s, `x:${i % 2 ? 1100 : -1100},skewX:${i % 2 ? 22 : -22}`, "x:0,skewX:0", 0.3, "back.out(1.5)", t)],
+    ways: [slap("scale:2.2,rotation:[24]", 0.2, "power4.in"), slap("x:[1100],skewX:[-26]", 0.32, "back.out(1.4)"), slap("scaleX:0,rotation:[-10]", 0.26, "back.out(2)"), slap("y:-1000,rotation:[-18]", 0.3, "power4.in")],
+    idle: (s, t, end, tilt) => sway(s, `rotation:${n1(tilt * 1.15)}`, `rotation:${n1(tilt * 1.15 + (tilt < 0 ? 2.2 : -2.2))}`, 0.5, t + 0.5, end, "power1.inOut"),
+    cam: { near: 0.09, drift: 0.02, time: 0.09, ease: "power4.out" }, shake: 1.2,
+    inks: (b) => ({ M: b.main, D: darkOf(b), T: mix(b.main, W, 0.72), W, R: "#FF3B4E", G: "#00B67A", A: "#FFB020", Y: "#FFE04D", S: "#A9A4C2", B: "#8A4F2B", C: "#C98350" }),
+    art: (s) => `<div style="display:flex;filter:drop-shadow(${hard(6, 9, 0.24)})">${s}</div>`, tag: tags(PAPER, INK, "#E0243A", "#00875C"),
+    caps: (l, b) => `${capBox(l)}
+.g{font-family:${T.css},"Hindi",sans-serif;font-weight:400;letter-spacing:-.03em;text-shadow:${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => `${n1(Math.cos((a * Math.PI) / 180) * 6)}px ${n1(Math.sin((a * Math.PI) / 180) * 6)}px 0 ${INK}`).join(",")},6px 12px 0 ${INK}}
+.g i{display:inline-block;background:${second(b)};color:${on(second(b), PAPER, INK)};padding:0 .22em .06em;border-radius:.2em;transform:rotate(-3deg);text-shadow:none;box-shadow:0 0 0 7px ${PAPER},5px 9px 0 7px ${INK}}`,
+    capIn: (s, t) => [`tl.fromTo("${s}",{scale:1.28},{scale:1,duration:.1,ease:"power4.out"},${n3(t)});`],
+    // Cut out like a sticker, before a turning star.
+    face: (html, b, f, js, len) => { js.push(`tl.fromTo("#hook-st",{rotation:0},{rotation:${n1(len * 24)},duration:${n3(len)},ease:"none"},0);`, ...sway("#hook-fc", "rotation:-3", "rotation:2.5", 0.4, 0, len, "power1.inOut")); return `<div id="hook-fc" style="position:relative;width:760px;height:700px;flex:none"><svg id="hook-st" width="760" height="760" viewBox="0 0 100 100" style="position:absolute;left:0;top:-20px;overflow:visible"><path d="${burst(18, 50, 41)}" fill="${contrast(second(b), f.bg) > 1.25 ? second(b) : PAPER}"/></svg><div style="position:absolute;inset:0;display:flex;justify-content:center;align-items:flex-end;filter:drop-shadow(9px 0 0 #fff) drop-shadow(-9px 0 0 #fff) drop-shadow(0 9px 0 #fff) drop-shadow(0 -9px 0 #fff) drop-shadow(${hard(12, 16)})">${html}</div></div>`; },
+    edge: () => `<div style="position:absolute;inset:0;border:24px solid ${PAPER}"></div><div style="position:absolute;inset:24px;box-shadow:inset 9px 13px 0 rgba(8,6,20,.22)"></div>`,
+    end: { floor: "burst", light: true, css: (f, b) => `#end-all{background:${f.bg}}\n.in{color:${f.ink};font-family:${T.css},"Hindi",sans-serif;font-weight:400}.in p{color:${f.ink}}\n.btn{background:${shine},${f.box};color:${f.onBox};border-radius:34px;font-weight:400!important;${edge(14)}}`, ask: (t) => t, js: [`tl.fromTo("#end-ft",{scale:1.9,rotation:-14,opacity:0},{scale:1,rotation:0,opacity:1,duration:.18,ease:"power4.in"},0);`, `tl.fromTo("#end-ask",{scale:2.1,rotation:12,opacity:0},{scale:1,rotation:-3,opacity:1,duration:.18,ease:"power4.in"},.38);`, `tl.to("#end-ask",{rotation:2,duration:.3,repeat:4,yoyo:true,ease:"power1.inOut"},.75);`] },
+    logo: () => ({ light: false, css: `background:${PAPER};border-radius:18px;box-shadow:${hard(6, 9)}` }),
+  };
+}
+
+// ---------- toy, third: clay, pressed and rolled by hand ----------
+function clay(l: Look, kind: number): Skin {
+  const MILK = "#FFF7EE", SOIL = "#2B2130", r = 70, soft = (a = 1) => `inset 0 ${n1(12 * a)}px ${n1(18 * a)}px rgba(255,255,255,.55),inset 0 ${n1(-16 * a)}px ${n1(24 * a)}px rgba(60,30,40,.2),0 ${n1(26 * a)}px ${n1(34 * a)}px -14px rgba(50,25,40,.45)`;
+  // The lines of a thumb, very faint.
+  const thumb = (a: number) => image(300, 300, [26, 48, 70, 92, 114, 136].map((k) => `<ellipse cx='150' cy='150' rx='${k * 0.78}' ry='${k}' transform='rotate(24 150 150)' fill='none' stroke='#5A3040' stroke-opacity='${a}' stroke-width='7'/>`).join(""));
+  const pebble = ["26% 32% 28% 24% / 30% 24% 32% 26%", "30% 24% 26% 32% / 25% 31% 24% 30%"], round = "50% 47% 52% 49% / 48% 52% 48% 51%";
+  const press = (a: string, d: number, ease: string, origin = "50% 100%") => (s: string, t: number, tilt: number, side: number) => [`tl.set("${s}",{transformOrigin:"${origin}"},0);`, tween(s, a.replace(/\[(-?\d+)\]/g, (_, k) => String(Number(k) * (side < 0 ? -1 : 1))), `x:0,y:0,scaleX:1,scaleY:1,rotation:${n1(tilt)}`, d, ease, t), tween(s, "opacity:0", "opacity:1", 0.06, "none", t)];
+  const blob = (k: number, up = 60) => poly(evens(28, (i) => { const a = (i / 28) * Math.PI * 2, q = k * (1 + 0.09 * Math.sin(a * 3 + 1) + 0.06 * Math.sin(a * 5)); return [50 + Math.sin(a) * q, up - Math.cos(a) * q * 0.62]; }));
+  // Two sheets that are pressed together: k is how far each one reaches.
+  const squeeze = (k: number) => { const top = evens(13, (i) => [i * (100 / 12), k + Math.sin(i * 1.3) * 2.4]), low = evens(13, (i) => [i * (100 / 12), 100 - k + Math.sin(i * 1.3) * 2.4]); return poly([[0, -5], [100, -5], ...[...top].reverse(), ...low, [100, 105], [0, 105]]); };
+  const T = { css: '"Outfit","Brand"', wide: 0.6, big: 1.04, strong: 900, quiet: 700, space: "-.03em" }, roll = (c: string, w: number, d: string, gid: string) => `<svg id="${gid}" width="420" height="300" viewBox="0 0 420 300" style="overflow:visible;filter:drop-shadow(0 16px 12px rgba(50,25,40,.3))"><path d="${d}" fill="none" stroke="${mix(c, SOIL, 0.2)}" stroke-width="${w}" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${c}" stroke-width="${w * 0.84}" stroke-linecap="round" transform="translate(-2 -4)"/><path d="${d}" fill="none" stroke="#fff" stroke-opacity=".34" stroke-width="${w * 0.2}" stroke-linecap="round" transform="translate(-6 -15)"/></svg>`;
+  return {
+    ...toy(l, 0), id: "clay", kind, cards: "disc", type: T, text: "Outfit", rad: r, drift: 6, low: true, thuds: [0], pop: small("scaleX:1.7,scaleY:.1", "scaleX:1,scaleY:1", 0.42, "elastic.out(1,.5)"), box: { d: 0.3, ease: "back.out(2)" }, first: small("scaleX:1.08,scaleY:.86", "scaleX:1,scaleY:1", 0.55, "elastic.out(1,.5)"),
+    ring: (c, w) => `box-shadow:inset 0 0 0 ${w + 7}px ${c},0 26px 34px -14px rgba(50,25,40,.45)`,
+    link: (g, down, f) => step(g, down, `<path d="M8 36H66M48 16l20 20-20 20" fill="none" stroke="${mix(f.box, SOIL, 0.18)}" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 34H66M48 14l20 20-20 20" fill="none" stroke="${f.box}" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>`),
+    step: (i) => [-46, 40, -22, 46][i % 4],
+    moods: { problem: ["deep", "blue", "night"], answer: ["light", "burst"], brand: ["burst", "light"], neutral: ["burst", "light", "blue"] },
+    floors: (b) => { const m = strongOf(b), d = darkOf(b), s = second(b), F = (n: string, bg: string, ...box: string[]) => floor(n, bg, MILK, SOIL, [...box, MILK, SOIL]); return { blue: F("blue", mix(m, MILK, 0.12), MILK, s), glow: F("glow", mix(m, SOIL, 0.24), MILK), night: F("night", mix(SOIL, d, 0.35), s, MILK), deep: F("deep", mix(d, SOIL, 0.35), s, MILK), light: F("light", mix(m, MILK, 0.8), m, SOIL), pale: F("pale", MILK, m), burst: F("burst", mix(s, MILK, 0.42), m, SOIL) }; },
+    ground: (f) => `radial-gradient(70% 34% at 24% 12%,${rgba(f.dark ? "#FFFFFF" : "#FFFFFF", f.dark ? 0.12 : 0.5)},transparent),radial-gradient(120% 50% at 60% 108%,rgba(60,30,40,${f.dark ? 0.4 : 0.2}),transparent),${f.bg}`,
+    tex: (f) => `background-image:${thumb(f.dark ? 0.1 : 0.055)},${thumb(f.dark ? 0.08 : 0.045)};background-size:520px 520px,760px 760px;background-position:60px 90px,-180px 300px`,
+    deco: ({ f, b, id, n, len, js }) => {
+      const s = second(b), fits = [mix(b.main, MILK, 0.2), mix(s, MILK, 0.15), mix(b.main, s, 0.5), MILK, mix(b.main, MILK, 0.6), darkOf(b)].filter((x) => contrast(x, f.bg) > 1.22), c = [0, 1, 2].map((i) => fits[i % fits.length]);
+      const coil = n % 2 ? "M30 230C120 60 210 60 220 160S330 250 390 90" : "M40 120C130 20 250 60 220 150S90 210 130 130S300 60 390 170", [x, y] = n % 2 ? [760, 1560] : [-150, 1540];
+      js.push(...press("scaleX:.2,scaleY:.2,rotation:[50]", 0.7, "elastic.out(1,.55)", "50% 50%")(`#${id}-o0`, 0.1, n % 2 ? -8 : 12, 1), ...sway(`#${id}-o0`, `rotation:${n % 2 ? -8 : 12}`, `rotation:${n % 2 ? -2 : 6}`, 1.1, 0.85, len));
+      return put(roll(c[n % 3], 62, coil, `${id}-ro`), x, y, 420, 300, `${id}-o0`) + [[932, 190, 170], [-60, 300, 130], [950, 380, 76]].slice(0, 2 + (n % 2)).map(([bx, by, w], i) => { const g = `${id}-b${i}`; js.push(`tl.set("#${g}",{transformOrigin:"50% 100%"},0);`, tween(`#${g}`, "y:-700", "y:0", 0.34, "power2.in", 0.05 + i * 0.09), tween(`#${g}`, "scaleX:1.32,scaleY:.62", "scaleX:1,scaleY:1", 0.7, "elastic.out(1,.4)", 0.39 + i * 0.09, true)); return put("", bx, by, w, w, g, `border-radius:${round};background:radial-gradient(circle at 34% 28%,rgba(255,255,255,.55),transparent 46%),${c[(n + i + 1) % 3]};box-shadow:${soft(w / 170)}`); }).join("");
+    },
+    joins: ([(a) => [cuts(a, squeeze(-6), squeeze(56), 0.4, "power3.inOut")], (a) => [cuts(a, blob(0), blob(215), 0.5, "power2.in")], (a) => [`tl.set("${a}",{transformOrigin:"50% 100%"},0);`, tween(a, "y:1920,scaleY:1.18", "y:0,scaleY:1", 0.55, "back.out(1.15)", 0)]] as Join[]),
+    css: (f, b) => { const m = strongOf(b); return `${vars(SOIL, "#6B5868", "#CF3F3B", "#2C8C62")}
+.stmp{background:${MILK};border:18px solid;border-radius:${pebble[0]};font-family:${T.css},"Hindi",sans-serif;box-shadow:${soft()}}
+.card{background:${thumb(0.05)} 60% 40%/340px,${MILK};border-radius:${r}px ${r + 18}px ${r - 10}px ${r + 12}px;box-shadow:${soft()}}
+.card.dsc{border-radius:${round}}
+.card.big,.card.pic,.card.note{border-radius:${r}px ${r + 16}px ${r - 8}px ${r + 10}px}
+.say.b{border-radius:.42em .5em .38em .46em;padding:.12em .42em .2em;box-shadow:${soft(0.8)}}
+.tag,.lab b{border-radius:26px 32px 24px 30px;padding:.34em .78em .44em;box-shadow:${soft(0.5)}}
+.find{border-radius:70px 80px 66px 76px!important}
+.bub{background:${MILK};color:${SOIL};border-radius:56px 62px 58px 16px;box-shadow:${soft(0.6)}}.bub.me{background:${mix(m, MILK, 0.6)};border-radius:62px 56px 16px 58px}
+.row{background:${MILK};border-radius:52px 60px 48px 56px;box-shadow:${soft(0.7)}}
+.tb{background:${MILK};color:${SOIL};border-radius:36px 42px 34px 40px;padding:.4em .8em .5em;box-shadow:${soft(0.7)}}`; },
+    word: (s, t) => [`tl.set("${s}",{transformOrigin:"50% 100%"},0);`, `tl.fromTo("${s}",{scaleX:1.5,scaleY:.12,opacity:0},{scaleX:1,scaleY:1,opacity:1,duration:.5,ease:"elastic.out(1,.55)"},${n3(t)});`],
+    row: (s, t) => [`tl.set("${s}",{transformOrigin:"50% 100%"},0);`, tween(s, "scaleX:1.2,scaleY:0", "scaleX:1,scaleY:1", 0.55, "elastic.out(1,.6)", t)],
+    ways: [(s, t, tilt) => [`tl.set("${s}",{transformOrigin:"50% 100%"},0);`, tween(s, `y:-1300,rotation:${n1(tilt)}`, "y:0", 0.3, "power2.in", t), tween(s, "scaleX:1.3,scaleY:.62", "scaleX:1,scaleY:1", 0.75, "elastic.out(1,.42)", t + 0.3, true)], press("scaleX:0,scaleY:0", 0.7, "elastic.out(1,.55)", "50% 50%"), press("x:[1200],rotation:[300]", 0.6, "power3.out", "50% 50%"), press("scaleX:.5,scaleY:0,y:120", 0.65, "elastic.out(1,.55)")],
+    idle: (s, t, end) => sway(s, "scaleX:1,scaleY:1", "scaleX:1.035,scaleY:.968", 0.7, t + 1.1, end),
+    cam: { near: 0.05, drift: 0.018, time: 0.24, ease: "back.out(2)" }, shake: 0.7,
+    inks: (b) => ({ M: b.main, D: darkOf(b), T: mix(b.main, MILK, 0.68), W: MILK, R: "#DB4C46", G: "#3E9E74", A: "#EFA63A", Y: "#F9D582", S: "#BFB0BC", B: "#8B5A42", C: "#BD8360" }),
+    art: (s) => `<div style="display:flex;filter:drop-shadow(0 -4px 1px rgba(255,255,255,.5)) drop-shadow(0 8px 4px rgba(60,30,40,.32))">${s}</div>`, tag: tags(MILK, SOIL, "#CF3F3B", "#2C8C62"),
+    caps: (l, b) => `${capBox(l)}
+.g span{display:inline-block;background:${MILK};color:${SOIL};padding:.4em .95em .52em;border-radius:46px 54px 42px 50px;box-shadow:${soft(0.7)}}
+.g.f-talk span{background:${SOIL};color:${MILK}}
+.g i{color:${contrast(strongOf(b), MILK) >= 3 ? strongOf(b) : SOIL}}.g.f-talk i{color:${mix(second(b), MILK, 0.35)}}`,
+    capIn: (s, t) => [`tl.fromTo("${s}",{scaleX:1.12,scaleY:.7},{scaleX:1,scaleY:1,duration:.34,ease:"elastic.out(1,.6)"},${n3(t)});`],
+    // Before a dent that a thumb has pressed into the wall.
+    face: (html, b, _f, js, len) => { js.push(`tl.set("#hook-fc",{transformOrigin:"50% 100%"},0);`, ...sway("#hook-fc", "scaleX:1,scaleY:1", "scaleX:1.025,scaleY:.975", 0.6, 0, len)); const c = mix(second(b), MILK, 0.3); return `<div id="hook-fc" style="position:relative;width:760px;height:700px;flex:none"><div style="position:absolute;left:30px;top:20px;width:700px;height:690px;border-radius:${round};background:${thumb(0.12).replaceAll('"', "&quot;")} 50% 50%/620px,${c};box-shadow:inset 0 34px 44px rgba(60,30,40,.34),inset 0 -14px 22px rgba(255,255,255,.4)"></div><div style="position:absolute;inset:0;display:flex;justify-content:center;align-items:flex-end;clip-path:path('M-60 -200H820V380H716C716 590 570 706 380 706S44 590 44 380H-60Z')">${html}</div></div>`; },
+    edge: (b) => `<div style="position:absolute;inset:30px;border-radius:84px 104px 78px 96px;box-shadow:0 0 0 160px ${mix(strongOf(b), MILK, 0.72)},inset 0 14px 18px rgba(60,30,40,.34)"></div>`,
+    end: { floor: "light", light: true, css: (f, b) => `#end-all{background:${f.bg}}\n.in{color:${f.ink}}.in p{color:${mix(f.ink, f.bg, 0.3)}}\n.btn{background:${strongOf(b)};color:${on(strongOf(b), MILK, SOIL)};border-radius:66px 78px 60px 72px;padding:.76em 1.2em .88em!important;box-shadow:${soft()}}`, ask: (t) => t, js: [`tl.fromTo("#end-ft",{y:-700},{y:0,duration:.3,ease:"power2.in"},0);`, `tl.fromTo("#end-ft",{scaleX:1.3,scaleY:.6,transformOrigin:"50% 100%"},{scaleX:1,scaleY:1,duration:.8,ease:"elastic.out(1,.42)",immediateRender:false},.3);`, `tl.fromTo("#end-ask",{scaleX:1.4,scaleY:0,transformOrigin:"50% 100%"},{scaleX:1,scaleY:1,duration:.7,ease:"elastic.out(1,.5)"},.5);`] },
+    logo: () => ({ light: false, css: `background:${MILK};border-radius:28px 34px 26px 32px;box-shadow:${soft(0.4)};padding:22px 32px` }),
+  };
+}
+
+const ALL: Record<string, (l: Look, kind: number) => Skin> = { toy: (l, k) => [toy, vinyl, clay][k](l, k), fold, stitch, glass, parts, wood: (l, k) => wood(l, [0, 2, 1][k]), grown };
 /** The look of the world this brand lives in. */
 export function skinOf(l: Look): Skin {
   const K = (ALL[l.world ?? "toy"] ?? toy)(l, ((l.kind ?? 0) % 3 + 3) % 3), made = K.floors;

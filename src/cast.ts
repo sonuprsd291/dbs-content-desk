@@ -6,7 +6,7 @@ import { about, aiOn, ask } from "./ai.ts";
 import { DATA, all, db, one, patch } from "./db.ts";
 import { contrast, darkOf, mix, type Brand } from "./design.ts";
 import { PLACES, type Place } from "./people.ts";
-import { WORLDS, keepWorld, worldOf, type World } from "./world.ts";
+import { WORLDS, ideaIn, keepWorld, worldOf, type World } from "./world.ts";
 
 const e = <T extends string>(...x: [T, ...T[]]) => z.enum(x);
 export const FINISH = { soft: "Soft skin and woven cloth", clay: "Hand-pressed clay", toy: "Shiny toy", felt: "Felt and wool", wood: "Painted wood" } as const;
@@ -73,7 +73,7 @@ Never copy a known character, mascot or brand.`;
 export async function suggestCast(p: any, b: Brand, wish = ""): Promise<Cast> {
   const w = keepWorld(p), rest = others(p.id); if (!aiOn()) return unlike(plainCast(p, b, w), rest);
   const have = rest.map((c) => `${WORLDS[c.world].name}, ${c.finish}, ${c.eyes} eyes, ${c.nose} nose, led by ${lead(c)}`), now = castOfBrand(p);
-  const c = await ask("cast", p.id, SYSTEM, `${about(p)}\n<colours main="${b.main}" dark="${darkOf(b)}" highlight="${b.accent}"/>\n<world name="${WORLDS[w.id].name}, ${WORLDS[w.id].kinds[w.kind]}">\n${WORLDS[w.id].idea}\n</world>\n<already_used_by_other_brands>\n${have.join("\n") || "none"}\n</already_used_by_other_brands>${now && wish ? `\n<cast_now>\n${JSON.stringify(now)}\n</cast_now>` : ""}${wish ? `\n<wish>\n${wish}\n</wish>\nChange what the wish asks for and keep the rest.` : ""}`, CastOut);
+  const c = await ask("cast", p.id, SYSTEM, `${about(p)}\n<colours main="${b.main}" dark="${darkOf(b)}" highlight="${b.accent}"/>\n<world name="${WORLDS[w.id].name}, ${WORLDS[w.id].kinds[w.kind]}">\n${ideaIn(w.id, w.kind)}\n</world>\n<already_used_by_other_brands>\n${have.join("\n") || "none"}\n</already_used_by_other_brands>${now && wish ? `\n<cast_now>\n${JSON.stringify(now)}\n</cast_now>` : ""}${wish ? `\n<wish>\n${wish}\n</wish>\nChange what the wish asks for and keep the rest.` : ""}`, CastOut);
   const out = unlike(fixCast({ ...c, world: w.id, kind: w.kind }), rest); for (const m of out.people) m.wall = strongWall(m.wall); return out;
 }
 /** A wall that is nearly white looks empty on screen, so it gets more colour. */
