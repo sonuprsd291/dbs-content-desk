@@ -6,7 +6,7 @@ import { BAR, MENU, SETUP, contentHead, counts, follow, ideasView, isKey, isList
 import { learnView } from "./learn.js";
 import { NOTE, newReel, next, setPart, toNext } from "./reels.js";
 import { starting, startBrand, startView } from "./start.js";
-import { act, call, calm, h, icon, inMac, mac, mark, mmss, recorder, send, tabline, toast, working as working1, WORK, usd, uses, useLine } from "./common.js";
+import { act, call, calm, h, icon, inMac, mac, mark, mmss, recorder, send, split, toast, working as working1, WORK, usd, uses, useLine } from "./common.js";
 const app = document.getElementById("app");
 const enc = encodeURIComponent;
 const read = () => { const r = location.hash.slice(1).split("/"); return r[0] ? r : ["today"]; };
@@ -23,7 +23,7 @@ async function refresh(force) {
   if (at !== route.join("/")) return force ? refresh(true) : undefined; // another page was opened meanwhile
   const key = JSON.stringify(next);
   if (!force && key === drawn) return;
-  const busy = rec?.busy() || editing || dlg?.open || [...document.querySelectorAll("video")].some((v) => !v.paused) || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+  const busy = rec?.busy() || editing || dlg?.open || (tab === "settings" && document.querySelector("main details[open]")) || [...document.querySelectorAll("input[type=password]")].some((x) => x.value) || [...document.querySelectorAll("video")].some((v) => !v.paused) || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
   const ended = s?.jobs ? Object.keys(s.jobs).filter((k) => s.jobs[k].busy && !next.jobs?.[k]?.busy) : [], was = s, before = shown; s = next; drawn = key;
   // Never redraw under someone who is recording, typing or watching.
   if (!force && busy) { badge(); drawn = ""; ended.forEach((k) => tell(k, was)); return; } // drawn as soon as the person is free
@@ -51,6 +51,7 @@ const go = async (t, part) => {
   if (key && !things(s).some((x) => x.key === key)) s = await load(); // it was made a moment ago
   const was = route.join("/"), to = land(s, want), same = to.join("/") === was; editing = null;
   if (part || !same) setPart(part ?? partFor(s, to) ?? "script");
+  if (to[0] === "settings") await loadSettings();
   route = to; tab = to[0]; if (location.hash.slice(1) !== to.join("/")) location.hash = to.join("/");
   // One Reel or reference is fetched when it is opened. Everything else is already here.
   if (/^r\d+$/.test(to[1] ?? "") || to[1] === "ref") await refresh(true); else draw();
@@ -60,11 +61,11 @@ const post = async (id, b) => { await call(`/api/posts/${id}`, b); await refresh
 function badge() { const n = counts(s); for (const e of document.querySelectorAll("nav [data-n]")) { e.textContent = n[e.dataset.n]; e.hidden = !n[e.dataset.n]; } }
 
 const isDark = () => document.documentElement.dataset.theme === "dark";
-const turn = () => { const t = isDark() ? "light" : "dark"; document.documentElement.dataset.theme = localStorage.theme = t; document.querySelector("meta[name=theme-color]").content = t === "dark" ? "#171A21" : "#FFFFFF"; for (const b of document.querySelectorAll(".mode")) b.ariaPressed = String(t === "dark"); mac("theme", { text: t }); };
+const turn = () => { const t = isDark() ? "light" : "dark"; document.documentElement.dataset.theme = localStorage.theme = t; document.querySelector("meta[name=theme-color]").content = t === "dark" ? "#171A21" : "#FFFFFF"; for (const b of document.querySelectorAll(".mode")) b.ariaPressed = String(t === "dark"); mac("theme", { text: t }); if (tab === "settings" && route[1] === "look") draw(); };
 function draw() {
   rec?.stop(); rec = null;
   if (starting(s)) return app.replaceChildren(startView(ctx()));
-  const n = counts(s), here = sectionOf(tab), link = ([k, t], after) => h("button", { className: k === "settings" && s.tips ? "new" : "", ariaCurrent: here === k ? "page" : null, onclick: () => { after?.(); if (k === "settings") void act(settings)(); else void go(k); } }, icon(k === "today" ? "home" : k), h("span", null, t), n[k] == null || k === "ideas" ? null : (() => { const e = h("span", { className: "n", hidden: !n[k] }, n[k]); e.dataset.n = k; return e; })());
+  const n = counts(s), here = sectionOf(tab), link = ([k, t], after) => h("button", { className: k === "settings" && s.tips ? "new" : "", ariaCurrent: here === k ? "page" : null, onclick: () => { after?.(); void act(() => go(k))(); } }, icon(k === "today" ? "home" : k), h("span", null, t), n[k] == null || k === "ideas" ? null : (() => { const e = h("span", { className: "n", hidden: !n[k] }, n[k]); e.dataset.n = k; return e; })());
   const menus = (after) => [MENU, SETUP].map((a) => h("div", { className: "navs" }, a.map((x) => link(x, after))));
   const nav = h("nav", { ariaLabel: "Main" }, menus());
   const bar = h("nav", { className: "tabs", ariaLabel: "Main" }, MENU.filter(([k]) => BAR.includes(k)).map((x) => link(x)), h("button", { ariaCurrent: BAR.includes(here) ? null : "page", ariaHasPopup: "dialog", onclick: () => openDialog(h("h2", null, "More"), h("nav", { ariaLabel: "More pages" }, h("div", { className: "navs" }, [...MENU, ...SETUP].filter(([k]) => !BAR.includes(k)).map((x) => link(x, () => dlg.close())))), h("div", { className: "row" }, closer())) }, icon("more"), h("span", null, "More")));
@@ -77,10 +78,10 @@ function draw() {
   const scroll = document.querySelector(".desk-list")?.scrollTop, had = app.dataset.tab === tab; app.dataset.tab = tab;
   app.replaceChildren(
     h("header", { className: "top phone" }, h("div", null, who(), h("span", { className: "spacer" }), mode(), h("button", { className: "iconbtn plus", ariaLabel: "New content", onclick: fresh2 }, icon("plus")))),
-    h("aside", { className: "side" }, who(), h("button", { className: "btn", onclick: fresh2 }, icon("plus"), "New content"), nav, bar, h("div", { className: "foot" }, brand(), mode())),
-    h("main", { className: fresh && !document.hidden ? "enter" : "" }, tab === "brand" ? brandView(ctx()) : tab === "plan" ? calendarView(ctx()) : tab === "ideas" ? ideasView(ctx(), answerView) : isList(tab) ? listPage(ctx(), postView, tab === "check" ? working() : null) : tab === "archive" ? [contentHead(ctx()), archiveView(ctx())].flat() : tab === "results" ? [h("h1", null, "Results"), ...resultsView()] : tab === "today" ? homeView(ctx()) : learnView(ctx())));
+    h("aside", { className: "side" }, who(), h("button", { className: "btn new", onclick: fresh2 }, icon("plus"), "New content"), nav, bar, h("div", { className: "foot" }, brand(), mode())),
+    h("main", { className: fresh && !document.hidden ? "enter" : "" }, tab === "brand" ? brandView(ctx()) : tab === "plan" ? calendarView(ctx()) : tab === "ideas" ? ideasView(ctx(), answerView) : isList(tab) ? listPage(ctx(), postView, tab === "check" ? working() : null) : tab === "archive" ? [contentHead(ctx()), archiveView(ctx())].flat() : tab === "results" ? [h("h1", null, "Results"), ...resultsView()] : tab === "today" ? homeView(ctx()) : tab === "settings" ? settingsView() : learnView(ctx())));
   const list = document.querySelector(".desk-list"); if (list && had) list.scrollTop = scroll ?? 0;
-  const on = document.querySelector("main .tabline [aria-current=page]"); if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.clientWidth / 2 + on.offsetWidth / 2;
+  const on = document.querySelector("main :is(.tabline, .parts) [aria-current=page]"); if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.clientWidth / 2 + on.offsetWidth / 2;
   const at = list?.querySelector("[aria-current=true]"); // the open item stays in sight
   if (at && list.scrollHeight > list.clientHeight) { const a = at.getBoundingClientRect(), b = list.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) list.scrollTop += a.top - b.top - 60; }
 }
@@ -212,7 +213,7 @@ function resultsView() {
   const w = s.weeks, now = w.at(-1).count, goal = s.profile.weekly, max = Math.max(goal, ...w.map((x) => x.count)), posted = s.posts.filter((x) => x.status === "posted").sort((a, b) => (b.posted_at > a.posted_at ? 1 : b.posted_at < a.posted_at ? -1 : b.id - a.id));
   const withViews = posted.filter((x) => x.views != null).length, live = s.reels.some((r) => r.stage === "posted");
   if (!posted.length && !live && !w.some((x) => x.count)) return [h("section", { className: "card empty" }, h("span", { className: "glyph" }, icon("results")), h("h2", null, "Nothing posted yet"), h("p", { className: "soft" }, "Post something and press I posted it. A few days later add the views, and this page shows what to make more of."), h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => go("publish") }, "See what is ready")))];
-  return [
+  const [week, more, forms, list] = [
     h("section", { className: "card" }, h("p", { className: "soft" }, "Posted this week"), h("p", null, h("span", { className: "big" }, now), h("span", { className: "soft" }, ` of ${goal}`), now >= goal ? h("span", { className: "ok" }, "  Goal reached") : null), goalBar(now, goal), pages(s).length ? h("p", { className: "soft small" }, `Reels live: ${pages(s).map((p) => `${p.name} ${p.posted}/${p.all}`).join(", ")}`) : null,
       h("div", { className: "weeks", role: "img", ariaLabel: "Posts in each of the last 8 weeks: " + w.map((x) => x.count).join(", ") }, w.map((x, i) => h("div", { className: i === 7 ? "now" : "" }, h("span", null, x.count), h("i", { style: { height: `${(x.count / max) * 72}px` } })))), h("p", { className: "soft small" }, "Last 8 weeks. This week is on the right.")),
     h("section", { className: "card" }, h("h2", null, "What to do more of"), s.themes.length ? [s.themes.slice(0, 3).map((t) => h("p", null, h("strong", null, THEME[t.theme] ?? t.theme), ` get ${t.times.toFixed(1)}x your usual views (${t.count} ${t.count === 1 ? "post" : "posts"}).`)), h("p", { className: "soft" }, "Your next questions will ask more about these. Small numbers can change quickly.")]
@@ -220,6 +221,7 @@ function resultsView() {
     s.results.skills.length ? h("section", { className: "card" }, h("h2", null, "Formats that work for you"), s.results.skills.map((t) => h("p", null, h("strong", null, t.name), ` gets ${t.times.toFixed(1)}x your usual views (${t.count} ${t.count === 1 ? "Reel" : "Reels"}).`)), h("p", { className: "soft small" }, "New scripts use this. Small numbers can change quickly.")) : s.reels.length ? h("section", { className: "card" }, h("h2", null, "Formats that work for you"), h("p", { className: "soft" }, `Add views to ${4 - s.results.count} more posted ${4 - s.results.count === 1 ? "Reel" : "Reels"} to see this.`)) : null,
     h("section", { className: "card" }, h("h2", null, "Posted"), posted.length ? posted.flatMap((p, i) => [i ? h("hr") : null, resultRow(p)]) : h("p", { className: "soft" }, "Posts you mark as posted will show here.")),
   ];
+  return [h("div", { className: "home" }, h("div", null, week, list), h("div", null, more, forms))];
 }
 const THEME = { day: "Festivals and special days", mistake: "Mistakes", faq: "Common questions", myth: "Myths", story: "Customer stories", howto: "How-to tips", opinion: "Your opinions", price: "Prices", behind: "Behind the scenes", choose: "How to choose", sign: "Warning signs", lesson: "Lessons", list: "Lists", start: "Starting out" };
 function resultRow(p) {
@@ -232,7 +234,8 @@ function resultRow(p) {
 function openDialog(...kids) {
   const still = !!dlg?.open; dlg?.remove(); // another part of an open window does not fade in again
   const me = dlg = h("dialog", { className: still ? "still" : "", onclose: () => me.remove(), onclick: (e) => e.target === me && me.close() }, h("div", null, ...kids));
-  document.body.append(dlg); dlg.showModal();
+  me.tabIndex = -1; document.body.append(dlg); dlg.showModal();
+  if (document.activeElement?.tagName === "BUTTON") me.focus(); // no ring around Close before a key is used
 }
 const closer = () => h("button", { className: "btn", onclick: () => dlg.close() }, "Close");
 function chooseProfile() {
@@ -323,18 +326,24 @@ function updateCard(u, redo) {
     h("div", { className: "row" }, h("button", { className: "btn link", onclick: send(u.byItself ? "off" : "on") }, u.byItself ? "Turn automatic updates off" : "Turn automatic updates on")));
 }
 let upd = null;
-async function settings() {
-  const c = await call("/api/settings"); upd = (await macApp("state")) ?? null;
-  const redo = act(settings), has = (x) => c.locales.installed.includes(x);
-  const speech = (id, name) => h("div", { className: "row" }, h("span", { className: "grow" }, name), has(id) ? h("span", { className: "ok" }, "Ready") : c.locales.supported.includes(id) ? h("button", { className: "btn", onclick: act(async (e) => { e.currentTarget.textContent = "Getting it from Apple..."; try { await call("/api/settings/speech", { locale: id }); } finally { await settings(); } }) }, "Add") : h("span", { className: "soft" }, "Not on this Mac"));
-  const show = { claude: () => [claudeCard(c, redo), modelCard(c, redo)], voice: () => [voiceCard(c, redo)], cost: () => [usageCard(c.usage)], app: () => [updateCard(upd, redo)], posting: () => [hubCard(ctx(), () => dlg.close())],
-    more: () => [h("section", { className: "card" }, h("h2", null, "Captions"), h("p", { className: "soft" }, "Speech is turned into words on this Mac, free. Adding a language gets it from Apple."), speech("en_IN", "English (India)"), speech("hi_IN", "Hindi"), speech("mul_IN", "Hinglish (mixed Indian languages)")),
-      h("section", { className: "card" }, h("h2", null, "Phone links"), h("p", { className: "soft" }, "Lets phones on the same Wi-Fi open a profile's private link to answer and approve. Anyone who has a link can use it. Use only on Wi-Fi you trust."),
-        h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { await call("/api/settings/share", { on: !c.share }); await refresh(); await redo(); }) }, c.share ? "Turn off" : "Turn on"), c.share && s.profile ? h("button", { className: "btn link", onclick: act(async () => { await call(`/api/profiles/${s.profile.id}/newlink`, {}); await refresh(); toast(`${s.profile.name} has a new link. The old one stopped working.`); }) }, `New link for ${s.profile.name}`) : null))] };
-  const paint = () => openDialog(h("div", { className: "row" }, h("h2", { className: "grow" }, "Settings"), closer()), tabline("Settings", [["claude", "Claude"], ["voice", "Voice"], ["cost", "Cost"], ["posting", "Posting"], ["more", "Phones"], ...(upd ? [["app", "App"]] : [])], setAt, (k) => { setAt = k; paint(); }), ...show[setAt]());
-  paint();
+let conf = null; // what is set, read again each time Settings opens or something in it changes
+async function loadSettings() { conf = await call("/api/settings"); upd = (await macApp("state")) ?? null; }
+const settings = async (part) => { dlg?.close(); await go(typeof part === "string" ? `settings/${part}` : "settings"); };
+const seg = (name, on, opts, pick) => h("div", { className: "seg" }, opts.map(([k, t]) => h("label", null, h("input", { type: "radio", name, checked: on === k, onchange: () => pick(k) }), h("span", null, t))));
+function settingsView() {
+  const c = conf; if (!c) return [h("h1", null, "Settings")];
+  const redo = act(async () => { await loadSettings(); if (tab === "settings") draw(); }), has = (x) => c.locales.installed.includes(x), voice = c.voice.list.find((x) => x.id === c.voice.use), langs = ["en_IN", "hi_IN", "mul_IN"].filter(has).length;
+  const speech = (id, name) => h("div", { className: "row off" }, h("span", { className: "grow" }, name), has(id) ? h("span", { className: "ok" }, "Ready") : c.locales.supported.includes(id) ? h("button", { className: "btn", onclick: act(async (e) => { e.currentTarget.textContent = "Getting it from Apple..."; try { await call("/api/settings/speech", { locale: id }); } finally { await redo(); } }) }, "Add") : h("span", { className: "soft" }, "Not on this Mac"));
+  const parts = [["claude", "Claude", "ai", c.ai ? "On" : "Off", c.ai ? "good" : ""], ["voice", "AI voice", "voice", voice?.key ? voice.name : "No key yet", voice?.key ? "good" : ""], ["cost", "Cost", "cost", c.usage.last.length ? `${usd(c.usage.month.usd)} this month` : "Nothing used yet"], ["posting", "Marketing Hub", "publish", s.hub.on ? (s.hub.look ? "Connect again" : "Connected") : "Not connected", s.hub.on ? (s.hub.look ? "todo" : "good") : ""],
+    ["captions", "Captions", "captions", `${langs} of 3 languages`], ["phones", "Phone links", "phones", c.share ? "On" : "Off", c.share ? "good" : ""], ["look", "Appearance", "sun", isDark() ? "Dark" : "Light"], ...(upd ? [["app", "App", "app", upd.ready || upd.out ? "New version" : `Version ${upd.version}`, upd.ready || upd.out ? "todo" : ""]] : [])];
+  const at = parts.some(([k]) => k === route[1]) ? route[1] : "claude";
+  const show = { claude: () => [claudeCard(c, redo), modelCard(c, redo)], voice: () => [voiceCard(c, redo)], cost: () => [usageCard(c.usage)], app: () => [updateCard(upd, redo)], posting: () => [hubCard(ctx(), () => {})],
+    captions: () => [h("section", { className: "card" }, h("h2", null, "Captions"), h("p", { className: "soft" }, "Speech is turned into words on this Mac, free. Adding a language gets it from Apple."), h("div", null, speech("en_IN", "English (India)"), speech("hi_IN", "Hindi"), speech("mul_IN", "Hinglish (mixed Indian languages)")))],
+    phones: () => [h("section", { className: "card" }, h("h2", null, "Phone links"), h("p", { className: "soft" }, "Lets phones on the same Wi-Fi open a profile's private link to answer and approve. Anyone who has a link can use it. Use only on Wi-Fi you trust."),
+      h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { await call("/api/settings/share", { on: !c.share }); await refresh(); await redo(); }) }, c.share ? "Turn off" : "Turn on"), c.share && s.profile ? h("button", { className: "btn link", onclick: act(async () => { await call(`/api/profiles/${s.profile.id}/newlink`, {}); await refresh(); toast(`${s.profile.name} has a new link. The old one stopped working.`); }) }, `New link for ${s.profile.name}`) : null))],
+    look: () => [h("section", { className: "card" }, h("h2", null, "Appearance"), h("p", { className: "soft" }, "Only the app changes. Your videos and posts keep the colours of the brand."), seg("theme", isDark() ? "dark" : "light", [["light", "Light"], ["dark", "Dark"]], () => turn()))] };
+  return [h("h1", null, "Settings"), split("Settings", parts, at, (k) => void act(() => go(`settings/${k}`))(), ...show[at]())];
 }
-let setAt = "claude";
 
 addEventListener("beforeunload", (e) => { if (rec?.busy()) e.preventDefault(); });
 addEventListener("hashchange", () => { if (s?.profile && read().join("/") !== route.join("/")) void go(read().join("/")); });

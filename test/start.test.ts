@@ -11,3 +11,10 @@ test("the page and the Mac app know the same words", () => {
   for (const m of page.matchAll(/\bmac\("([a-z]+)"/g)) assert.ok(app.includes(`case "${m[1]}":`), m[1]);
   for (const m of app.matchAll(/page\("([a-z]+)"/g)) assert.ok(page.includes(`what === "${m[1]}"`), m[1]);
 });
+test("Settings and every part of the Brand page can be opened by their address", () => {
+  const desk = readFileSync("public/desk.js", "utf8"), brand = readFileSync("public/brand.js", "utf8"), app = readFileSync("public/app.js", "utf8");
+  assert.match(desk, /PAGES = new Set\(\[[^\]]*"settings"/);
+  const parts = [...brand.match(/PARTS9 = \[(.*?)\], WHERE/s)![1].matchAll(/\["([a-z]*)", "/g)].map((m) => m[1]);
+  for (const m of brand.match(/WHERE = \{([^}]*)\}/)![1].matchAll(/: "([a-z]*)"/g)) assert.ok(parts.includes(m[1]), m[1]);
+  const shown = app.match(/const show = \{([\s\S]*?)\n  return/)![1]; for (const m of app.match(/const parts = \[\[([\s\S]*?)\n  const at/)![1].matchAll(/\["?([a-z]+)", "[A-Z]/g)) assert.ok(shown.includes(`${m[1]}: () =>`), m[1]);
+});

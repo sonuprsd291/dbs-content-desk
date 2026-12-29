@@ -1,5 +1,5 @@
 import { awayRow } from "./archive.js";
-import { act, call, h, icon, send, tabline, toast, working, pickFolder } from "./common.js";
+import { act, call, h, icon, send, tabline, toast, working, pickFolder, pathLine } from "./common.js";
 const num = (n) => (n == null ? "" : n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}K` : String(n));
 const tabs = (c) => tabline("Learn", [["learn", "References", c.s.refs.length], ["book", "Playbook"], ["book/style", "Video style"]], c.route[1] === "style" ? "book/style" : c.route[0], (k) => c.go(k));
 const list = (a) => h("ul", { className: "list" }, a.map((x) => h("li", null, x)));
@@ -24,12 +24,11 @@ function refsView(c) {
   const count = (k) => all.filter(pass[k]).length;
   const studied = all.filter((r) => r.studied).length;
   paint();
-  return [addRef(c),
-    h("section", { className: "card" }, h("h2", null, `${all.length} references, ${studied} studied`),
+  return [h("div", { className: "home addfirst" }, h("div", null, h("section", { className: "card" }, h("h2", null, `${all.length} references, ${studied} studied`),
       h("div", { className: "row" }, h("select", { ariaLabel: "Show", onchange: (e) => { filter = e.target.value; paint(); } }, [["all", "All"], ["use", "Right for us"], ["format", "Format only"], ["skip", "Not for us"]].map(([k, t]) => h("option", { value: k, selected: filter === k }, `${t} (${count(k)})`))),
-        h("select", { ariaLabel: "Sort", onchange: (e) => { sort = e.target.value; paint(); } }, [["new", "Newest first"], ["hook", "Best opening first"], ["did", "Best performing first"]].map(([k, t]) => h("option", { value: k, selected: sort === k }, t)))), box),
-    h("section", { className: "card" }, h("h2", null, "Your folder of saved Reels"), h("p", { className: "soft" }, s.profile.refs_folder ? "Every new video you save here is picked up within a minute." : "Choose the folder where you save Reels. New ones are then picked up by themselves."), s.profile.refs_folder ? h("p", { className: "path" }, s.profile.refs_folder) : null,
-      h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { const to = await pickFolder("Reels you like"); if (!to) return; await call(`/api/profiles/${id}/refsfolder`, to); await c.refresh(true); }) }, s.profile.refs_folder ? "Change folder" : "Choose folder")))];
+        h("select", { ariaLabel: "Sort", onchange: (e) => { sort = e.target.value; paint(); } }, [["new", "Newest first"], ["hook", "Best opening first"], ["did", "Best performing first"]].map(([k, t]) => h("option", { value: k, selected: sort === k }, t)))), box)),
+    h("div", null, addRef(c), h("section", { className: "card" }, h("h2", null, "Your folder of saved Reels"), h("p", { className: "soft" }, s.profile.refs_folder ? "Every new video you save here is picked up within a minute." : "Choose the folder where you save Reels. New ones are then picked up by themselves."), s.profile.refs_folder ? pathLine(s.profile.refs_folder) : null,
+      h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { const to = await pickFolder("Reels you like"); if (!to) return; await call(`/api/profiles/${id}/refsfolder`, to); await c.refresh(true); }) }, s.profile.refs_folder ? "Change folder" : "Choose folder")))))];
 }
 function addRef(c) {
   const id = c.s.profile.id, link = h("input", { type: "text", inputMode: "url", autocapitalize: "off", placeholder: "https://www.instagram.com/reel/...", ariaLabel: "Link to the Reel" }), learn = h("textarea", { rows: 2, placeholder: "Example: how the numbers come in" });
@@ -93,12 +92,12 @@ function bookView(c) {
   const update = [working(c, `book:${id}`), h("p", { className: "soft small" }, studied < 3 ? `Add ${3 - studied} more ${studied === 2 ? "reference" : "references"} to start.` : auto), studied >= 3 && s.ai && (!b || b.fresh) ? h("div", { className: "row" }, h("button", { className: "btn", disabled: s.jobs[`book:${id}`]?.busy, onclick: act(async () => { await call(`/api/profiles/${id}/playbook`, {}); await c.refresh(true); }) }, "Learn now")) : null];
   if (!b) return [h("section", { className: "card" }, h("h2", null, "Nothing learned yet"), h("p", { className: "soft" }, "Your references become instructions for topics, hooks, scripts, storyboards, cuts, editing and sound."), update), ownCard];
   const lately = (b.lately ?? []).slice(0, 4);
-  return [ownCard, h("section", { className: "card" }, h("h2", null, `What ${b.based_on} references taught us`), h("p", null, b.summary), lately.length ? [h("hr"), h("h3", null, "Learned lately"), lately.map((x) => h("div", { className: "field" }, h("span", { className: "soft small" }, new Date(x.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })), list(x.lines)))] : null, update),
+  return [h("div", { className: "home addfirst" }, h("div", null, h("section", { className: "card" }, h("h2", null, `What ${b.based_on} references taught us`), h("p", null, b.summary), lately.length ? [h("hr"), h("h3", null, "Learned lately"), lately.map((x) => h("div", { className: "field" }, h("span", { className: "soft small" }, new Date(x.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })), list(x.lines)))] : null, update),
     h("section", { className: "card" }, h("h2", null, "The rules"), h("p", { className: "soft" }, "Every idea, script, storyboard and edit uses these."), b.parts.filter((p) => p.rules.length).map((p) => fold(p.name, `${p.rules.length} ${p.rules.length === 1 ? "rule" : "rules"}`, p.rules.map((r) => h("div", { className: "rule" }, h("p", null, r.text), thumbs(r.refs)))))),
     h("section", { className: "card" }, h("h2", null, `Formats (${s.skills.length})`), s.skills.map((k) => fold(k.name, k.length, h("p", null, k.use_when), h("p", null, h("b", null, "Opening: "), k.hook), list(k.steps), k.example ? h("p", null, h("b", null, "Example: "), k.example) : null, thumbs(k.refs), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.newReel({ skill_id: k.id, ref_id: k.refs[0] }) }, "Use this format"))))),
     h("section", { className: "card" }, h("h2", null, "What makes people share"), h("p", null, b.viral.goal), fold("Why someone sends it to a friend", "", list(b.viral.triggers)), fold("The order to work in", "", h("ol", { className: "list" }, b.viral.steps.map((x) => h("li", null, x)))), fold("The check before filming", `${b.viral.gates.reduce((a, g) => a + g.max, 0)} points`, b.viral.gates.map((g) => h("p", null, h("b", null, `${g.name} (${g.max}): `), g.test))), fold("What this is based on", "", h("p", null, b.viral.evidence), h("p", null, b.viral.mix))),
     h("section", { className: "card" }, h("h2", null, "How scripts should sound"), h("p", null, b.voice.summary), fold("Do", "", list(b.voice.rules)), fold("Openings that sound real", "", list(b.voice.openers)), fold("Phrases to use", "", list(b.voice.moves)), fold("Asks that work", "", list(b.voice.ctas)), fold("Never", "", list(b.voice.avoid))),
-    h("section", { className: "card" }, h("h2", null, "Edit style"), fold("Rules", "", list(b.edit.rules)), fold("By format", "", list(b.edit.formats)))];
+    h("section", { className: "card" }, h("h2", null, "Edit style"), fold("Rules", "", list(b.edit.rules)), fold("By format", "", list(b.edit.formats)))), h("div", null, ownCard))];
 }
 
 // ---------- the world of the brand ----------

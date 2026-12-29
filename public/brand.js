@@ -1,11 +1,12 @@
 import { productsCard } from "./plan.js";
-import { act, call, h, icon, pickFolder, send, toast, tabline, working } from "./common.js";
+import { brandPhone } from "./start.js";
+import { act, call, h, icon, pathLine, pickFolder, send, split, toast, working } from "./common.js";
 const enc = encodeURIComponent;
-/** The Brand page in four parts, and in which one each step is. */
-const TABS = [["", "Look"], ["media", "Photos and clips"], ["people", "Customers"], ["products", "Products"]], WHERE = { look: "", folder: "media", shoot: "media", refs: "media", done: "media", audience: "people", niche: "people", products: "products" };
+/** The parts of the Brand page, and in which one each step is. */
+const PARTS9 = [["", "Logo and design", "brand", "look"], ["cast", "Characters", "cast"], ["media", "Photos and clips", "picture", "folder"], ["refs", "Reels you like", "reel", "refs"], ["people", "Who it is for", "people", "audience"], ["about", "What you do", "ask", "niche"], ["products", "Products", "products"], ["done", "Finished work", "folder"]], WHERE = { look: "", folder: "media", shoot: "media", refs: "refs", done: "done", audience: "people", niche: "about", products: "products" };
 /** Opens the part of the Brand page where this step is. */
 export const toStep = async (c, k) => { await c.go(WHERE[k] ? `brand/${WHERE[k]}` : "brand"); document.getElementById("b-" + k)?.scrollIntoView({ block: "start" }); };
-const NAMES = { look: "Logo and design", folder: "Photos and clips", refs: "Reference folder", audience: "Who it is for", niche: "What you do" };
+const NAMES = { look: "Logo and design", folder: "Photos and clips", refs: "Reels you like", audience: "Who it is for", niche: "What you do" };
 export const thumbUrl = (id, f) => `/api/folder/thumb?profile=${id}&f=${enc(f)}`;
 
 export function brandSteps(c, onpick, open) {
@@ -58,18 +59,23 @@ function castCard(c) {
 
 let sample = null, sampleFor = 0;
 export function brandView(c) {
-  const { s } = c, p = s.profile, id = p.id, tab = TABS.some(([k]) => k === c.route[1]) ? c.route[1] : "", step = (k) => s.brand.steps.find((x) => x.key === k);
+  const { s } = c, p = s.profile, id = p.id, tab = PARTS9.some(([k]) => k === c.route[1]) ? c.route[1] : "", step = (k) => s.brand.steps.find((x) => x.key === k);
   if (sampleFor !== id) { sample = null; sampleFor = id; }
-  const steps = h("div"), marks = {};
+  const marks = {}, dots = {}, tip = h("section", { className: "tip next" });
   // Ticks update in place, so nothing jumps while someone is typing.
-  const paint = () => { steps.replaceChildren(brandSteps(c, (k) => toStep(c, k), true)); for (const x of c.s.brand.steps) if (marks[x.key]) { marks[x.key].className = x.ok ? "ok small" : "warn"; marks[x.key].textContent = x.ok ? "Done" : x.need; } go.hidden = !c.s.brand.ready; };
+  const paint = () => {
+    const open = c.s.brand.steps.filter((x) => !x.ok), other = open.find((x) => WHERE[x.key] !== tab);
+    tip.hidden = !open.length || !other; if (other) tip.replaceChildren(h("span", { className: "grow" }, h("b", null, open.length === 1 ? "One thing left" : `${open.length} things left`), h("span", { className: "soft small block" }, `Next: ${NAMES[other.key].toLowerCase()}. Posts wait until all five are done.`)), h("button", { className: "btn", type: "button", onclick: () => toStep(c, other.key) }, "Open"));
+    for (const x of c.s.brand.steps) if (dots[x.key]) { dots[x.key].className = x.ok ? "good" : "todo"; dots[x.key].textContent = x.ok ? "Done" : "To do"; }
+    for (const x of c.s.brand.steps) if (marks[x.key]) { marks[x.key].className = x.ok ? "ok small" : "warn"; marks[x.key].textContent = x.ok ? "Done" : x.need; } go.hidden = !left || !c.s.brand.ready;
+  };
   const save = async (b, redraw) => { await call(`/api/profiles/${id}/brand`, b); await c.refresh(!!redraw); if (!redraw) { c.s = (await call(`/api/state?profile=${id}`)); paint(); } };
   const text = (k, label, hint, rows, help) => h("label", { className: "field" }, h("span", null, label), help ? h("small", { className: "soft" }, help) : null, h(rows ? "textarea" : "input", { ...(rows ? { rows } : { type: "text" }), value: p[k] ?? "", placeholder: hint ?? "", onchange: async (e) => { try { await save({ [k]: e.target.value }); toast("Saved."); } catch (x) { toast(x.message); } } }));
   const card = (k, title, why, ...kids) => WHERE[k] === tab && h("section", { className: "card", id: "b-" + k }, h("div", { className: "row" }, h("h2", { className: "grow" }, title), marks[k] = h("span")), h("p", { className: "soft" }, why), ...kids);
   const pickUp = (kind, label, accept, after) => { const f = h("input", { type: "file", accept, hidden: true, onchange: act(async () => { const x = f.files[0]; if (!x) return; b.textContent = "Reading it..."; try { const r = await send(`/api/brandfile?profile=${id}&kind=${kind}&name=${enc(x.name)}`, x); after?.(r); sample = null; await c.refresh(true); } finally { b.textContent = label; f.value = ""; } }) }), b = h("button", { className: "btn", type: "button", onclick: () => f.click() }, label); return h("span", null, b, f); };
   const pic = (v, dark) => (v ? h("img", { className: "logo" + (dark ? " dark" : ""), src: "/brandfile/" + JSON.parse(v).f, alt: "Logo" }) : null);
   const found = JSON.parse(p.found || "[]");
-  const color = (k, label, fallback) => h("div", { className: "field" }, h("span", null, label), h("div", { className: "row swatches" }, h("input", { type: "color", ariaLabel: label, value: (p[k] || fallback).toLowerCase(), onchange: act(async (e) => { sample = null; await save({ [k]: e.target.value }, true); }) }), found.map((x) => h("button", { type: "button", title: x, ariaLabel: `${label}: use ${x}`, ariaPressed: String(p[k] === x), style: { background: x }, onclick: act(async () => { sample = null; await save({ [k]: x }, true); }) }))));
+  const color = (k, label, fallback) => h("div", { className: "row swatches colour" }, h("b", null, label), h("input", { type: "color", ariaLabel: label, value: (p[k] || fallback).toLowerCase(), onchange: act(async (e) => { sample = null; await save({ [k]: e.target.value }, true); }) }), found.map((x) => h("button", { type: "button", title: x, ariaLabel: `${label}: use ${x}`, ariaPressed: String(p[k] === x), style: { background: x }, onclick: act(async () => { sample = null; await save({ [k]: x }, true); }) })));
   const look = (v, t, d) => h("label", null, h("input", { type: "radio", name: "look", checked: p.look === v, onchange: act(async () => { sample = null; await save({ look: v }, true); }) }), h("span", null, h("span", null, h("b", null, t), h("small", null, d))));
   const showSample = act(async () => { sample = await call(`/api/profiles/${id}/sample`, {}); await c.refresh(true); });
 
@@ -78,8 +84,9 @@ export function brandView(c) {
   const go = h("section", { className: "card" }, h("h2", null, "The brand is ready"), h("p", { className: "soft" }, "Your customers' questions are waiting in Ideas, under Questions."), h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => c.go("answer") }, "Answer a question")));
 
   const left = s.brand.steps.filter((x) => !x.ok).length;
-  const out = [h("h1", null, "Brand"), left ? h("section", { className: "card" }, h("h2", null, left === 1 ? "One thing left" : `${left} things left`), h("p", { className: "soft" }, "Every post is made from what is here, so no post is made until all five are done."), steps, go) : null,
-    tabline("Brand", TABS, tab, (k) => c.go(k ? "brand/" + k : "brand")),
+  const notes = { cast: s.cast ? `${s.cast.people.length} ${s.cast.people.length === 1 ? "person" : "people"}` : "Not made yet", done: "Ready to send" };
+  const items = PARTS9.map(([k, t, ic, st]) => [k, t, ic, st ? dots[st] = h("small") : notes[k]]);
+  const body = [tip, go,
     card("look", NAMES.look, "Used on every slide and reel.",
       h("div", { className: "row" }, pic(p.logo), pickUp("logo", p.logo ? "Change logo" : "Add logo", ".png,.svg,.jpg,.jpeg,.webp,.pdf"), p.logo ? null : h("label", { className: "row" }, h("input", { type: "checkbox", checked: !!p.nologo, onchange: act(async (e) => { await save({ nologo: e.target.checked }, true); }), style: { width: "22px", height: "22px" } }), h("span", null, "No logo, use the name"))),
       p.logo ? h("div", { className: "row" }, pic(p.logo_dark, true), pickUp("logo_dark", p.logo_dark ? "Change light logo" : "Add light logo for dark backgrounds", ".png,.svg,.webp")) : null,
@@ -89,21 +96,24 @@ export function brandView(c) {
       h("fieldset", { className: "field" }, h("legend", null, "Design style"), h("div", { className: "looks" }, look("bold", "Bold", "Deep colour, big numbers"), look("clean", "Clean", "White, lots of space"), look("photo", "Photo", "Your photos fill the slide"))),
       p.look ? h("div", { className: "field" }, sample ? h("div", { className: "slides" }, sample.files.map((f, i) => h("img", { src: f, alt: `Sample slide ${i + 1}` }))) : null, sample && p.look === "photo" && !sample.photo ? h("p", { className: "warn" }, "Add photos to your folder to see this style properly.") : null, h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: showSample }, sample ? "Make the sample again" : "See a sample"))) : null,
       text("rules", "Design and wording rules", "Example: never use red. Captions in Roman Hindi.", 2)),
-    tab === "" ? castCard(c) : null,
+    tab === "cast" ? castCard(c) : null,
     card("folder", NAMES.folder, "A folder on this Mac. Your files in it are never changed. Folders named Reference or Storyboard are skipped, so other people's posts and sketches never get into yours.",
-      p.folder ? h("p", { className: "path" }, p.folder) : null, p.folder ? h("p", null, `${s.brand.photos} photos and ${s.brand.clips} clips`) : null,
+      p.folder ? pathLine(p.folder) : null, p.folder ? h("p", null, `${s.brand.photos} photos and ${s.brand.clips} clips`) : null,
       h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { const to = await pickFolder("Your photos and clips"); if (!to) return; const x = await call(`/api/profiles/${id}/folder`, to); if (!x.cancelled) toast(`Found ${x.photos} photos and ${x.clips} clips.`); await c.refresh(true); }) }, p.folder ? "Change folder" : "Choose folder"), opens("folder", p.folder))),
     tab === "media" ? shootCard(c) : null,
     card("refs", `${NAMES.refs}${refs.length ? ` (${refs.length})` : ""}`, "The folder where you save Reels you like. New ones are studied by themselves, and your scripts and editing style learn from them. The videos stay on this computer.",
-      p.refs_folder ? h("p", { className: "path" }, p.refs_folder) : null,
+      p.refs_folder ? pathLine(p.refs_folder) : null,
       h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { const to = await pickFolder("Reels you like"); if (!to) return; const x = await call(`/api/profiles/${id}/refsfolder`, to); if (!x.cancelled) toast("Saved. New Reels are picked up within a minute."); await c.refresh(true); }) }, p.refs_folder ? "Change folder" : "Choose folder"), h("button", { className: "btn", type: "button", onclick: () => c.go("learn") }, refs.length ? "See what was learned" : "Or paste a link"), opens("refs", p.refs_folder))),
     card("done", "Finished work", "Every finished Reel and every post you keep is saved here by date and title, ready to send. Delete one in the app and its copy goes too, unless you changed the file.",
-      p.trouble ? h("p", { className: "err", role: "alert" }, "The app could not save to the business folder. Check that this Mac has free space and lets the app use your Desktop.") : null, p.done ? h("p", { className: "path" }, p.done) : null, h("div", { className: "row" }, opens("done", p.done))),
+      p.trouble ? h("p", { className: "err", role: "alert" }, "The app could not save to the business folder. Check that this Mac has free space and lets the app use your Desktop.") : null, p.done ? pathLine(p.done) : null, h("div", { className: "row" }, opens("done", p.done))),
     card("audience", NAMES.audience, "The more exact this is, the less general the posts are.",
       text("audience", "Who are they?", "Clinic owners in Delhi who get walk-ins but no online bookings", 2), text("pains", "What worries them before they buy?", "They paid an agency before and got nothing", 3), text("cta", "What should they do after watching?", "Send a message with the word PRICE")),
     card("niche", NAMES.niche, "Each customer question becomes something you answer in Ideas, under Questions.",
       text("niche", "What exactly do you do?", "SEO and Meta ads for clinics", 2), text("offers", "What do you sell?", "", 2), text("asks", "What do customers ask you?", "How much does it cost?\nHow long does it take?", 6, "One question on each line, in their words."),
       text("voice", "How do you speak?", "Short sentences, like on a call", 3), text("avoid", "Words to avoid", "guaranteed, cheapest"), text("handle", "Instagram name", "without the @"), text("website", "Website", "example.com")), tab === "products" ? productsCard(c) : null];
   paint();
-  return out.filter(Boolean);
+  const parts = split("Brand", items, tab, (k) => c.go(k ? "brand/" + k : "brand"), body.filter(Boolean));
+  // What people will see stands beside the design, and changes with every choice.
+  if (tab === "") { parts.classList.add("withphone"); parts.append(h("div", { className: "seen-on", ariaHidden: "true" }, brandPhone(s), h("p", { className: "soft small" }, "How it looks on a phone"))); }
+  return [h("h1", null, "Brand"), parts];
 }

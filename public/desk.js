@@ -12,7 +12,7 @@ export const BAR = ["today", "ideas", "content", "plan"];
 /** The stages of the Content page, in the order the work goes. */
 const STAGES = [["write", "Write"], ["shots", "Film"], ["edit", "Edit"], ["check", "Check"], ["publish", "Post"], ["archive", "Archive"]];
 const LISTS = Object.fromEntries(STAGES.slice(0, 5));
-const PAGES = new Set(["today", "plan", "ideas", "learn", "book", "results", "brand", ...STAGES.map(([k]) => k)]);
+const PAGES = new Set(["today", "plan", "ideas", "learn", "book", "results", "brand", "settings", ...STAGES.map(([k]) => k)]);
 /** Which place in the menu a page belongs to. */
 export const sectionOf = (tab) => (tab === "archive" || isList(tab) ? "content" : tab === "book" ? "learn" : tab);
 export const isList = (tab) => Object.hasOwn(LISTS, tab);
@@ -97,7 +97,7 @@ let chosen = null, chosenAt = "";
 const asThing = (x) => ({ kind: x.key[0] === "r" ? "reel" : "post", id: x.raw.id, title: x.title, sent: x.raw.sent });
 function chooseBar(c, list) {
   const at = c.route[0], stop = () => { chosen = null; }, on = chosen && list.filter((x) => chosen.has(x.key));
-  if (!on) return list.length > 1 ? h("div", { className: "row choose" }, h("button", { className: "btn link", onclick: () => { chosen = new Set(); chosenAt = at; c.draw(); } }, "Select")) : null;
+  if (!on) return list.length > 1 ? h("div", { className: "row choose" }, h("span", { className: "soft small grow" }, `${list.length} here`), h("button", { className: "btn link", onclick: () => { chosen = new Set(); chosenAt = at; c.draw(); } }, "Select")) : null;
   const every = on.length === list.length;
   return h("div", { className: "row choose on" }, h("button", { className: "btn", disabled: !on.length, onclick: act(() => putAway(c, on.map(asThing), stop)) }, on.length ? `Archive ${on.length}` : "Archive"), h("button", { className: "btn", disabled: !on.length, onclick: () => erase(c, on.map(asThing), stop) }, "Delete"),
     h("button", { className: "btn link", onclick: () => { chosen = new Set(every ? [] : list.map((x) => x.key)); c.draw(); } }, every ? "None" : "All"), h("button", { className: "btn link", onclick: () => { stop(); c.draw(); } }, "Cancel"));

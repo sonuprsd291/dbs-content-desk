@@ -1,4 +1,4 @@
-import { act, call, h, icon, mark, pickFolder, send, toast } from "./common.js";
+import { act, call, h, icon, mark, pathLine, pickFolder, send, toast } from "./common.js";
 /** The first minutes with Content Desk, one question at a time. The phone beside it shows the brand as it takes shape. */
 const STEPS = ["who", "about", "ask", "look", "folders", "claude"];
 const read = () => { try { return JSON.parse(localStorage.start); } catch { return null; } };
@@ -58,7 +58,7 @@ export function startView(c) {
         async () => { await brand({ look: v.look, color: v.color || p.color, ...(p.logo ? {} : { nologo: true }) }); await next(); });
     },
     folders: () => {
-      const row = (key, title, why, set, there) => h("div", { className: "place" }, h("span", { className: "glyph" }, icon(key === "folder" ? "picture" : "reel")), h("div", null, h("b", null, title), h("p", { className: "soft small" }, why), there ? h("p", { className: "path", title: there }, there.split("/").slice(-3).join(" / ")) : null, h("div", { className: "row" },
+      const row = (key, title, why, set, there) => h("div", { className: "place" }, h("span", { className: "glyph" }, icon(key === "folder" ? "picture" : "reel")), h("div", null, h("b", null, title), h("p", { className: "soft small" }, why), there ? pathLine(there) : null, h("div", { className: "row" },
         there ? h("button", { className: "btn", type: "button", onclick: act(() => call(`/api/profiles/${p.id}/open`, { what: key })) }, "Open folder") : null,
         h("button", { className: there ? "btn link" : "btn", type: "button", onclick: act(async () => { const to = await pickFolder(title); if (!to) return; const r = await call(`/api/profiles/${p.id}/${set}`, to); if (!r.cancelled) toast("Folder saved."); await c.refresh(true); }) }, there ? "Use another" : "Choose folder"))));
       return page("Two folders to fill", "Drop files in now or later. The app finds them by itself.", [row("folder", "Your photos and clips", "Used in your posts. The files are never changed or sent to Claude.", "folder", p.folder), row("refs", "Reels you like", "Three or more. Your scripts and edits learn from them, without copying.", "refsfolder", p.refs_folder)], next);
@@ -88,12 +88,21 @@ export function startView(c) {
 }
 const logoOf = (p) => "/brandfile/" + JSON.parse(p.logo).f;
 
+/** A brand the way people see it on their phone. */
+function handset(look, src, p, name, say, col) {
+  const img = (x) => h("img", { src: x, alt: "", draggable: false }), e = h("div", { className: `handset ${look}` }, img(src), h("div", { className: "by" }, p?.logo ? img(logoOf(p)) : h("i", null, [...name][0].toUpperCase()), h("b", null, name)), h("p", null, say));
+  e.style.setProperty("--brand", col); e.style.setProperty("--onbrand", light(col) ? "#10131A" : "#fff"); return e;
+}
+/** The same phone on the Brand page, from what is saved. */
+export function brandPhone(s) {
+  const p = s.profile, w = s.worlds?.find((x) => x.on), k = w?.kinds.find((x) => x.on) ?? w?.kinds[0], first = (t) => (t || "").split("\n").map((x) => x.trim()).find(Boolean);
+  return handset(p.look || "bold", k ? `/worlds/${w.id}${k.kind}.jpg` : "/worlds/toy2.jpg", p, p.name, first(p.asks) || first(p.niche) || p.name, p.color || "#003DFB");
+}
 /** The phone. Before the brand is saved it stands with two others, because no two brands get the same people. */
 function picture(s, p, step) {
   const world = p && s.worlds?.find((w) => w.on), kind = world?.kinds.find((k) => k.on) ?? world?.kinds[0], own = kind ? `/worlds/${world.id}${kind.kind}.jpg` : "/worlds/toy2.jpg", img = (x) => h("img", { src: x, alt: "", draggable: false });
   const say = (v.asks || "").split("\n").map((x) => x.trim()).find(Boolean) || (v.niche || "").trim() || HINT[v.kind][2].split("\n")[0], name = v.name.trim() || "Your brand", col = v.color || "#003DFB";
-  const phone = h("div", { className: `handset ${v.look}` }, img(own), h("div", { className: "by" }, p?.logo ? img(logoOf(p)) : h("i", null, [...name][0].toUpperCase()), h("b", null, name)), h("p", null, say));
-  phone.style.setProperty("--brand", col); phone.style.setProperty("--onbrand", light(col) ? "#10131A" : "#fff");
+  const phone = handset(v.look, own, p, name, say, col);
   if (p) return h("div", { className: "solo" }, phone, h("p", { className: "soft small" }, `${name} has its own characters and world. No other brand here gets the same.`));
   return h("div", { className: "fan" }, h("div", { className: "handset wing" }, img("/worlds/parts0.jpg")), phone, h("div", { className: "handset wing" }, img("/worlds/wood1.jpg")));
 }
