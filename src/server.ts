@@ -132,7 +132,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
   };
 }
 /** What lies in the folder of a video the person shoots. */
-const found = async (r: { id: number; way: string; stage: string }) => (r.way === "film" && r.stage !== "posted" ? S.look(r.id) : null), lies = (x: S.Found | null) => x && { there: x.there, n: x.n, copying: x.copying };
+const found = async (r: { id: number; way: string; stage: string }) => (r.way === "film" && r.stage !== "posted" ? S.look(r.id) : null), lies = (x: S.Found | null) => x && { there: x.there, text: x.text, ready: x.ready, copying: x.copying };
 const lanHost = () => Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal && /^(192\.168|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(i.address))?.address ?? "";
 
 function saveProfile(b: any, id?: number) {
@@ -318,7 +318,7 @@ async function editReel(r: any, action: string, b: any) {
   }
   patch("reels", id, o);
   if (["way", "stage", "date", "topic"].some((k) => b[k] !== undefined)) await F.keepShoot(id); // the folder is there as soon as the script is approved
-  return { ok: true };
+  return { ok: true, folder: b.way === "film" && !!(await F.shootDir(id)) };
 }
 /** The folder of a video the person shoots: open it, or edit what lies in it. */
 async function editShoot(r: any, b: any) {
@@ -332,7 +332,7 @@ async function editShoot(r: any, b: any) {
   await mustBeReady(r.profile_id, true);
   const x = await S.look(id, true); if (!x?.there) throw new Bad("The folder is gone. Press Open the folder, and the app makes it again.");
   if (x.copying) throw new Bad("Some files are still coming in. Wait a moment."); if (!x.n) throw new Bad("There is nothing new in the folder.");
-  if (!x.have.raw && !x.have.extra && !x.have.voice && !V.videoOf(r)?.clips.length) throw new Bad(`Put your clips in ${F.BINS.raw} first.`);
+  if (!x.ready) throw new Bad(`Put your clips in ${F.BINS.raw} first.`);
   L.job(key, "Taking in what you shot", async () => {
     try { await S.takeIn(id, L.step(key)); if (R.STAGES.indexOf(r.stage) < 3) patch("reels", id, { stage: "shot" }); await V.makeShot(id, S.extraOf(id), L.step(key)); } finally { R.settle(id); }
   }); return { ok: true };

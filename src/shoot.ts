@@ -63,15 +63,16 @@ function news(ready: Item[], list: Taken[]) {
   const of = (b: Bin) => ready.filter((x) => x.bin === b && !isTaken(x, list)), voice = ready.filter((x) => x.bin === "voice"), had = list.filter((t) => t.bin === "voice");
   return { raw: of("raw"), extra: of("extra"), music: of("music"), voice: voice.length && (of("voice").length || had.some((t) => !voice.some((x) => isTaken(x, [t])))) ? voice : [] };
 }
-export type Found = { there: boolean; place: string; text: string; n: number; copying: number; have: Record<Bin, number>; odd: string[] };
+export type Found = { there: boolean; place: string; text: string; n: number; ready: boolean; copying: number; have: Record<Bin, number>; odd: string[] };
 const count = (n: number, one: string, many = `${one}s`) => (n ? `${n} ${n === 1 ? one : many}` : "");
 /** What the screens show about the folder of a video. null when there never was one. */
 export async function look(id: number, wait = false): Promise<Found | null> {
   if (!hasShoot(id)) return null;
-  const dir = await shootDir(id), have = { raw: 0, voice: 0, extra: 0, music: 0 }; if (!dir) return { there: false, place: "", text: "", n: 0, copying: 0, have, odd: [] };
+  const dir = await shootDir(id), have = { raw: 0, voice: 0, extra: 0, music: 0 }; if (!dir) return { there: false, place: "", text: "", n: 0, ready: false, copying: 0, have, odd: [] };
   const list = takenOf(id), { ready, copying, odd } = await sift(dir, list, wait), x = news(ready, list); for (const f of ready) have[f.bin]++;
   const parts = [count(x.raw.length, "clip"), x.voice.length ? "a voiceover" : "", count(x.extra.length, "extra shot"), x.music.length ? "a song" : ""].filter(Boolean), text = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0] ?? "";
-  return { there: true, place: `${SHOOT} / ${path.basename(dir)}`, text: text && `${text.charAt(0).toUpperCase()}${text.slice(1)}`, n: x.raw.length + x.extra.length + (x.voice.length ? 1 : 0) + (x.music.length ? 1 : 0), copying, have, odd: odd.length > 4 ? [...odd.slice(0, 3), `${odd.length - 3} more files are left out.`] : odd };
+  const n = x.raw.length + x.extra.length + (x.voice.length ? 1 : 0) + (x.music.length ? 1 : 0), clips = have.raw + have.extra + have.voice || videoOf(one("SELECT video FROM reels WHERE id=?", id))?.clips.length; // a song alone is not a video yet
+  return { there: true, place: `${SHOOT} / ${path.basename(dir)}`, text: text && `${text.charAt(0).toUpperCase()}${text.slice(1)}`, n, ready: !!n && !copying && !!clips, copying, have, odd: odd.length > 4 ? [...odd.slice(0, 3), `${odd.length - 3} more files are left out.`] : odd };
 }
 /** The clips that are only shown while somebody talks. */
 export const extraOf = (id: number) => takenOf(id).flatMap((t) => (t.bin === "extra" && t.clip !== undefined ? [t.clip] : []));
