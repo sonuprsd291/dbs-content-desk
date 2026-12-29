@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const DATA = process.env.CONTENT_HUB_DATA || path.join(ROOT, "data");
+export const DATA = process.env.CONTENT_HUB_DATA || process.env.CONTENT_DESK_HOME || path.join(ROOT, "data"); // the Mac app keeps its data outside itself
 /** Where every business gets its own folder. A test copy keeps them inside its own data. */
 export const BASE = process.env.CONTENT_DESK_FOLDER || (process.env.CONTENT_HUB_DATA ? path.join(DATA, "Content Desk") : path.join(homedir(), "Desktop", "Content Desk"));
 export const MEDIA = path.join(DATA, "media");

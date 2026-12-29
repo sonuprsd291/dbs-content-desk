@@ -46,6 +46,11 @@ Settings has a model for each job; every job starts on Claude Opus 5.6, except c
 | `src/import-desk.ts` | Brings in the old Content Desk |
 | `public/` | The screens and the client page |
 
+## The Mac app
+`npm run app` makes `Content Desk.app` and a DMG in `dist/`. Everything it needs is inside, except Blender for the 3D characters. It needs macOS 27 and an Apple chip. Only files in git go in: no keys, scripts or videos.
+
+The app keeps its work in `~/Library/Application Support/Content Desk/data`. **File, Use another data folder** points it at the `data` folder of an older copy. If Content Desk already runs, the app shows that one and does not start a second. It is not signed with an Apple developer account, so on another Mac the first opening has to be allowed in System Settings, Privacy & Security.
+
 ## The way through
 
 Home shows one thing to do next, the coming 7 days and what follows. Everything being made is on one page, Content, in stages. The open item is beside the list (on a phone it opens on its own), and it moves to the next stage by itself.

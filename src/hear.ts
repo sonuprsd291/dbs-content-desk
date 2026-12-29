@@ -6,10 +6,10 @@ import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
 import { aiOn, ask } from "./ai.ts";
-import { DATA } from "./db.ts";
+import { DATA, ROOT } from "./db.ts";
 import { ff, sh } from "./media.ts";
 
-export const MODEL = path.join(DATA, "models", "ggml-large-v3-turbo-q5_0.bin");
+export const MODEL = ["models", path.join(DATA, "models")].map((d) => path.resolve(ROOT, d, "ggml-large-v3-turbo-q5_0.bin")).find((f) => existsSync(f)) ?? path.join(DATA, "models", "ggml-large-v3-turbo-q5_0.bin"); // the Mac app carries its own
 export type Unclear = { n: number; heard: string; tried?: boolean };
 /** tried: it was recorded again and did not get clearer. unclear counts lines from 0. note says why a check could not be done. */
 export type Check = { unclear: Unclear[]; note?: string };
