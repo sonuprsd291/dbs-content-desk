@@ -101,6 +101,21 @@ function bookView(c) {
     h("section", { className: "card" }, h("h2", null, "Edit style"), fold("Rules", "", list(b.edit.rules)), fold("By format", "", list(b.edit.formats)))];
 }
 
+// ---------- the world of the brand ----------
+/** Seven worlds with three variations each. One tap shows a world, one button moves the brand into it. */
+function worldCard(c) {
+  const { s } = c, id = s.profile.id; if (!s.worlds) return null;
+  const busy = s.jobs[`cast:${id}`]?.busy, more = h("div", { className: "field" }), pic = (w, k) => h("img", { src: `/worlds/${w.id}${k}.jpg`, alt: "", loading: "lazy" });
+  const tiles = s.worlds.map((w) => { const k = (w.kinds.find((x) => x.on) ?? w.kinds.find((x) => !x.by) ?? w.kinds[0]).kind; return h("button", { type: "button", className: "world", ariaPressed: String(w.on), onclick: () => show(w, k) }, pic(w, k), h("b", null, w.name), w.on ? h("span", { className: "soft small" }, "Yours now") : null); });
+  function show(w, kind) {
+    tiles.forEach((t, i) => t.setAttribute("aria-pressed", String(s.worlds[i] === w))); const x = w.kinds[kind], same = x.on;
+    more.replaceChildren(h("p", null, `${w.line}.`), h("div", { className: "worlds" }, w.kinds.map((k) => h("button", { type: "button", className: "world", ariaPressed: String(k.kind === kind), disabled: !!k.by, onclick: () => show(w, k.kind) }, pic(w, k.kind), h("b", null, k.name), k.by || k.on ? h("span", { className: "soft small" }, k.on ? "Yours now" : `Used by ${k.by}`) : null))),
+      same ? "" : h("div", { className: "row" }, h("button", { className: "btn main", disabled: busy || !!x.by, onclick: act(async () => { await call(`/api/profiles/${id}/world`, { id: w.id, kind }); await c.refresh(true); toast(s.cast ? "Your characters are being made again in the new world." : "Saved. The next video is made in this world."); }) }, `Use ${w.name}, ${x.name}`)), same ? "" : h("p", { className: "soft small" }, "New videos are made in it. Videos you already have stay as they are."));
+    more.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+  return h("section", { className: "card" }, h("h2", null, `The world of ${s.profile.name}`), h("p", { className: "soft" }, "Characters, sets, letters, movement and tune all come from it. No two brands share one."), working(c, `cast:${id}`), h("div", { className: "worlds" }, tiles), more);
+}
+
 // ---------- the editing style ----------
 function styleView(c) {
   const { s } = c, l = s.look, id = s.profile.id, set = (part, value) => act(async () => { await call(`/api/profiles/${id}/look`, { part, value }); await c.refresh(true); });
@@ -108,6 +123,7 @@ function styleView(c) {
   const why = l.make === "drawn" ? (l.why ?? []).filter((x) => x.what) : [];
   return [h("section", { className: "card" }, h("h2", null, l.make === "drawn" ? l.name : "Your video style"), h("p", null, l.idea), h("div", { className: "stills" }, ["Opening", "Words", "The turn", "Ending"].map((t, i) => h("figure", null, h("iframe", { src: `/look/${id}/${i}?${key}`, title: t, tabIndex: -1, loading: "lazy" }), h("figcaption", null, t)))), working(c, `book:${id}`),
       h("p", { className: "soft small" }, s.book?.look ? `Every video of ${s.profile.name} is made in this style. No other profile gets the same one.` : "This is only a starting mix. It becomes your own once your references are learned.")),
-    h("section", { className: "card" }, h("h2", null, "Change it"), h("p", { className: "soft" }, "Your choice stays, whatever is learned later."), h("div", { className: "picks" }, Object.entries(l.parts).map(([k, p]) => h("label", { className: "field" }, h("span", null, p.label, l.mine.includes(k) ? h("em", null, " your choice") : null), h("select", { onchange: (e) => set(k, e.target.value)() }, l.mine.includes(k) ? h("option", { value: "" }, "Back to learned") : null, Object.entries(p.of).map(([v, t]) => h("option", { value: v, selected: l[k] === v }, t))))))),
+    worldCard(c),
+    h("section", { className: "card" }, h("h2", null, "Change the details"), h("p", { className: "soft" }, "Your choice stays, whatever is learned later."), h("div", { className: "picks" }, Object.entries(l.parts).map(([k, p]) => h("label", { className: "field" }, h("span", null, p.label, l.mine.includes(k) ? h("em", null, " your choice") : null), h("select", { onchange: (e) => set(k, e.target.value)() }, l.mine.includes(k) ? h("option", { value: "" }, "Back to learned") : null, Object.entries(p.of).map(([v, t]) => h("option", { value: v, selected: l[k] === v }, t))))))),
     why.length ? h("section", { className: "card" }, h("h2", null, "Where it comes from"), why.map((w) => { const a = w.refs.map((x) => s.refs.find((r) => r.id === x)).filter(Boolean); return h("div", { className: "rule" }, h("p", null, w.what), a.length ? h("div", { className: "seen" }, a.map((r) => h("button", { type: "button", title: r.title, ariaLabel: r.title, onclick: () => c.go("learn/ref/" + r.id) }, cover(r)))) : null); })) : null];
 }

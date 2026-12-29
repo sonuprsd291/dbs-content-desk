@@ -1,7 +1,8 @@
 // Editing a filmed Reel. ffmpeg cuts and mixes the sound, HyperFrames draws the moving words, and Claude decides what stays.
 import { copyFile, mkdir, rename, rm, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { HONEST, about, aiOn, ask } from "./ai.ts";
 import { brandOf, folder, folderFile } from "./brand.ts";
@@ -20,6 +21,7 @@ import { castOfBrand, type Cast } from "./cast.ts";
 import { PER_SECOND, canFilm, faceFor, filmShots, levelsOf, makeCast, movesOf, playersOf, shotsOf, speechIn } from "./film.ts";
 import { ICON_NAMES } from "./icons.ts";
 import { skinOf } from "./skins.ts";
+import { keepWorld } from "./world.ts";
 import { BED, effects, tune, wav, type Mood } from "./sound.ts";
 import { STUDIO_KINDS, backdrop, floors, pickFloor, studioCaptions, studioEnd, studioFilmed, studioHook, studioScene, type Floor } from "./studio.ts";
 import { type Pace, SERVICES, align, splice, flow, place, joined, currentService, pauses, speak, speakTurns, spoken, turnsOf, type Turn, unnamed, useService, voiceLines } from "./voice.ts";
@@ -460,6 +462,11 @@ window.__timelines["main"] = tl;
 }
 
 /** Four still frames in this client's style, drawn by the same code that makes the videos. */
+/** The letters of the worlds come along with HyperFrames, which finds them by name. A page in the app itself needs them written out. */
+const LETTERS: Record<string, string> = await (async () => { try { const d = path.join(HF, "dist"), f = readdirSync(d).find((x) => /^fontData\.generated-.*\.js$/.test(x)); const all = f ? (await import(pathToFileURL(path.join(d, f)).href)).EMBEDDED_FONT_DATA : {}; return all instanceof Map ? Object.fromEntries(all) : all; } catch { return {}; } })();
+export function letters(html: string) {
+  return Object.entries(LETTERS).map(([k, src]) => { const m = /([a-z-]+)[:-](\d{3})(?::normal)?$/.exec(k), name = m?.[1].split("-").map((w) => (w === "eb" || w === "ibm" ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))).join(" "); return name && html.includes(`"${name}"`) ? `@font-face{font-family:"${name}";src:url("${src}");font-weight:${m![2]}}\n` : ""; }).join("");
+}
 export function preview(p: any, n: number) {
   const b = brandOf(p), l = lookOf(p), worry = (p.pains || p.asks || p.audience || p.name).split("\n")[0].split(/\s+/).slice(0, 7).join(" "), asks: string[] = (p.asks || p.pains || worry).split("\n").filter(Boolean).slice(0, 3), said = worry.split(" ").slice(0, 6).join(" ");
   const line = (text: string, i: number) => ({ s: i * 3, e: i * 3 + 2.6, text, words: [] }), item = (i: number, text: string): Item => ({ id: `1-${i}`, text, key: keyWord(text), zoom: "none", cover: null });
@@ -467,7 +474,7 @@ export function preview(p: any, n: number) {
     scenes: [{ from: "1-1", to: "1-1", kind: "words", title: "", rows: [], art: "", turn: false, full: true }, { from: "1-2", to: "1-2", kind: "list", title: "", rows: asks.map((t, i) => ({ line: "1-2", text: t.slice(0, 60), value: "", mark: i ? "none" : "key" })), art: "", turn: true, full: true }] };
   const pic = b.logo ?? b.logoDark, made = pages(v, b, layout(v), pic ? "assets/logo.x" : "", l).files, [name, at] = [["hook", 1], ["s2", 2.6], ["s3", 2.6], ["end", 2.2]][n] as [string, number];
   const html = (made[`${name}.html`] ?? made["end.html"]).replace(/<\/?template>/g, "").replace("assets/logo-dark.x", b.logoDark ? `/brandfile/${path.basename(b.logoDark.f)}` : "").replace("assets/logo.x", pic ? `/brandfile/${path.basename(pic.f)}` : "");
-  return `<!doctype html><meta charset="utf-8"><script src="/look/gsap.js"></script><style>@font-face{font-family:"Brand";src:url("/look/${p.id}/font");font-weight:200 900}\n@font-face{font-family:"Hindi";src:local("Kohinoor Devanagari Bold")}\n${FONTS}*{box-sizing:border-box}html,body{margin:0;overflow:hidden}body{width:1080px;height:1920px;transform-origin:0 0;position:relative}</style>${html}<script>tl.pause(${at});const z=()=>{document.body.style.transform="scale("+innerWidth/1080+")"};z();addEventListener("resize",z)</script>`;
+  return `<!doctype html><meta charset="utf-8"><script src="/look/gsap.js"></script><style>@font-face{font-family:"Brand";src:url("/look/${p.id}/font");font-weight:200 900}\n@font-face{font-family:"Hindi";src:local("Kohinoor Devanagari Bold")}\n${FONTS}${letters(html)}*{box-sizing:border-box}html,body{margin:0;overflow:hidden}body{width:1080px;height:1920px;transform-origin:0 0;position:relative}</style>${html}<script>tl.pause(${at});const z=()=>{document.body.style.transform="scale("+innerWidth/1080+")"};z();addEventListener("resize",z)</script>`;
 }
 export const previewFile = (what: string, p?: any) => (what === "gsap.js" ? path.join(HF, "dist/vendor/npm/gsap@3.15.0/dist/gsap.min.js") : brandOf(p).font || path.join(ROOT, "public/fonts/PlusJakartaSans.ttf"));
 async function build(id: number, v: Video, b: Brand, l: Look, say: Say = () => {}) {
@@ -484,7 +491,7 @@ async function build(id: number, v: Video, b: Brand, l: Look, say: Say = () => {
   if (logo && b.logoDark && existsSync(b.logoDark.f)) await copyFile(b.logoDark.f, path.join(project, `assets/logo-dark${ext}`));
   const photos: Record<string, string> = {}, p = one("SELECT p.* FROM profiles p JOIN reels r ON r.profile_id=p.id WHERE r.id=?", id);
   for (const x of v.scenes) if (x.pic && !x.off && !photos[x.pic]) { const f = await folderFile(p, x.pic); if (f) { const name = `assets/photo${Object.keys(photos).length + 1}${path.extname(x.pic).toLowerCase()}`; await copyFile(f.full, path.join(project, name)); photos[x.pic] = name; } }
-  const film = await filmed(id, v, b, l, p, L, assets, say);
+  keepWorld(p); const film = await filmed(id, v, b, l, p, L, assets, say);
   const made = pages(v, b, L, logo, l, photos, film); say("Cutting the clips and mixing the sound");
   await cut(v, dir, assets, L, pickHits(made.hits, l.sound), made.grey ?? [], { world: l.world ?? "toy", kind: l.kind ?? 0, seed: p.id, moods: made.moods ?? [] });
   for (const [name, text] of Object.entries(made.files)) await writeFile(path.join(project, name === "index.html" ? name : `compositions/${name}`), text);

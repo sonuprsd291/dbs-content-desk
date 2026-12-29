@@ -6,6 +6,7 @@ import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from "node:fs/pro
 import { homedir } from "node:os";
 import path from "node:path";
 import { castOfBrand, lookFor, picName, PICS, saveCast, styleOf, suggestCast, whoPlays, type Cast, type Member } from "./cast.ts";
+import { saveWorld } from "./world.ts";
 import { DATA, ROOT } from "./db.ts";
 import { darkOf, mix, type Brand } from "./design.ts";
 import { ff, kit } from "./media.ts";
@@ -127,6 +128,10 @@ export async function faceFor(m: Member, face: Face, prop: string, c: Cast, b: B
 export async function makeCast(p: any, b: Brand, wish = "", given?: Cast) {
   if (!BLENDER) throw new Error("The 3D characters need Blender, a free program from blender.org. Install it and open the app again.");
   const c = saveCast(p.id, given ?? (await suggestCast(p, b, wish)), given ? given.by ?? "You" : "Claude"); await drawCast(p, b); return c;
+}
+/** Moves a brand into another world. Its people keep their names, roles and faces, and only their pictures are made again, so it costs nothing. */
+export async function moveTo(p: any, b: Brand, w: any) {
+  const now = saveWorld(p.id, w), c = castOfBrand({ id: p.id }); if (!c) return; saveCast(p.id, { ...c, world: now.id, kind: now.kind }, c.by ?? "You"); await drawCast(p, b);
 }
 export async function drawCast(p: any, b: Brand) {
   const c = castOfBrand({ id: p.id }); if (!c || !BLENDER) return; await mkdir(PICS, { recursive: true }); const jobs = c.people.map((m, i) => ({ still: 1, ...setOf(c, b), accent: b.main, wall: m.wall, w: 600, h: 750, z: m.body === "person" ? 1.55 : 1.2, lens: m.body === "person" ? 98 : 84, people: [{ look: lookFor(m), face_: i === 3 ? "calm" : "happy" }], out: path.join(PICS, picName(p.id, i, c)) })).filter((j) => !existsSync(j.out)); if (jobs.length) await blender(jobs, () => {});
