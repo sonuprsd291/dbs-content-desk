@@ -33,7 +33,7 @@ export const aiVoice = (v: { clips: { id: number; voice?: { api?: string } }[] }
 /** Called after every change to the voice, the clips or the video, so the next step is always the real one. */
 export function settle(id: number) {
   const r = one("SELECT * FROM reels WHERE id=?", id), v = r && videoOf(r); if (!v) return;
-  const voice = !!aiVoice(v), way = voice ? "voice" : r.way || (v.clips.length ? "film" : "");
+  const way = aiVoice(v) ? "voice" : r.way || (v.clips.length ? "film" : ""), voice = v.clips.some((c) => c.voice && (way === "film" || c.voice.api !== "own"));
   // A script with an open blank is never approved by itself.
   const stage = !r.script || BLANK.test(r.script) ? r.stage : settled(r.stage, { voice, clips: v.clips.length, made: !!v.at && !v.stale });
   if (way !== r.way || stage !== r.stage) patch("reels", id, { way, stage });

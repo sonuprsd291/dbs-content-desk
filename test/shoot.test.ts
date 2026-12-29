@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 process.env.CONTENT_HUB_DATA = mkdtempSync(path.join(tmpdir(), "content-hub-test-"));
 delete process.env.CONTENT_DESK_FOLDER;
 const { BASE, all, insert, one, patch, setting } = await import("../src/db.ts");
-const F = await import("../src/folders.ts"), R = await import("../src/reels.ts"), A = await import("../src/archive.ts");
+const F = await import("../src/folders.ts"), R = await import("../src/reels.ts"), A = await import("../src/archive.ts"), V = await import("../src/video.ts"), S = await import("../src/shoot.ts"), M = await import("../src/media.ts");
 await import("../src/plan.ts"); await import("../src/content.ts");
 const row = (id: number) => one("SELECT * FROM profiles WHERE id=?", id)!;
 const get = (id: number) => one("SELECT * FROM reels WHERE id=?", id)!;
@@ -94,4 +94,74 @@ test("odd names stay inside the business folder, and a test copy never touches r
   const other = path.join(real, "Theirs"); mkdirSync(path.join(other, "Raw clips"), { recursive: true }); insert("settings", { k: `shoot:reel:${id}`, v: JSON.stringify({ dir: other, name: "Theirs", ino: 1, own: false, sheet: null }) });
   patch("reels", id, { way: "voice" }); await F.keepShoot(id); await A.erase("reel", [id]); assert.deepEqual(readdirSync(other), ["Raw clips"]); assert.equal(setting(`shoot:reel:${id}`, ""), "");
   assert.ok(p.home.startsWith(BASE + path.sep)); assert.equal(F.folderTrouble(), "");
+});
+
+// ---------- the words of the captions ----------
+test("captions are spelled like the script, but only with words that were said", async () => {
+  const { likeScript } = await import("../src/spell.ts"), hear = (t: string) => t.split(" ").map((x, i) => ({ t: x, s: i, e: i + 0.8 })), say = (heard: string, script: string) => likeScript(hear(heard), script).words.map((w) => w.t).join(" ");
+  assert.equal(say("we got fifty enquiries on whatsapp today", "We got fifty inquiries on WhatsApp, today."), "We got fifty inquiries on WhatsApp, today.");
+  assert.equal(say("so the follow up is late", "The follow-up is late."), "so the follow-up is late.", "a word that is not in the script stays as it was heard");
+  assert.equal(say("the followup is late", "The follow up is late."), "The follow up is late.");
+  assert.equal(say("we got 50 leads", "We got 15 leads."), "We got 50 leads.", "a number is never changed"); assert.equal(say("you can win", "You can't win."), "You can win.");
+  assert.equal(say("she called me", "So he called me."), "she called me."); assert.equal(say("yes", "A long script with other words."), "yes");
+  assert.equal(say("क्या आप ads पर पैसा waste कर रहे हैं", "Kya aap ads par paisa waste kar rahe hain?"), "Kya aap ads par paisa waste kar rahe hain?", "Hindi letters become the letters of the script");
+  const x = likeScript(hear("the followup is late"), "The follow up is late."); assert.equal(x.words.length, 5); assert.ok(x.words.every((w, i) => !i || w.s >= x.words[i - 1].e - 1)); assert.ok(x.fit > 0.9); assert.equal(likeScript(hear("quite another text"), "Stop paying for ads.").fit, 0);
+  assert.deepEqual(likeScript([], "a").words, []); assert.deepEqual(likeScript(hear("a b"), "").words.map((w) => w.t), ["a", "b"]);
+});
+
+// ---------- what lies in the folder, and taking it in ----------
+const HERE = mkdtempSync(path.join(tmpdir(), "content-hub-clips-")), quiet = () => {};
+/** A small real clip. Every number gives another picture. */
+const shoot = async (name: string, n = 1, seconds = 1) => { const f = path.join(HERE, name); await M.ff("-f", "lavfi", "-i", `color=c=0x${(n * 1234567 % 0xffffff).toString(16).padStart(6, "0")}:s=90x160:r=15:d=${seconds}`, "-f", "lavfi", "-i", `sine=f=${200 + n * 40}:d=${seconds}`, "-shortest", ...(/\.(m4a|mp3)$/.test(name) ? ["-map", "1:a"] : ["-pix_fmt", "yuv420p"]), f); return f; };
+const into = async (id: number, from: string, to: string) => { const f = path.join(await F.shootDir(id), to); copyFileSync(from, f); return f; };
+const clips = (id: number) => V.videoOf(get(id))?.clips.map((c) => c.name) ?? [];
+test("the app counts what lies in the folder and waits for files that are still coming in", async () => {
+  const p = add("Look"), id = await film(p, "Count"); assert.equal(await S.look(R.addReel(p, { topic: "No folder" })), null);
+  assert.deepEqual(await S.look(id, true), { there: true, place: "Shoot / Count", text: "", n: 0, copying: 0, have: { raw: 0, voice: 0, extra: 0, music: 0 }, odd: [] });
+  const [a, song] = await Promise.all([shoot("a.mp4"), shoot("song.mp3")]);
+  for (const x of ["Raw clips/2.mp4", "Raw clips/10.mp4", "beside.mp4", "Extra shots/hands.mp4", "Voiceover/me.mp4"]) await into(id, a, x); await into(id, song, "Music/song.mp3");
+  const now = (await S.look(id, true))!; assert.equal(now.copying, 6, "they were written just now"); assert.equal(now.n, 0);
+  const x = (await later(10, () => S.look(id, true)))!; assert.equal(x.text, "3 clips, a voiceover, 1 extra shot and a song"); assert.equal(x.n, 6); assert.equal(x.copying, 0); assert.deepEqual(x.have, { raw: 3, voice: 1, extra: 1, music: 1 });
+  const dir = await F.shootDir(id); writeFileSync(path.join(dir, "Raw clips", "half.mov"), "half"); writeFileSync(path.join(dir, "Raw clips", ".hidden.mov"), "x"); writeFileSync(path.join(dir, "notes.txt"), "x"); writeFileSync(path.join(dir, "Extra shots", "door.jpg"), "x"); await into(id, song, "beside.mp3"); await into(id, a, "Music/clip.mp4");
+  const y = (await later(10, () => S.look(id, true)))!; assert.equal(y.n, 6); assert.equal(y.copying, 1, "a half file may still be coming in");
+  const z = (await later(100, () => S.look(id, true)))!; assert.equal(z.copying, 0); assert.deepEqual(z.odd.map((t) => t.split(" ")[0]).sort(), ["beside.mp3", "clip.mp4", "door.jpg", "half.mov"]); assert.ok(z.odd.some((t) => /cannot be opened/.test(t)));
+  rmSync(dir, { recursive: true }); assert.equal((await S.look(id))!.there, false);
+});
+test("files are copied in once, in the order of their names, and a changed one is noticed", async () => {
+  const p = add("Take"), id = await film(p, "Take in"), [a, b, c, song] = await Promise.all([shoot("one.mp4", 1), shoot("two.mp4", 2), shoot("three.mp4", 3), shoot("tune.mp3", 4)]);
+  const two = await into(id, a, "Raw clips/2.mp4"), ten = await into(id, b, "Raw clips/10.mp4"), extra = await into(id, c, "Extra shots/hands.mp4"); await into(id, song, "Music/tune.mp3");
+  const was = [two, ten, extra].map((f) => { const s = statSync(f); return [s.ino, s.size, s.mtimeMs]; });
+  await later(10, () => S.takeIn(id, quiet)); assert.deepEqual(clips(id), ["2.mp4", "10.mp4", "hands.mp4"]); assert.equal(V.videoOf(get(id))!.music!.name, "tune.mp3");
+  assert.deepEqual([two, ten, extra].map((f) => { const s = statSync(f); return [s.ino, s.size, s.mtimeMs]; }), was, "their own files are as they were");
+  const first = V.videoOf(get(id))!; assert.deepEqual(first.clips.map((x) => x.ready), [false, false, true], "nobody listens to an extra shot"); assert.deepEqual(S.extraOf(id), [first.clips[2].id]);
+  assert.equal((await S.look(id, true))!.n, 0); await S.takeIn(id, quiet); assert.equal(clips(id).length, 3, "taken once");
+  renameSync(ten, path.join(path.dirname(ten), "1.mp4")); assert.equal((await S.look(id, true))!.n, 0, "a new name is no new file");
+  copyFileSync(c, two); assert.equal((await later(10, () => S.look(id, true)))!.text, "1 clip"); await later(10, () => S.takeIn(id, quiet));
+  const now = V.videoOf(get(id))!; assert.deepEqual(now.clips.map((x) => x.name), ["10.mp4", "2.mp4", "hands.mp4"], "it takes the place of the old one"); assert.ok(!now.clips.some((x) => x.id === first.clips[0].id));
+  renameSync(two, path.join(path.dirname(extra), "2.mp4")); assert.equal((await later(10, () => S.look(id, true)))!.text, "1 extra shot"); await later(10, () => S.takeIn(id, quiet)); assert.equal(clips(id).length, 3); assert.equal(S.extraOf(id).length, 2);
+  rmSync(extra); await V.dropClip(id, now.clips[0].id); assert.equal((await S.look(id, true))!.n, 0); await S.takeIn(id, quiet); assert.deepEqual(clips(id).sort(), ["2.mp4", "hands.mp4"], "a file that left the folder stays in the video, a clip removed in the app does not come back");
+});
+test("extra shots lie over the talking, never over the first line", () => {
+  const line = (i: number) => ({ s: i, e: i + 0.9, text: `Line ${i}`, words: [] }), v = JSON.parse(video([clip(1, { lines: [0, 1, 2, 3, 4].map(line), length: 5 }), clip(2), clip(3), clip(4), clip(5)])), p = add("Lay");
+  V.plainPlan(v, p, { script: "", topic: "x" }); assert.equal(v.items.length, 9); assert.equal(V.layExtra(v, [2, 3, 4, 5]), 2);
+  assert.equal(v.items[0].cover, null); assert.deepEqual(v.items.filter((x: any) => x.cover).map((x: any) => x.cover), [2, 3]); assert.deepEqual(v.items.filter((x: any) => x.off).map((x: any) => x.id), ["4-0", "5-0"], "without a place it waits, switched off");
+  const quietOnes = JSON.parse(video([clip(1), clip(2)])); V.plainPlan(quietOnes, p, { script: "", topic: "x" }); assert.equal(V.layExtra(quietOnes, [2]), 0); assert.equal(quietOnes.items.length, 2, "nobody talks, so every clip is shown");
+});
+const reads = M.kitReady() && (await M.locales().catch(() => ({ installed: [] as string[] }))).installed.includes("en_IN");
+test("the person's own voiceover becomes the one voice, and their clips its pictures", { skip: !reads && "needs the speech reader of a Mac" }, async () => {
+  const p = add("Voice"), id = await film(p, "Own voice", { script: 'SCRIPT\n"Stop paying for ads that nobody answers."\n"Call every lead within the hour."\nCTA\n"Save this."' }), dir = await F.shootDir(id);
+  const speak = (words: string, to: string) => M.sh("say", ["-o", path.join(dir, "Voiceover", to), words]);
+  await Promise.all([speak("Stop paying for ads that nobody answers.", "1.aiff"), speak("Call every lead within the hour.", "2.aiff"), shoot("door.mp4", 5).then((f) => into(id, f, "Raw clips/door.mp4"))]);
+  assert.equal((await later(10, () => S.look(id, true)))!.text, "1 clip and a voiceover"); await later(10, () => S.takeIn(id, quiet));
+  const v = V.videoOf(get(id))!, voice = v.clips[0]; assert.equal(voice.voice?.api, "own"); assert.equal(voice.name, "Your voiceover"); assert.deepEqual(v.clips.map((c) => !!c.voice), [true, false]);
+  assert.equal(voice.lines.map((l) => l.text).join(" "), "Stop paying for ads that nobody answers. Call every lead within the hour."); assert.ok(voice.lines.every((l) => l.words.length === l.text.split(" ").length && l.e <= voice.length + 0.1)); assert.equal(v.warn, "");
+  R.settle(id); assert.equal(get(id).way, "film"); assert.equal(get(id).stage, "shot"); assert.equal((await S.look(id, true))!.n, 0);
+  V.plainPlan(v, p, get(id)); assert.ok(v.items.every((x) => x.id.startsWith(`${voice.id}-`) && x.cover === v.clips[1].id), "every line has their clip as its picture");
+  const files = readdirSync(V.dirOf(id)).filter((f) => f.startsWith("voice-")); rmSync(path.join(dir, "Voiceover", "2.aiff")); assert.equal((await S.look(id, true))!.text, "A voiceover", "one recording less is another voice");
+  await S.takeIn(id, quiet); const now = V.videoOf(get(id))!; assert.equal(now.clips[0].lines.map((l) => l.text).join(" "), "Stop paying for ads that nobody answers."); assert.equal(now.clips.length, 2); assert.ok(!files.some((f) => existsSync(path.join(V.dirOf(id), f))), "the old voice is gone from the app");
+  await V.dropClip(id, now.clips[0].id); assert.equal((await S.look(id, true))!.n, 0, "taken out in the app, so it stays out");
+});
+test("a voiceover without sound says what to do", { skip: !reads && "needs the speech reader of a Mac" }, async () => {
+  const p = add("Silent"), id = await film(p, "Silent"), f = path.join(await F.shootDir(id), "Voiceover", "a.wav"); await M.ff("-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", "2", f);
+  await assert.rejects(later(10, () => S.takeIn(id, quiet)), /Nobody can be heard/); assert.deepEqual(clips(id), []); assert.equal(F.takenOf(id).length, 0); assert.deepEqual(readdirSync(V.dirOf(id)).filter((x) => /^(own|voice)/.test(x)), [], "nothing half made stays behind");
 });

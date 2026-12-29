@@ -121,13 +121,12 @@ export const keepTaken = (id: number, list: Taken[]) => setSetting(takenKey(id),
 
 const order = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 export type Seen = { f: string; s: Stats };
-/** The files in a folder and a few folders below it, counted the way a person does: 2 comes before 10. Hidden files and half downloads are left out. */
-export async function filesIn(dir: string, deep = 3): Promise<Seen[]> {
-  const out: Seen[] = [];
+/** The files in a folder and the folders below it, counted the way a person does: 2 comes before 10. Hidden files and half downloads are left out. */
+export async function filesIn(dir: string, deep = 5, out: Seen[] = []): Promise<Seen[]> {
   for (const x of (await readdir(dir, { withFileTypes: true }).catch(() => [])).sort((a, b) => order.compare(a.name, b.name))) {
-    if (/^\.|^Icon\r$|\.(part|crdownload|download|tmp)$/i.test(x.name)) continue;
+    if (out.length >= 400 || /^\.|^Icon\r$|\.(part|crdownload|download|tmp)$/i.test(x.name)) continue;
     const f = path.join(dir, x.name);
-    if (x.isDirectory()) { if (deep > 1) out.push(...await filesIn(f, deep - 1)); }
+    if (x.isDirectory()) { if (deep > 1) await filesIn(f, deep - 1, out); }
     else if (x.isFile()) { const s = await stat(f).catch(() => null); if (s) out.push({ f, s }); }
   }
   return out;
