@@ -1,0 +1,71 @@
+// The world of a brand: what everything in its videos is made of. Characters, sets, movement, letters, cuts and tune all follow it.
+import { all, db, one, patch } from "./db.ts";
+
+export type World = { id: string; kind: number };
+type Card = { name: string; line: string; idea: string; kinds: [string, string, string] };
+/** Every world, in plain words for the screen. "idea" tells Claude what the scenes look like. */
+export const WORLDS: Record<string, Card> = {
+  toy: { name: "Toy studio", line: "Round 3D toys in a bright studio", idea: "Round, shining 3D toys in a bright studio. White cards with colour icons that pop and bounce.", kinds: ["Open", "Dotted", "Lined"] },
+  fold: { name: "Paper", line: "Everything is folded and cut from paper", idea: "Everything is folded and cut from paper and card: paper people, paper streets, notes with a folded corner, ribbons. Things unfold, flip and slide.", kinds: ["Carton", "Cut paper", "Origami"] },
+  grown: { name: "Garden", line: "Everything grows: leaves, fruit and seeds", idea: "Everything grows: people of flowers, fruit and seeds, a stem that joins the points, leaves for cards. Things sprout and sway.", kinds: ["Flowers", "Fruit", "Seeds"] },
+  stitch: { name: "Cloth", line: "Everything is sewn from cloth and thread", idea: "Everything is sewn: cloth dolls, stitched patches, buttons, a washing line with pegs. Things swing and settle softly.", kinds: ["Rag dolls", "Cushions", "Knitted"] },
+  wood: { name: "Wooden toys", line: "Turned and painted wood, like old Indian toys", idea: "Turned and painted wooden toys on shelves, blocks and bright lacquer bands. Things drop, knock and rock.", kinds: ["Round", "Slim", "Blocks"] },
+  glass: { name: "Glass and gold", line: "Glass, gold and soft light", idea: "Glass figures with gold, dark velvet and soft light. Fine serif letters, thin gold lines, slim panels. Things glide and glow, nothing bounces.", kinds: ["Bottles", "Porcelain", "Gold wire"] },
+  parts: { name: "Machines", line: "Built from screens, keys and circuits", idea: "Small machines of screens, keys and circuits. Windows, typed letters with a cursor, lists like a screen. Things move in exact steps.", kinds: ["Screens", "Pixel bots", "Retro machines"] },
+};
+const ok = (x: any): World | null => (x && typeof x.id === "string" && WORLDS[x.id] ? { id: x.id, kind: Math.min(2, Math.max(0, Math.round(Number(x.kind) || 0))) } : null);
+
+if (!all("PRAGMA table_info(profiles)").some((x) => x.name === "world")) db.exec("ALTER TABLE profiles ADD COLUMN world TEXT NOT NULL DEFAULT ''");
+
+/** Which worlds suit a trade, the best first. The first line that fits wins when two fit equally well. */
+const TRADES: [RegExp, string][] = [
+  [/perfum|attar|ittar|fragranc|cologne/gi, "glass0 grown0 glass2"],
+  [/jewel|diamond|\bgold\b|\bwatch(es)?\b|luxury|bridal/gi, "glass2 glass1 wood0"],
+  [/hotel|resort|salon|\bspa\b|parlou?r|make ?up|dermat/gi, "glass1 grown0 glass0"],
+  [/carton|packag|packing|corrugat|\bbox(es)?\b|print(ing|er|ers|s)?\b|\bpaper/gi, "fold0 fold2 fold1"],
+  [/station(e|a)ry|courier|deliver|logistic|shipping|travel|\btrips?\b|ticket|\btours?\b/gi, "fold1 fold2 toy1"],
+  [/\bbooks?\b|publish|\bevents?\b|account(s|ant|ing)|\btax|\bgst\b|financ|\bloans?\b|insur|legal|\blaw(yer)?s?\b|consult/gi, "fold2 fold1 wood2"],
+  [/ayurved|herbal|natural|organic|skin ?care|\bsoaps?\b|beauty|cosmetic|\bhair\b|wellness|\byoga\b/gi, "grown0 grown2 stitch0"],
+  [/fruit|juice|vegetable|dairy|\bmilk\b|\bfoods?\b|restaurant|caf[eé]|kitchen|\bcook|\bbak(e|ery|ing)|tiffin|snack|pickle/gi, "grown1 wood0 stitch1"],
+  [/\bfarm|\bseeds?\b|\bgrains?\b|\btea\b|coffee|\bplants?\b|plant-based|nurser(y|ies)|garden|biodegrad|compost|\beco\b/gi, "grown2 grown1 fold0"],
+  [/doctor|clinic|hospital|\bdent(al|ist)|medic|pharma|physio/gi, "stitch1 grown0 fold2"],
+  [/cloth|fashion|boutique|tailor|\bsar(ee|i)s?\b|kurt[ai]|garment|textile|fabric|embroider|hand ?made|handicraft/gi, "stitch0 stitch2 wood0"],
+  [/\bbab(y|ies)\b|\bkids?\b|\btoys?\b|mattress|pillow|curtain|home decor|\bpets?\b/gi, "stitch1 stitch2 wood1"],
+  [/\bwool|\bknit|winter wear|\byarn|carpet|\brugs?\b/gi, "stitch2 stitch0"],
+  [/school|coaching|tuition|teach|\bcourses?\b|academy|college|education/gi, "wood0 wood2 fold2"],
+  [/furniture|carpent|interior|\bbuild(er|ers|ing)\b|construct|real estate|property|architect|hardware|cement|\btiles?\b/gi, "wood2 wood1 fold2"],
+  [/\bngos?\b|charit|foundation|\btrust\b|donat|social work|empower|welfare|volunteer/gi, "wood1 stitch0 wood0"],
+  [/spice|masala|\bsweets?\b|mithai|heritage|temple|\bpooja|\bpuja|incense|agarbatti/gi, "wood0 wood1 grown2"],
+  [/laptop|computer|\bmobiles?\b|electronic|gadget/gi, "parts0 parts2 parts1"],
+  [/software|\bapps?\b|\bsaas\b|web ?site|hosting|\bcloud\b|cyber|\bit services\b/gi, "parts1 parts0 parts2"],
+  [/repair|service cent(er|re)|solar|electric|machine|motor|\bcars?\b|\bbikes?\b|garage|industrial|engineer|factory/gi, "parts2 parts1 parts0"],
+  [/\bgym\b|fitness|\bsports?\b|workout/gi, "parts2 wood2 toy1"],
+  [/marketing|agency|creator|influencer|\bvideos?\b|branding/gi, "toy0 toy1 toy2"],
+];
+const read = (s: string): World => ({ id: s.slice(0, -1), kind: Number(s.slice(-1)) }), key = (w: World) => `${w.id}${w.kind}`, ALL = Object.keys(WORLDS).flatMap((id) => [0, 1, 2].map((k) => `${id}${k}`));
+/** The best free world for this brand: one that suits what it sells, and that no other brand has. */
+export function pickWorld(p: { id?: number; name?: string; niche?: string; offers?: string }, others: World[]): World {
+  const hits = (t: string | undefined, r: RegExp) => String(t ?? "").match(r)?.length ?? 0;
+  const fits = TRADES.map(([r, w], i) => ({ w: w.split(" "), i, n: Math.min(1, hits(p.name, r)) * 5 + Math.min(2, hits(p.niche, r)) * 3 + Math.min(4, hits(p.offers, r)) })).filter((x) => x.n).sort((a, b) => b.n - a.n || a.i - b.i);
+  const taken = new Set(others.map(key)), worlds = new Set(others.map((x) => x.id)), wanted = fits.slice(0, 2).flatMap((x) => x.w), n = Number(p.id) || 1, rest = ALL.map((_, i) => ALL[(i * 4 + n * 5) % ALL.length]);
+  const best = (fits[0]?.w ?? []).find((x) => !worlds.has(read(x).id)) ?? wanted.find((x) => !taken.has(x)) ?? rest.find((x) => !worlds.has(read(x).id)) ?? rest.find((x) => !taken.has(x)) ?? wanted[0] ?? rest[0];
+  return read(best);
+}
+const own = (p: any): World | null => {
+  try { const w = ok(JSON.parse(p.world || "null")); if (w) return w; } catch {}
+  // A cast from before the worlds were there lives in the toy studio.
+  try { const c = JSON.parse(p.characters || "null"); if (c?.people?.length) return ok({ id: c.world ?? "toy", kind: c.kind }) ?? { id: "toy", kind: 0 }; } catch {}
+  return null;
+};
+const rowOf = (id: number) => one("SELECT * FROM profiles WHERE id=?", id);
+const othersOf = (id: number) => all("SELECT * FROM profiles WHERE id!=?", id).map((x) => ({ name: String(x.name), world: own(x) })).filter((x) => x.world !== null) as { name: string; world: World }[];
+/** The world of a brand. Until something is made in it, it is a proposal that follows what is known about the brand. */
+export function worldOf(p: any): World { const row = rowOf(Number(p?.id)) ?? p ?? {}; return own(row) ?? pickWorld(row, othersOf(Number(row.id)).map((x) => x.world)); }
+export function saveWorld(id: number, w: any): World { const x = ok(w); if (!x) throw new Error("That world was not found."); patch("profiles", id, { world: JSON.stringify(x) }); return x; }
+/** Called before the first character or video is made, so the world never changes by itself afterwards. */
+export function keepWorld(p: any): World { const w = worldOf(p), row = rowOf(Number(p.id)); return row && !row.world ? saveWorld(Number(p.id), w) : w; }
+/** For the picker: every world, which one is on, and which brand already uses it. */
+export function worldsForScreen(p: any) {
+  const now = worldOf(p), used = othersOf(Number(p.id));
+  return Object.entries(WORLDS).map(([id, w]) => ({ id, name: w.name, line: w.line, on: id === now.id, kinds: w.kinds.map((name, kind) => ({ kind, name, on: id === now.id && kind === now.kind, by: used.find((x) => x.world.id === id && x.world.kind === kind)?.name ?? "" })) }));
+}

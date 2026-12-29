@@ -4,18 +4,18 @@ import { esc, n3, type Hit, type Row } from "./scenes.ts";
 
 export const ACTS = ["crowd", "bin", "target", "ring", "piles", "scale", "stamp", "break"] as const;
 export const STAGE = { w: 920, h: 740 };
-type Ctx = { id: string; b: Brand; rows: (Row & { t: number })[]; len: number; js: string[]; hits: Hit[]; ink: string; dark: boolean; icon: (name: string, size: number) => string; tag: (mark: string) => { bg: string; fg: string }; css: string };
-const num = (t: string) => Number(t.replace(/[^\d.]/g, "")) || 0, RED = "#E5322D", GREEN = "#0FA873";
+type Ctx = { id: string; b: Brand; rows: (Row & { t: number })[]; len: number; js: string[]; hits: Hit[]; ink: string; dark: boolean; icon: (name: string, size: number) => string; tag: (mark: string) => { bg: string; fg: string }; css: string; good: string; bad: string; label?: (sel: string, t: number) => string[] };
+const num = (t: string) => Number(t.replace(/[^\d.]/g, "")) || 0;
 /** Always the same numbers for the same place, so a video can be made again and looks the same. */
 const rnd = (i: number, k = 1) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 
 export function act(name: string, c: Ctx): string {
-  const { id, rows, len, js, hits } = c, end = rows.length - 1, last = rows[end], at = (t: number) => n3(Math.max(0, Math.min(len - 0.15, t)));
+  const { id, rows, len, js, hits, good: GREEN, bad: RED } = c, end = rows.length - 1, last = rows[end], at = (t: number) => n3(Math.max(0, Math.min(len - 0.15, t)));
   const shake = (sel: string, t: number, by = 16) => js.push(`tl.fromTo("${sel}",{x:${-by}},{x:${by},duration:.04,repeat:5,yoyo:true,immediateRender:false},${at(t)});`, `tl.set("${sel}",{x:0},${at(t + 0.25)});`);
   /** Labels that follow each other in one place. */
   const labels = (top: number, list = rows, size = 50) => list.map((y, i) => {
     const g = `${id}-l${rows.indexOf(y)}`, k = c.tag(y.mark), next = list[i + 1], text = [y.value, y.text].filter(Boolean).join(" "), s = Math.min(size, 860 / (Math.max(6, text.length) * 0.66));
-    js.push(`tl.fromTo("#${g}",{scale:0,opacity:0,rotation:-8},{scale:1,opacity:1,rotation:-2,duration:.24,ease:"back.out(2.2)"},${at(y.t)});`); if (next) js.push(`tl.to("#${g}",{opacity:0,y:-40,duration:.12},${at(Math.max(y.t + 0.25, next.t - 0.08))});`);
+    js.push(...(c.label ? c.label(`#${g}`, at(y.t)) : [`tl.fromTo("#${g}",{scale:0,opacity:0,rotation:-8},{scale:1,opacity:1,rotation:-2,duration:.24,ease:"back.out(2.2)"},${at(y.t)});`])); if (next) js.push(`tl.to("#${g}",{opacity:0,y:-40,duration:.12},${at(Math.max(y.t + 0.25, next.t - 0.08))});`);
     return `<div class="lab" id="${g}" style="top:${top}px"><b style="background:${k.bg};color:${k.fg};font-size:${n3(s)}px">${esc(text)}</b></div>`;
   }).join("");
   const at0 = (html: string, x: number, y: number, w: number, h: number, gid = "", more = "") => `<div${gid ? ` id="${gid}"` : ""} style="position:absolute;left:${n3(x)}px;top:${n3(y)}px;width:${n3(w)}px;height:${n3(h)}px;${more}">${html}</div>`;
@@ -80,13 +80,13 @@ export function act(name: string, c: Ctx): string {
     const wait = t > 0.6; if (wait) js.push(`tl.fromTo("#${id}-qm",{scale:.9,rotation:-3},{scale:1.06,rotation:3,duration:.3,repeat:${Math.max(1, Math.floor((t - 0.1) / 0.3) - 1)},yoyo:true,ease:"sine.inOut"},0);`, `tl.set("#${id}-qm",{opacity:0},${at(t)});`);
     const dust = Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * 6.283, g = `${id}-d${i}`; js.push(`tl.fromTo("#${g}",{x:0,y:0,scale:1,opacity:0},{x:${n3(Math.cos(a) * 470)},y:${n3(Math.sin(a) * 300)},scale:.2,opacity:1,duration:.5,ease:"power3.out"},${at(t + 0.1)});`, `tl.set("#${g}",{opacity:0},${at(t + 0.6)});`); return at0("", 440, 370, 40, 40, g, `background:${col};border-radius:${i % 2 ? "50%" : "8px"};opacity:0`); }).join("");
     const first = rows.slice(0, -1).map((y, i) => { const g = `${id}-q${i}`; js.push(`tl.fromTo("#${g}",{y:60,opacity:0},{y:0,opacity:1,duration:.24,ease:"back.out(2)"},${at(y.t)});`); return `<div class="card" id="${g}" style="flex-direction:row;gap:26px;padding:18px 40px;margin-bottom:22px;font-size:46px;font-weight:600">${y.icon && y.icon !== "none" ? c.icon(y.icon, 84) : ""}<span>${esc([y.text, y.value].filter(Boolean).join(" "))}</span></div>`; }).join("");
-    return `<div id="${id}-sh" style="position:absolute;inset:0">${dust}<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center">${first}<div style="position:relative">${wait ? `<div id="${id}-qm" style="position:absolute;inset:0;border:10px dashed ${c.ink};border-radius:26px;color:${c.ink};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:${n3(s * 1.1)}px">?</div>` : ""}<div id="${id}-st" style="background:#fff;border:16px solid ${col};border-radius:26px;padding:26px 44px 34px;color:${col};text-align:center;font-weight:800;line-height:1.02;white-space:nowrap;font-size:${n3(s)}px">${esc(text)}${small ? `<div style="font-size:${n3(Math.min(46, 640 / wide(small)))}px;font-weight:600;margin-top:14px">${esc(small)}</div>` : ""}</div></div></div></div>`;
+    return `<div id="${id}-sh" style="position:absolute;inset:0">${dust}<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center">${first}<div style="position:relative">${wait ? `<div id="${id}-qm" style="position:absolute;inset:0;border:10px dashed ${c.ink};border-radius:26px;color:${c.ink};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:${n3(s * 1.1)}px">?</div>` : ""}<div class="stmp" id="${id}-st" style="padding:26px 44px 34px;color:${col};text-align:center;font-weight:800;line-height:1.02;white-space:nowrap;font-size:${n3(s)}px">${esc(text)}${small ? `<div style="font-size:${n3(Math.min(46, 640 / wide(small)))}px;font-weight:600;margin-top:14px">${esc(small)}</div>` : ""}</div></div></div></div>`;
   }
   // break: a word falls apart
   const w = rows[0].text, s = Math.min(200, 860 / (Math.max(4, w.length) * 0.72)), t = Math.max(0.7, rows[1]?.t ?? rows[0].t + 0.7);
   js.push(`tl.fromTo("#${id}-wd",{scale:1.7,opacity:0},{scale:1,opacity:1,duration:.22,ease:"power3.out"},${at(rows[0].t)});`); shake(`#${id}-wd`, t - 0.25, 10); hits.push({ t: at(t), kind: "thud" });
   const letters = [...w].map((ch, i) => { const g = `${id}-k${i}`, m = i - (w.length - 1) / 2; js.push(`tl.to("#${g}",{y:${n3(170 + rnd(i) * 210)},x:${n3(m * 26 + (rnd(i, 2) - 0.5) * 60)},rotation:${n3((rnd(i, 3) - 0.5) * 170)},duration:.75,ease:"bounce.out"},${at(t + rnd(i, 4) * 0.16)});`); return `<span id="${g}" style="display:inline-block;white-space:pre">${esc(ch)}</span>`; }).join("");
-  return `<div id="${id}-wd" style="position:absolute;left:0;right:0;top:170px;text-align:center;font-weight:800;font-size:${n3(s)}px;line-height:1.1;color:${rows[0].mark === "bad" ? (c.dark ? "#FF6B63" : RED) : c.ink}">${letters}</div>${labels(20, rows.slice(1), 66)}`;
+  return `<div${c.label ? ' class="say"' : ""} id="${id}-wd" style="position:absolute;left:0;right:0;top:170px;text-align:center;font-weight:800;font-size:${n3(s)}px;line-height:1.1;color:${rows[0].mark === "bad" ? (c.dark ? "#FF6B63" : RED) : c.ink}">${letters}</div>${labels(20, rows.slice(1), 66)}`;
 }
 
 /** Small lives for icons, so nothing on screen only stands there. */

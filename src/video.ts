@@ -19,6 +19,7 @@ import { FACES, PLACES, castOf, person, whoIs } from "./people.ts";
 import { castOfBrand, type Cast } from "./cast.ts";
 import { PER_SECOND, canFilm, faceFor, filmShots, levelsOf, makeCast, movesOf, playersOf, shotsOf, speechIn } from "./film.ts";
 import { ICON_NAMES } from "./icons.ts";
+import { skinOf } from "./skins.ts";
 import { STUDIO_KINDS, backdrop, floors, pickFloor, studioCaptions, studioEnd, studioFilmed, studioHook, studioScene, type Floor } from "./studio.ts";
 import { type Pace, SERVICES, align, splice, flow, place, joined, currentService, pauses, speak, speakTurns, spoken, turnsOf, type Turn, unnamed, useService, voiceLines } from "./voice.ts";
 import { exact } from "./words.ts";
@@ -326,20 +327,20 @@ async function filmed(id: number, v: Video, b: Brand, l: Look, p: any, L: Return
 }
 /** The video of a client whose scenes are made of cards, icons and bold words. */
 function studioPages(v: Video, b: Brand, L: ReturnType<typeof layout>, logo: string, l: Look, photos: Record<string, string>, film: Filmed) {
-  const F = floors(b), c = colours(l, b), files: Record<string, string> = {}, hits: Hit[] = [], hosts: string[] = [], all = n3(L.length + END), said = spokenAt(L), grey: [number, number][] = [], light = logo && b.logoDark ? logo.replace("assets/logo", "assets/logo-dark") : "", move: string[] = [];
+  const F = floors(b, l), K = skinOf(l), c = colours(l, b), files: Record<string, string> = {}, hits: Hit[] = [], hosts: string[] = [], all = n3(L.length + END), said = spokenAt(L), grey: [number, number][] = [], light = logo && b.logoDark ? logo.replace("assets/logo", "assets/logo-dark") : "", move: string[] = [];
   const cast = castOf(v.scenes); let before = "", n = 1; const opens = fillScenes(v, L, l)[0]; if (v.hook && opens?.full && opens.from === said[0]?.id) before = "glow"; // the opening has this background
-  const list = scenesIn(v, L, l, said).map((y) => { const { x, person } = y, film3 = person === "hidden" ? film.scenes[x.from] : undefined, floor: Floor | null = person === "full" || person === "grey" ? null : F[pickFloor(x.kind === "brand" ? "brand" : x.mood ?? "neutral", before)]; if (floor) before = film3 ? "" : floor.name; return { ...y, floor, film3 }; });
+  const list = scenesIn(v, L, l, said).map((y) => { const { x, person } = y, film3 = person === "hidden" ? film.scenes[x.from] : undefined, floor: Floor | null = person === "full" || person === "grey" ? null : F[pickFloor(x.kind === "brand" ? "brand" : x.mood ?? "neutral", before, l)]; if (floor) before = film3 ? "" : floor.name; return { ...y, floor, film3 }; });
   const bareStart = !!list[0]?.x.full && list[0].s === 0, until = L.placed.find((p) => p.item.id === v.hookUntil)?.e, usual = Math.min(L.length, bareStart ? Math.min(2.4, Math.max(1.3, said[0]?.e ?? 2)) : Math.min(Math.max(2, until ?? 3), 4.5, list[0]?.s || 99));
   // A first scene that would only flash by after the opening is left out, and the opening stays until the next one.
   const stays = bareStart && !!v.hook && list.length > 1 && list[1].person === "hidden" && Math.abs(list[1].s - list[0].e) < 0.05 && list[0].e - usual < 0.9 && list[0].e < 3.4, hookEnd = stays ? list[0].e : usual, hookFor = stays ? Math.min(L.length, hookEnd + 0.44) : hookEnd;
   if (v.hook && hookEnd > 0.5) {
-    const f = F.glow, lead = list.find((y) => y.x.kind === "people"), one = lead && whoIs(lead.x.rows[0]?.value ?? ""), face = one && film.face ? `<img src="${film.face}" alt="" style="height:100%;display:block">` : one ? person(b, cast[one.name] ?? 0, "hook-p", [one.face === "calm" || one.face === "happy" ? "shocked" : one.face]) : "", h = studioHook(l, b, f, v.hook, v.hookIcons ?? [], hookFor, bareStart, face), g = bareStart ? backdrop(l, f, "hook", hookFor, 0, true) : null;
+    const f = F.glow, lead = list.find((y) => y.x.kind === "people"), one = lead && whoIs(lead.x.rows[0]?.value ?? ""), face = one && film.face ? `<img src="${film.face}" alt="" style="height:100%;display:block">` : one ? person(b, cast[one.name] ?? 0, "hook-p", [one.face === "calm" || one.face === "happy" ? "shocked" : one.face]) : "", h = studioHook(l, b, f, v.hook, v.hookIcons ?? [], hookFor, bareStart, face), g = bareStart ? backdrop(l, b, f, "hook", hookFor, 0, true) : null;
     files["hook.html"] = file("hook", l, c, { ...h, css: `${g?.css ?? ""}\n${h.css}`, js: [...(g?.js ?? []), ...h.js] }, g?.html ?? ""); hits.push(...h.hits); hosts.push(hostOf("hook", 0, hookFor, stays ? 5 : 40));
   }
   let spot = "full";
   list.forEach((y, i) => {
     const id = `s${i + 1}`, next = list[i + 1], { joined, d } = lastsFor(list, i), first = !i && y.s === 0, late = first && v.hook && bareStart ? hookEnd : 0;
-    const f = y.floor ?? { ...F.night, box: contrast(b.main, "#FFFFFF") >= 3 ? b.main : "#FFFFFF", onBox: contrast(b.main, "#FFFFFF") >= 3 ? "#FFFFFF" : "#0E0F13" }, g = y.floor ? backdrop(l, y.floor, id, d, n++, first, y.person !== "hidden") : null;
+    const f = y.floor ?? (K.id !== "toy" ? F.night : { ...F.night, box: contrast(b.main, "#FFFFFF") >= 3 ? b.main : "#FFFFFF", onBox: contrast(b.main, "#FFFFFF") >= 3 ? "#FFFFFF" : "#0E0F13" }), g = y.floor ? backdrop(l, b, y.floor, id, d, n++, first, y.person !== "hidden") : null;
     const part = studioScene(l, b, f, id, y.x, y.lines, ROOM[y.person], y.s, y.e, { logo, photo: y.x.pic ? photos[y.x.pic] : undefined, cast }), out = y.x.full || joined ? [] : [`tl.to("#${id}-box",{opacity:0,duration:.14},${n3(d - 0.16)});`];
     if (y.film3) {
       const t = studioFilmed(l, b, id, y.x, y.lines, y.s, d); files[`${id}.html`] = file(id, l, c, t); hits.push(...t.hits.map((h) => ({ ...h, t: n3(h.t + y.s) })).filter((h) => h.t >= late && h.t < y.e));
@@ -350,7 +351,7 @@ function studioPages(v: Video, b: Brand, L: ReturnType<typeof layout>, logo: str
     else {
       files[`${id}.html`] = file(id, l, c, { ...part, js: [...part.js, ...out] });
       // The colour lies behind the person, a little longer than the scene, so the picture can grow back over it.
-      if (g) { const more = Math.min(0.4, L.length - y.e), G = backdrop(l, y.floor!, `b${i + 1}`, y.e - y.s + more, i, true); files[`b${i + 1}.html`] = file(`b${i + 1}`, l, c, G, G.html); hosts.push(hostOf(`b${i + 1}`, y.s, y.e - y.s + more, 1)); }
+      if (g) { const more = Math.min(0.4, L.length - y.e), G = backdrop(l, b, y.floor!, `b${i + 1}`, y.e - y.s + more, i, true); files[`b${i + 1}.html`] = file(`b${i + 1}`, l, c, G, G.html); hosts.push(hostOf(`b${i + 1}`, y.s, y.e - y.s + more, 1)); }
       if (y.person === "grey") grey.push([y.s, y.e]);
     }
     hits.push(...[...(g?.hits ?? []), ...part.hits].map((x) => ({ ...x, t: n3(x.t + y.s) })).filter((x) => x.t >= late && x.t < y.e)); if (i || !stays) hosts.push(hostOf(id, y.s, Math.min(d, L.length - y.s), 5 + i));
@@ -365,20 +366,20 @@ function studioPages(v: Video, b: Brand, L: ReturnType<typeof layout>, logo: str
   const letters = (t: string) => t.toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? [], bubbled = (y: (typeof list)[number], t: number) => { const line = y.lines.find((k) => t >= k.s - 0.05 && t <= k.e + 0.05); if (!line) return false; const there = new Set(y.x.rows.flatMap((r) => letters(r.text))), all = letters(line.text); return all.length > 0 && all.filter((w) => there.has(w)).length / all.length >= 0.7; };
   const show = G.map((g) => ({ g, y: where((g.s + g.e) / 2) })).filter(({ g, y }) => !(y?.person === "hidden" && (["phrase", "words", "keep"].includes(y.x.kind) || (y.x.kind === "people" && !y.film3 && bubbled(y, (g.s + g.e) / 2)))) && !(bareStart && v.hook && g.e <= hookEnd)), up = (t: string) => { const x = t.replace(/^['"‘“]+|['"’”]+(?=[.,!?]*$)/g, ""); return esc(l.upper ? x.toUpperCase() : x); };
   if (show.length) {
-    files["captions.html"] = file("captions", l, c, { css: studioCaptions(l, b), hits: [], html: show.map(({ g, y }, i) => { const m = g.words.map((w) => w.t).join(" ").length; return `<div class="g${y?.person === "grey" ? " f-grey" : y?.film3 ? ` over f-film${speechIn(y.x, y.lines).some(([p, q]) => (g.s + g.e) / 2 > p && (g.s + g.e) / 2 < q) ? " f-talk" : ""}` : y?.floor ? ` over f-${y.floor.name}` : ""}" id="cap${i + 1}" style="${low(g)}${m > 24 ? `font-size:${Math.max(42, Math.round((62 * 24) / m))}px` : ""}"><span>${g.words.map((w) => (w.key ? `<i>${up(w.t)}</i>` : up(w.t))).join(" ")}</span></div>`; }).join("\n"),
-      js: show.flatMap(({ g, y }, i) => [`tl.set("#cap${i + 1}",{opacity:1},${n3(y && y.s > 0 && g.s - y.s < 0.2 && g.e - g.s > 0.5 ? y.s + 0.22 : g.s)});`, `tl.fromTo("#cap${i + 1}",{y:18,scale:.94},{y:0,scale:1,duration:.12,ease:"power3.out"},${n3(g.s)});`, `tl.set("#cap${i + 1}",{opacity:0,visibility:"hidden"},${n3(g.e)});`]) }); hosts.push(hostOf("captions", 0, L.length, 38, "captions"));
+    files["captions.html"] = file("captions", l, c, { css: studioCaptions(l, b), hits: [], html: show.map(({ g, y }, i) => { const m = g.words.map((w) => w.t).join(" ").length; return `<div class="g${y?.person === "grey" ? " f-grey" : y?.film3 ? ` over f-film${speechIn(y.x, y.lines).some(([p, q]) => (g.s + g.e) / 2 > p && (g.s + g.e) / 2 < q) ? " f-talk" : ""}` : y?.floor ? ` over f-${y.floor.name}` : ""}" id="cap${i + 1}" style="${low(g)}${m > 24 ? `font-size:${Math.max(K.id === "parts" ? 36 : 42, Math.min(K.id === "parts" ? 46 : 54, Math.round(((K.id === "parts" ? 46 : 54) * 28) / m)))}px` : ""}"><span>${g.words.map((w) => (w.key ? `<i>${up(w.t)}</i>` : up(w.t))).join(" ")}</span></div>`; }).join("\n"),
+      js: show.flatMap(({ g, y }, i) => [`tl.set("#cap${i + 1}",{opacity:1},${n3(y && y.s > 0 && g.s - y.s < 0.2 && g.e - g.s > 0.5 ? y.s + 0.22 : g.s)});`, ...K.capIn(`#cap${i + 1}`, n3(g.s)), `tl.set("#cap${i + 1}",{opacity:0,visibility:"hidden"},${n3(g.e)});`]) }); hosts.push(hostOf("captions", 0, L.length, 38, "captions"));
   }
   if (logo) {
     // The logo stays in the corner, except where the scene itself shows it.
-    const gone = list.filter((y) => y.x.kind === "brand"); files["logo.html"] = file("logo", l, c, { css: `.mk0{position:absolute;right:44px;top:92px;padding:16px 22px;border-radius:14px;background:${light ? "rgba(10,14,28,.62)" : "#fff"}}\n.mk0 img{display:block;max-width:250px;max-height:56px}`, html: `<div class="mk0" id="logo-box"><img src="${light || logo}" alt=""></div>`, js: gone.flatMap((y) => [`tl.set("#logo-box",{opacity:0},${n3(y.s)});`, `tl.set("#logo-box",{opacity:1},${n3(y.e)});`]), hits: [] }); hosts.push(hostOf("logo", 0, L.length, 45));
+    const gone = list.filter((y) => y.x.kind === "brand"), own = K.logo(b, !!light); files["logo.html"] = file("logo", l, c, { css: `.mk0{position:absolute;right:44px;top:92px;padding:16px 22px;${own.css}}\n.mk0 img{display:block;max-width:250px;max-height:56px}`, html: `<div class="mk0" id="logo-box"><img src="${own.light ? light : logo}" alt=""></div>`, js: gone.flatMap((y) => [`tl.set("#logo-box",{opacity:0},${n3(y.s)});`, `tl.set("#logo-box",{opacity:1},${n3(y.e)});`]), hits: [] }); hosts.push(hostOf("logo", 0, L.length, 45));
   }
-  const e = studioEnd(l, b, v.ask, logo ? `<img src="${light || logo}" alt=""${light ? "" : ' style="background:#fff;padding:26px 34px;border-radius:20px"'}>` : "", b.name, b.website || (b.handle ? "@" + b.handle : ""));
+  const onLight = K.end.light, plate = onLight ? !!b.logo?.solid : !light, e = studioEnd(l, b, v.ask, logo ? `<img src="${onLight ? logo : light || logo}" alt=""${plate ? ` style="background:#fff;padding:26px 34px;border-radius:${Math.min(20, K.rad)}px"` : ""}>` : "", b.name, b.website || (b.handle ? "@" + b.handle : ""));
   files["end.html"] = file("end", l, c, e); hits.push(...e.hits.map((x) => ({ ...x, t: n3(x.t + L.length) }))); hosts.push(hostOf("end", L.length, END, 50));
   files["index.html"] = rootPage(b, L, l, all, hosts, move);
-  return { files, hits, grey };
+  return { files, hits, grey, moods: list.map((y) => ({ t: n3(y.s), mood: y.x.kind === "brand" ? "brand" : y.x.mood ?? "neutral" })) };
 }
 /** Everything on top of the picture. Pure text in, files out, so it can be checked without making a video. */
-export function pages(v: Video, b: Brand, L: ReturnType<typeof layout>, logo: string, l: Look, photos: Record<string, string> = {}, film: Filmed = { scenes: {}, face: "" }): { files: Record<string, string>; hits: Hit[]; grey?: [number, number][] } {
+export function pages(v: Video, b: Brand, L: ReturnType<typeof layout>, logo: string, l: Look, photos: Record<string, string> = {}, film: Filmed = { scenes: {}, face: "" }): { files: Record<string, string>; hits: Hit[]; grey?: [number, number][]; moods?: { t: number; mood: string }[] } {
   if (l.make === "cards") return studioPages(v, b, L, logo, l, photos, film);
   const all = n3(L.length + END), hosts: string[] = [], files: Record<string, string> = {}, hits: Hit[] = [], c0 = colours(l, b);
   const host = (id: string, s: number, d: number, z: number, kind = "graphics") => hosts.push(`<div id="${id}" data-composition-id="${id}" data-composition-src="compositions/${id}.html" data-start="${n3(s)}" data-duration="${n3(d)}" data-track-index="${z}" data-track-kind="${kind}" data-width="${W}" data-height="${H}" style="z-index:${z}"></div>`);

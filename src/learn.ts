@@ -8,6 +8,7 @@ import { measure, type Facts } from "./measure.ts";
 import { aiOn, explain } from "./ai.ts";
 import { brandOf, closeRefs } from "./brand.ts";
 import { apart, fixLook, startLook, type Look } from "./look.ts";
+import { worldOf } from "./world.ts";
 import type { Playbook, Study } from "./write.ts";
 import * as write from "./write.ts";
 import { better, judge, performText, statsOf, type Perform } from "./perform.ts";
@@ -215,7 +216,7 @@ export function playbookOf(id: number): (Playbook & { id: number; based_on: numb
 /** How this client's videos look: learned from their references, then changed by their own choices, and never the same as another client's. */
 export function lookOf(p: any): Look {
   const others = all("SELECT id FROM profiles WHERE workspace_id=? AND id<? ORDER BY id", p.workspace_id ?? 1, p.id).slice(-8).map((x) => baseLook(x.id));
-  return fixLook({ ...apart(baseLook(p.id), others), ...J(one("SELECT video_look v FROM profiles WHERE id=?", p.id)?.v ?? "", {}) }, p.id);
+  const w = worldOf(p); return { ...fixLook({ ...apart(baseLook(p.id), others), ...J(one("SELECT video_look v FROM profiles WHERE id=?", p.id)?.v ?? "", {}) }, p.id), world: w.id, kind: w.kind };
 }
 const learnedLook = (id: number): Look | null => { const b = one("SELECT data FROM playbooks WHERE profile_id=? ORDER BY id DESC LIMIT 1", id), l = b && J(b.data, {}).look; return l ? fixLook(l, id) : null; };
 const baseLook = (id: number) => learnedLook(id) ?? startLook(id);
