@@ -7,11 +7,12 @@ process.env.CONTENT_HUB_DATA = mkdtempSync(path.join(os.tmpdir(), "world-"));
 const { WORLDS, keepWorld, pickWorld, saveWorld, worldOf, worldsForScreen } = await import("../src/world.ts"), { insert, patch } = await import("../src/db.ts");
 const V = await import("../src/video.ts"), { startLook, partsOf, ideaOf } = await import("../src/look.ts"), { SKINS, skinOf } = await import("../src/skins.ts"), { contrast } = await import("../src/design.ts"), { lookOf } = await import("../src/learn.ts"), { plainCast, saveCast, castOfBrand } = await import("../src/cast.ts");
 
-const TRADE: [string, string][] = [["Perfume shop", "glass"], ["Carton packaging", "fold"], ["Herbal skin care", "grown"], ["Laptop repair service center", "parts"], ["Handmade clothes", "stitch"], ["Coaching classes", "wood"], ["Marketing agency", "toy"], ["Plant-based water bottles", "grown"], ["NGO for girls", "wood"], ["Jewellery", "glass"]];
-test("a brand gets a world that suits its trade", () => { for (const [niche, id] of TRADE) assert.equal(pickWorld({ id: 3, name: "Asha", niche, offers: "" }, []).id, id, niche); });
+const TRADE: [string, string][] = [["Perfume shop", "glass"], ["Carton packaging", "fold"], ["Herbal skin care", "grown"], ["Laptop repair service center", "parts"], ["Handmade clothes", "stitch"], ["Coaching classes", "wood"], ["Marketing agency", "toy"], ["Plant-based water bottles", "grown"], ["NGO for girls", "wood"], ["Jewellery", "glass"]], every = () => true;
+test("a brand gets a world that suits its trade", () => { for (const [niche, id] of TRADE) assert.equal(pickWorld({ id: 3, name: "Asha", niche, offers: "" }, [], every).id, id, niche); });
 test("21 brands never share a world and a variation, also when they sell the same", () => {
-  for (const same of [false, true]) { const used: any[] = []; for (let i = 0; i < 21; i++) used.push(pickWorld({ id: i + 1, name: `B${i}`, niche: same ? "Perfume shop" : TRADE[i % TRADE.length][0], offers: "" }, used)); assert.equal(new Set(used.map((w) => w.id + w.kind)).size, 21); }
-  assert.ok(WORLDS[pickWorld({ id: 99, name: "x" }, Object.keys(WORLDS).flatMap((id) => [0, 1, 2].map((kind) => ({ id, kind })))).id], "more brands than designs still get one");
+  for (const same of [false, true]) { const used: any[] = []; for (let i = 0; i < 21; i++) used.push(pickWorld({ id: i + 1, name: `B${i}`, niche: same ? "Perfume shop" : TRADE[i % TRADE.length][0], offers: "" }, used, every)); assert.equal(new Set(used.map((w) => w.id + w.kind)).size, 21); }
+  assert.ok(WORLDS[pickWorld({ id: 99, name: "x" }, Object.keys(WORLDS).flatMap((id) => [0, 1, 2].map((kind) => ({ id, kind }))), every).id], "more brands than designs still get one");
+  for (const [niche] of TRADE) assert.deepEqual(pickWorld({ id: 5, name: "x", niche }, [], (w: any) => w.id === "toy" && !w.kind), { id: "toy", kind: 0 }, "a world whose people cannot be built is never given away");
 });
 test("a world stays once something is made in it, and an old cast stays in the toy studio", () => {
   const add = (name: string, niche: string) => Number(insert("profiles", { workspace_id: 1, name, niche, kind: "business", color: "#0A7F5A", language: "english", token: name })), a = add("A", ""), old = add("Old", "Perfume shop");

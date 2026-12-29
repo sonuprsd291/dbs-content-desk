@@ -114,4 +114,6 @@ def still(W,s,out):
     clear(); W.start(s); n=len(s["people"]); st=Ch("set"); gap=s.get("gap",getattr(W,"SIDE",1.72))
     for i,o in enumerate(s["people"]):
         x=(i-(n-1)/2)*gap; o=dict(o); o.update(at=(x,0,0),turn=0,n=n,i=i,seed=i*2.1,blinks=[],talk=o.get("talk",[]),keys=[{"t":0,"face":o.get("face_","happy"),"prop":o.get("prop","")}]); o.pop("face",None); o["c"]=W.make("p%d"%i,o["look"],o["at"],0,o["look"].get("size",1)); W.act(o,s.get("t",0),st,s)
-    cam=W.light(s,s["w"],s["h"]); z=s.get("z",1.62); aim(cam,(0,-12,z+.35),(0,0,z),s.get("lens",70)); bpy.context.scene.render.filepath=out; bpy.ops.render.render(write_still=True)
+    cam=W.light(s,s["w"],s["h"]); z,lens=s.get("z",1.62),s.get("lens",70); own=getattr(W,"FRAME",{}).get(("thing" if s["people"][0]["look"].get("body") else s.get("fit"),s.get("kind",0))) if s.get("fit") else None # every world has its own height: where the middle is, and how much is seen
+    if own: z,lens=own[0],432/own[1]
+    aim(cam,(0,-12,z+.35),(0,0,z),lens); bpy.context.scene.render.filepath=out; bpy.ops.render.render(write_still=True)

@@ -1,5 +1,7 @@
 // The world of a brand: what everything in its videos is made of. Characters, sets, movement, letters, cuts and tune all follow it.
-import { all, db, one, patch } from "./db.ts";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { all, db, one, patch, ROOT } from "./db.ts";
 
 export type World = { id: string; kind: number };
 type Card = { name: string; line: string; idea: string; kinds: [string, string, string]; /** Its own idea, where a variation is a look of its own. */ also?: [string, string, string] };
@@ -44,13 +46,17 @@ const TRADES: [RegExp, string][] = [
   [/\bgym\b|fitness|\bsports?\b|workout/gi, "parts2 wood2 toy1"],
   [/marketing|agency|creator|influencer|\bvideos?\b|branding/gi, "toy0 toy1 toy2"],
 ];
+/** The file that builds the people, the places and the light of a world. */
+export const builderOf = (w: World) => (w.id === "toy" ? ["toy", "vinyl", "clay"][w.kind] : w.id);
+/** A brand only gets a world whose people can really be built. */
+export const ready = (w: World) => existsSync(path.join(ROOT, "characters", "worlds", `${builderOf(w)}.py`));
 const read = (s: string): World => ({ id: s.slice(0, -1), kind: Number(s.slice(-1)) }), key = (w: World) => `${w.id}${w.kind}`, ALL = Object.keys(WORLDS).flatMap((id) => [0, 1, 2].map((k) => `${id}${k}`));
 /** The best free world for this brand: one that suits what it sells, and that no other brand has. */
-export function pickWorld(p: { id?: number; name?: string; niche?: string; offers?: string }, others: World[]): World {
+export function pickWorld(p: { id?: number; name?: string; niche?: string; offers?: string }, others: World[], can = ready): World {
   const hits = (t: string | undefined, r: RegExp) => String(t ?? "").match(r)?.length ?? 0;
   const fits = TRADES.map(([r, w], i) => ({ w: w.split(" "), i, n: Math.min(1, hits(p.name, r)) * 5 + Math.min(2, hits(p.niche, r)) * 3 + Math.min(4, hits(p.offers, r)) })).filter((x) => x.n).sort((a, b) => b.n - a.n || a.i - b.i);
-  const taken = new Set(others.map(key)), worlds = new Set(others.map((x) => x.id)), wanted = fits.slice(0, 2).flatMap((x) => x.w), n = Number(p.id) || 1, rest = ALL.map((_, i) => ALL[(i * 4 + n * 5) % ALL.length]);
-  const best = (fits[0]?.w ?? []).find((x) => !worlds.has(read(x).id)) ?? wanted.find((x) => !taken.has(x)) ?? rest.find((x) => !worlds.has(read(x).id)) ?? rest.find((x) => !taken.has(x)) ?? wanted[0] ?? rest[0];
+  const taken = new Set(others.map(key)), worlds = new Set(others.map((x) => x.id)), good = (l: string[]) => l.filter((x) => can(read(x))), wanted = good(fits.slice(0, 2).flatMap((x) => x.w)), n = Number(p.id) || 1, rest = good(ALL.map((_, i) => ALL[(i * 4 + n * 5) % ALL.length]));
+  const best = good(fits[0]?.w ?? []).find((x) => !worlds.has(read(x).id)) ?? wanted.find((x) => !taken.has(x)) ?? rest.find((x) => !worlds.has(read(x).id)) ?? rest.find((x) => !taken.has(x)) ?? wanted[0] ?? rest[0];
   return read(best);
 }
 const own = (p: any): World | null => {
@@ -69,5 +75,5 @@ export function keepWorld(p: any): World { const w = worldOf(p), row = rowOf(Num
 /** For the picker: every world, which one is on, and which brand already uses it. */
 export function worldsForScreen(p: any) {
   const now = worldOf(p), used = othersOf(Number(p.id));
-  return Object.entries(WORLDS).map(([id, w]) => ({ id, name: w.name, line: w.line, on: id === now.id, kinds: w.kinds.map((name, kind) => ({ kind, name, on: id === now.id && kind === now.kind, by: used.find((x) => x.world.id === id && x.world.kind === kind)?.name ?? "" })) }));
+  return Object.entries(WORLDS).map(([id, w]) => ({ id, name: w.name, line: w.line, on: id === now.id, kinds: w.kinds.map((name, kind) => ({ kind, name, on: id === now.id && kind === now.kind, by: used.find((x) => x.world.id === id && x.world.kind === kind)?.name ?? "" })).filter((k) => ready({ id, kind: k.kind })) })).filter((w) => w.kinds.length);
 }
