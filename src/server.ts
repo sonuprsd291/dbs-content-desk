@@ -18,6 +18,7 @@ import * as R from "./reels.ts";
 import * as C from "./content.ts";
 import * as A from "./archive.ts";
 import * as F from "./folders.ts";
+import { addPhoto, otherLists, photoList } from "./photos.ts";
 import * as H from "./hub.ts";
 import { syncAll } from "./link.ts";
 import * as V from "./video.ts";
@@ -119,7 +120,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
   });
   const questions = all("SELECT * FROM questions WHERE profile_id=? AND status='open' ORDER BY source!='day', id", p.id), refs = L.refCards(p.id), reel = open.reel ? one("SELECT * FROM reels WHERE id=? AND profile_id=?", open.reel, p.id) : null, ref = open.ref ? one("SELECT * FROM refs WHERE id=? AND profile_id=? AND archived=''", open.ref, p.id) : null;
   return {
-    profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), profile: { ...p, guide_text: "", guide: p.guide_text.length, done: F.placeOf(p, "done"), trouble: F.folderTrouble() }, questions, refs, brand: await readiness(p), products: productsOf(p.id), plan: await planOf(p),
+    profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), profile: { ...p, guide_text: "", guide: p.guide_text.length, done: F.placeOf(p, "done"), trouble: F.folderTrouble() }, questions, refs, brand: await readiness(p), shoot: await photoList(p), products: productsOf(p.id), plan: await planOf(p),
     like: questions[0] ? closeRefs(p.id, questions[0].text, 1)[0] ?? null : null,
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
@@ -385,6 +386,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   const id = Number(idText);
   if (req.method === "GET") {
     if (what === "state") return json(res, await state(Number(url.searchParams.get("profile")), { reel: Number(url.searchParams.get("reel")) || 0, ref: Number(url.searchParams.get("ref")) || 0 }));
+    if (what === "photolists") return json(res, { lists: otherLists() });
     if (what === "folder") {
       const p = need("profiles", Number(url.searchParams.get("profile")));
       if (idText === "thumb") { const t = await thumb(p, str(url.searchParams.get("f"), 2000)); if (!t) throw new Bad("Not found.", 404); return sendFile(req, res, t, "", "private, max-age=3600"); }
@@ -407,6 +409,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (what === "upload") return json(res, await upload(req, url, need("profiles", Number(url.searchParams.get("profile"))).id));
   if (what === "clip") return json(res, await clipUpload(req, url));
   if (what === "refvideo") return json(res, await refVideo(req, url));
+  if (what === "photo") return json(res, await plain(() => addPhoto(req, need("profiles", Number(url.searchParams.get("profile"))), str(url.searchParams.get("shot"), 100), str(url.searchParams.get("name"), 200))));
   if (what === "brandfile") return json(res, await plain(() => brandFile(req, need("profiles", Number(url.searchParams.get("profile"))), str(url.searchParams.get("kind")), str(url.searchParams.get("name"), 200))));
   const b = await body(req);
   if (what === "profiles" && !idText) return json(res, { id: saveProfile(b) });

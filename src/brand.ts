@@ -139,7 +139,9 @@ export async function thumb(p: any, rel: string) {
   }
   return out;
 }
-const words = (s: string) => new Set(s.toLowerCase().replace(/\.[a-z0-9]+$/, "").split(/[^\p{L}\p{M}]+/u).filter((w) => w.length > 3));
+/** Words that fit any picture say nothing about what is in it. */
+const EMPTY = new Set("with from your this that they them have being beside same close front back together photo photos clips".split(" "));
+const words = (s: string) => new Set(s.toLowerCase().replace(/\.[a-z0-9]+$/, "").split(/[^\p{L}\p{M}]+/u).filter((w) => w.length > 3 && !EMPTY.has(w)));
 /** Picks a photo only when its name or folder says it fits. A wrong photo is worse than none. */
 export async function photosFor(p: any, slides: string[]) {
   const items = (await folder(p)).items.filter((x) => x.type === "photo"), used = new Set<string>(), out: Record<string, string> = {};

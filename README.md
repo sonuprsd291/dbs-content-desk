@@ -26,6 +26,7 @@ Settings has a model for each job; every job starts on Claude Opus 5.6, except c
 | `native/mediakit.swift` | Apple speech recognition and text drawing |
 | `src/measure.ts` | Cuts, sound and pace of a reference video |
 | `src/learn.ts` | References, studies, playbook, own results |
+| `src/photos.ts` | The photos each business should take itself, and saving them under clear names |
 | `src/write.ts` | What Claude is asked for: studies, playbook, hooks, scripts, checks, shots, edits |
 | `src/reels.ts` | A Reel from idea to posted |
 | `src/video.ts` | Edits the filmed clips into a finished Reel |

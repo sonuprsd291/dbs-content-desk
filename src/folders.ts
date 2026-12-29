@@ -20,7 +20,7 @@ export function safeName(s: string, max = 60) {
 const free = (dir: string, name: string, ext = "") => { let f = path.join(dir, name + ext); for (let i = 2; existsSync(f); i++) f = path.join(dir, `${name} ${i}${ext}`); return f; };
 
 /** A copy of the app made for testing keeps the addresses of the real folders. It must never write or delete there. */
-const mine = (f: string) => !process.env.CONTENT_HUB_DATA || f.startsWith(BASE + path.sep);
+export const mine = (f: string) => !process.env.CONTENT_HUB_DATA || f.startsWith(BASE + path.sep);
 
 let trouble = "";
 export const folderTrouble = () => trouble;

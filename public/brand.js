@@ -19,6 +19,27 @@ export function pickFile(c, type) {
   });
 }
 
+const PARTS = [["Photos", (x) => x.kind === "photo"], ["Video clips", (x) => x.kind === "clip" && !x.creative], ["Creative shots", (x) => x.creative]];
+const parts = (items) => PARTS.map(([t, f]) => [t, items.filter(f)]).filter(([, l]) => l.length);
+const asText = (name, items) => `${name}: photos and clips to take\n\n${parts(items).map(([t, l]) => `*${t}*\n${l.map((x, i) => `${i + 1}. ${x.name}\n${x.how}`).join("\n")}`).join("\n\n")}\n\nHold the phone upright, use window light and wipe the lens first. Clips of 5 to 10 seconds.`;
+const copyList = (name, items) => h("button", { className: "btn", type: "button", onclick: act(async () => { await navigator.clipboard.writeText(asText(name, items)); toast("Copied. Paste it in a message."); }) }, "Copy the list");
+let openPart = "Photos";
+/** The photos and clips this business should take itself. Each one is saved under its own name, so videos and posts can find it. */
+function shootCard(c) {
+  const list = c.s.shoot, p = c.s.profile; if (!list) return null;
+  const count = (l) => l.filter((x) => x.files.length).length, more = h("div", { className: "field" });
+  const row = (x) => {
+    const clip = x.kind === "clip", done = x.files.length > 0, label = done ? "Add another" : clip ? "Add clip" : "Add photo";
+    const f = h("input", { type: "file", accept: clip ? "video/*" : "image/*", hidden: true, onchange: act(async () => { const y = f.files[0]; if (!y) return; b.disabled = true; b.textContent = "Saving"; try { await send(`/api/photo?profile=${p.id}&shot=${enc(x.name)}&name=${enc(y.name)}`, y); toast("Saved in your folder."); await c.refresh(true); } finally { b.disabled = false; b.textContent = label; f.value = ""; } }) });
+    const b = h("button", { className: "btn" + (done ? " link" : ""), type: "button", ariaLabel: `${label}: ${x.name}`, disabled: !p.folder, onclick: () => f.click() }, label);
+    return h("div", { className: "row off shoot" }, done ? h("img", { src: thumbUrl(p.id, x.files[0]), alt: "", loading: "lazy" }) : null, h("span", { className: "grow" }, h("b", null, x.name), h("span", { className: "soft small block" }, x.how)), b, f);
+  };
+  return h("section", { className: "card", id: "b-shoot" }, h("div", { className: "row" }, h("h2", { className: "grow" }, "Photos and clips to take"), h("span", { className: count(list) === list.length ? "ok small" : "soft small" }, `${count(list)} of ${list.length} done`)),
+    h("p", { className: "soft" }, "Your own pictures, never stock. Hold the phone upright, use window light and wipe the lens first. Clips of 5 to 10 seconds."),
+    parts(list).map(([t, l]) => h("details", { open: t === openPart, ontoggle: (e) => { if (e.target.open) openPart = t; else if (openPart === t) openPart = ""; } }, h("summary", null, `${t}, ${count(l)} of ${l.length}`), h("div", null, l.map(row)))), h("div", { className: "row" }, copyList(p.name, list)),
+    h("details", { ontoggle: act(async (e) => { if (e.target !== e.currentTarget || !e.target.open || more.firstChild) return; const { lists } = await call("/api/photolists"); more.replaceChildren(...(lists.length ? lists.map((l) => h("details", null, h("summary", null, l.business), h("div", { className: "field" }, parts(l.items).map(([t, m]) => [h("h3", null, t), ...m.map((x) => h("div", null, h("b", null, x.name), h("span", { className: "soft small block" }, x.how)))]), h("div", { className: "row" }, copyList(l.business, l.items))))) : [h("p", { className: "soft" }, "Every list is on its own Brand page.")])); }) }, h("summary", null, "Lists for your other businesses"), more));
+}
+
 let sample = null, sampleFor = 0;
 export function brandView(c) {
   const { s } = c, p = s.profile, id = p.id, step = (k) => s.brand.steps.find((x) => x.key === k);
@@ -50,9 +71,10 @@ export function brandView(c) {
       h("fieldset", { className: "field" }, h("legend", null, "Design style"), h("div", { className: "looks" }, look("bold", "Bold", "Deep colour, big numbers"), look("clean", "Clean", "White, lots of space"), look("photo", "Photo", "Your photos fill the slide"))),
       p.look ? h("div", { className: "field" }, sample ? h("div", { className: "slides" }, sample.files.map((f, i) => h("img", { src: f, alt: `Sample slide ${i + 1}` }))) : null, sample && p.look === "photo" && !sample.photo ? h("p", { className: "warn" }, "Add photos to your folder to see this style properly.") : null, h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: showSample }, sample ? "Make the sample again" : "See a sample"))) : null,
       text("rules", "Design and wording rules", "Example: never use red. Captions in Roman Hindi.", 2)),
-    card("folder", NAMES.folder, "A folder on this Mac. We only read it; nothing in it is changed. Folders named Reference or Storyboard are skipped, so other people's posts and sketches never get into yours.",
+    card("folder", NAMES.folder, "A folder on this Mac. Your files in it are never changed. Folders named Reference or Storyboard are skipped, so other people's posts and sketches never get into yours.",
       p.folder ? h("p", { className: "path" }, p.folder) : null, p.folder ? h("p", null, `${s.brand.photos} photos and ${s.brand.clips} clips`) : null,
       h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { toast("Choose the folder in the Mac window."); const x = await call(`/api/profiles/${id}/folder`, {}); if (!x.cancelled) toast(`Found ${x.photos} photos and ${x.clips} clips.`); await c.refresh(true); }) }, p.folder ? "Change folder" : "Choose folder"), opens("folder", p.folder))),
+    shootCard(c),
     card("refs", `${NAMES.refs}${refs.length ? ` (${refs.length})` : ""}`, "The folder where you save Reels you like. New ones are studied by themselves, and your scripts and editing style learn from them. The videos stay on this computer.",
       p.refs_folder ? h("p", { className: "path" }, p.refs_folder) : null,
       h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { toast("Choose the folder in the Mac window."); const x = await call(`/api/profiles/${id}/refsfolder`, {}); if (!x.cancelled) toast("Saved. New Reels are picked up within a minute."); await c.refresh(true); }) }, p.refs_folder ? "Change folder" : "Choose folder"), h("button", { className: "btn", type: "button", onclick: () => c.go("learn") }, refs.length ? "See what was learned" : "Or paste a link"), opens("refs", p.refs_folder))),

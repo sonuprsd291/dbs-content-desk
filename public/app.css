@@ -30,6 +30,7 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 0; }
 .soft { color: var(--soft); } .small { font-size: var(--t4); } .block { display: block; } .err { color: var(--bad); font-weight: 600; } .ok { color: var(--good); font-weight: 600; }
 .warn { background: var(--todo-soft); color: var(--todo); border-radius: var(--r3); padding: 10px 14px; font-weight: 550; } .row > .warn { padding: 3px 10px; font-size: var(--t4); }
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; } .row > .grow, .use > .grow { flex: 1; min-width: 0; } .row.off { flex-wrap: nowrap; } .row.off .btn { flex: none; }
+.shoot img { width: 44px; height: 58px; object-fit: cover; border-radius: 8px; flex: none; }
 .off { min-height: 44px; padding-top: 12px; border-top: 1px solid var(--line); }
 main { max-width: 720px; margin: 0 auto; padding: 20px 16px 40px; display: grid; gap: 20px; } main > *, .card > * { min-width: 0; }
 .phoneonly { display: block; }
