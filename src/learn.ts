@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS reels (
     add("posts", { archived: text });
     run("UPDATE posts SET archived=?, status=CASE WHEN caption='' AND slides='[]' AND lines='[]' THEN 'plan' ELSE 'check' END WHERE status='dropped'", new Date().toISOString());
   }
+  for (const t of ["reels", "posts"]) add(t, { ad: text }); // the goal, the offer and the words of an ad, or empty for organic content
   for (const t of ["reels", "refs", "profiles"]) add(t, { archived: text }); // when it was archived, or empty
   db.exec("CREATE TABLE IF NOT EXISTS hidden (profile_id INTEGER NOT NULL REFERENCES profiles(id), topic TEXT NOT NULL, PRIMARY KEY (profile_id, topic))"); // ideas put away
   db.exec("CREATE TABLE IF NOT EXISTS ideas (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REFERENCES profiles(id), topic TEXT NOT NULL, why TEXT NOT NULL DEFAULT '', skill_id INTEGER, ref_id INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))"); // asked for on the Ideas page
@@ -222,7 +223,7 @@ const learnedLook = (id: number): Look | null => { const b = one("SELECT data FR
 const baseLook = (id: number) => learnedLook(id) ?? startLook(id);
 /** Your own numbers, compared with your own usual. Needs four posts before it says anything. */
 export function results(id: number) {
-  const rows = all("SELECT r.topic, r.views, r.saves, r.leads, r.script, s.name skill, s.id skill_id FROM reels r LEFT JOIN skills s ON s.id=r.skill_id WHERE r.profile_id=? AND r.stage='posted' AND r.views IS NOT NULL ORDER BY r.views DESC", id);
+  const rows = all("SELECT r.topic, r.views, r.saves, r.leads, r.script, s.name skill, s.id skill_id FROM reels r LEFT JOIN skills s ON s.id=r.skill_id WHERE r.profile_id=? AND r.ad='' AND r.stage='posted' AND r.views IS NOT NULL ORDER BY r.views DESC", id);
   if (rows.length < 4) return { count: rows.length, skills: [], lines: [] as string[] };
   const mid = (a: number[]) => { const b = [...a].sort((x, y) => x - y), n = b.length >> 1; return b.length % 2 ? b[n] : (b[n - 1] + b[n]) / 2; };
   const usual = mid(rows.map((r) => r.views)) || 1, by = new Map<string, number[]>();

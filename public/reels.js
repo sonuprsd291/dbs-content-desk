@@ -1,4 +1,5 @@
 import { BLANK, WORK, act, call, calm, h, icon, mmss, send, toast, usd, useLine, working, plain } from "./common.js";
+import { aboutAd, costText, openingsCard, purpose, runCard, spendField, wordsCard } from "./ads.js";
 import { hideIdea } from "./archive.js";
 import { five } from "./learn.js";
 import { newItem, schedule, sentLine } from "./calendar.js";
@@ -8,9 +9,9 @@ export const day = (d) => new Date(d + "T00:00").toLocaleDateString("en-IN", { w
 const STAGE = { idea: "Idea", scripted: "Script written", approved: "Approved", shot: "Filmed", edited: "Edited", scheduled: "Scheduled", posted: "Posted" };
 const KEYS = Object.keys(STAGE);
 /** The same place has another name when an AI voice speaks. */
-export const nameOf = (r, k = r.stage) => (k === "approved" ? (r.way === "voice" ? "Ready for the voice" : r.way === "film" ? "Ready to film" : "Script approved") : k === "shot" ? (r.way === "voice" ? "Voice ready" : "Filmed") : k === "edited" ? "Video ready" : STAGE[k]);
+export const nameOf = (r, k = r.stage) => (k === "approved" ? (r.way === "voice" ? "Ready for the voice" : r.way === "film" ? "Ready to film" : "Script approved") : k === "shot" ? (r.way === "voice" ? "Voice ready" : "Filmed") : k === "edited" ? "Video ready" : k === "posted" && r.ad ? "Running" : STAGE[k]);
 /** What a person sees as steps, and which one is now. */
-const stepsOf = (r) => ["Script", r.way === "voice" ? "Voice" : r.way === "film" ? "Film" : "Film or voice", "Video", "Post", "Results"];
+const stepsOf = (r) => ["Script", r.way === "voice" ? "Voice" : r.way === "film" ? "Film" : "Film or voice", "Video", r.ad ? "Run" : "Post", "Results"];
 const stepAt = (r) => (r.stage === "posted" ? (r.views == null ? 4 : 5) : canEdit(r) ? 2 : [0, 0, 1, 2, 3, 3][KEYS.indexOf(r.stage)]);
 export const total = (v) => (v?.gates?.length ? { score: v.total ?? v.gates.reduce((a, g) => a + g.score, 0), max: v.total ? 100 : v.gates.reduce((a, g) => a + g.max, 0) } : null);
 // ---------- made with AI, or shot by the person ----------
@@ -81,11 +82,13 @@ export function next(c, r) {
   }
   if (r.stage === "edited" || r.stage === "scheduled") {
     const posted = { text: "I posted it", hint: "Press this when it is live.", tab: "post", run: async () => { part = "results"; await set({ stage: "posted" }, "Posted. Add the views in a few days, so we learn from it.")(); } };
+    if (r.ad) { const live = { text: "It is running", run: async () => { part = "results"; await set({ stage: "posted" }, "Good. Add what it cost in a few days, so the next ads learn from it.")(); } }; return stale ? { ...video, tab: "edit" } : { text: "Download the video", hint: "Watch it first. Then add it with the words below in Meta Ads Manager.", tab: "post", run: async () => { if (!made) return at("post")(); location.href = `/cut/${r.id}/video?dl`; }, also: live }; }
     if (!made) return posted;
     const plan = { text: r.sent ? "Send again" : "Schedule and post", hint: "Watch the video first. Then choose the day and the time.", tab: "post", run: () => schedule(c, `/api/reels/${r.id}/hub`, { date: r.date, time: r.at_time, sent: r.sent }) };
     if (r.video && (c.s.hub.on || c.s.hub.linked) && !stale) return r.sent && !r.sent.full && !r.sent.again ? posted : r.sent ? { ...posted, also: plan } : { ...plan, also: posted };
     return r.video ? { text: "Download the video", hint: "Watch it first. Then download it and post it.", tab: "post", run: async () => { location.href = `/cut/${r.id}/video?dl`; }, also: posted } : { text: "Watch and post it", tab: "post", run: at("post") };
   }
+  if (r.ad && r.views == null) return { text: "Add the results", hint: "Copy the numbers from Ads Manager after a few days. The next ads learn from them.", tab: "results", run: at("results", ".nums input") };
   return r.views == null ? { text: "Add the views", hint: "Copy the numbers from Instagram after a few days. The next scripts learn from them.", tab: "results", run: at("results", ".nums input") } : null;
 }
 
@@ -138,8 +141,9 @@ const refPick = (c, v, on) => h("label", { className: "field" }, h("span", null,
 const pagePick = (c, v, on) => { const all = [...new Set([...c.s.reels, ...c.s.skills].map((x) => x.page).filter(Boolean))]; return all.length ? h("label", { className: "field" }, h("span", null, "Page"), h("select", { onchange: (e) => on(e.target.value) }, h("option", { value: "" }, "Any"), all.map((x) => h("option", { value: x, selected: x === v }, page(x))))) : null; };
 export function newReel(c, from = {}) {
   const v = { topic: "", skill_id: null, ref_id: null, page: "", date: "", notes: "", way: c.s.profile.way, ...from }, topic = h("textarea", { rows: 2, value: v.topic, maxLength: 300, placeholder: "One situation or one claim" });
-  const go = (write) => act(async () => { if (!topic.value.trim()) return topic.focus(); const { ids } = await call(`/api/profiles/${c.s.profile.id}/reels`, { ...v, topic: topic.value, write }); c.dlg().close(); await c.go(`reels/${ids[0]}`, "script"); });
-  c.openDialog(h("h2", null, "New Reel"), h("label", { className: "field" }, h("span", null, "What is it about?"), topic), "way" in from ? null : wayField("newreel", v.way, (k) => { v.way = k; }), formatPick(c, v.skill_id, (x) => { v.skill_id = x; }), refPick(c, v.ref_id, (x) => { v.ref_id = x; }), pagePick(c, v.page, (x) => { v.page = x; }), h("label", { className: "field" }, h("span", null, "Post it on"), h("input", { type: "date", min: today(), value: v.date, onchange: (e) => { v.date = e.target.value; } })), v.notes ? h("p", { className: "soft small" }, v.notes) : null,
+  const goal = purpose(c.s, v.ad, () => {});
+  const go = (write) => act(async () => { if (!topic.value.trim()) return topic.focus(); const { ids } = await call(`/api/profiles/${c.s.profile.id}/reels`, { ...v, topic: topic.value, ad: goal.ad(), write }); c.dlg().close(); await c.go(`reels/${ids[0]}`, "script"); });
+  c.openDialog(h("h2", null, "New Reel"), "ad" in from || "way" in from ? null : h("fieldset", { className: "field" }, h("legend", null, "What is it for?"), goal.pick), h("label", { className: "field" }, h("span", null, "What is it about?"), topic), goal.more, "way" in from ? null : wayField("newreel", v.way, (k) => { v.way = k; }), formatPick(c, v.skill_id, (x) => { v.skill_id = x; }), refPick(c, v.ref_id, (x) => { v.ref_id = x; }), pagePick(c, v.page, (x) => { v.page = x; }), h("label", { className: "field" }, h("span", null, "Post it on"), h("input", { type: "date", min: today(), value: v.date, onchange: (e) => { v.date = e.target.value; } })), v.notes ? h("p", { className: "soft small" }, v.notes) : null,
     c.s.ai ? null : h("p", { className: "soft small" }, "Claude is off, so the script starts as the format's outline for you to fill in."),
     h("div", { className: "row" }, h("button", { className: "btn main", onclick: go(true) }, c.s.ai ? "Write the script" : "Start the script"), h("button", { className: "btn", onclick: go(false) }, "Save as an idea")));
 }
@@ -151,7 +155,7 @@ export function editor(c, id) {
   const can = [true, !!r.script, !!(r.way || r.video), made || KEYS.indexOf(r.stage) >= 4, r.stage === "posted"], named = { score: 0, script: 0, shots: 1, voice: 1, edit: 2, post: 3, details: 3, results: 4 }[part] ?? 0, seen = can[named] ? named : 0;
   if (seen !== named) part = "script"; else if (seen === 1) part = second;
   const has = j?.busy ? [] : [n?.text, n?.also?.text]; // the buttons in the card on top are not shown a second time below it
-  const score = scorePart(c, r, save, !!j?.busy), info = [page(r.page), r.buffer ? "Spare Reel" : r.date ? day(r.date) : "No date", r.script ? stateOf(r) : ""].filter(Boolean).join(", ");
+  const score = scorePart(c, r, save, !!j?.busy), info = [r.ad ? (r.ad.of ? `Reel ad, opening “${r.ad.opening}”` : "Reel ad") : "", page(r.page), r.buffer ? "Spare Reel" : r.date ? day(r.date) : "No date", r.script ? stateOf(r) : ""].filter(Boolean).join(", ");
   const late = made && KEYS.indexOf(r.stage) >= 4 && r.found?.ready;
   return [h("div", { className: "titled" }, h("h2", { className: "open-title" }, plain(r.topic)), h("p", { className: "soft small" }, info)),
     waySet(r) || n?.choose ? null : h("div", { className: "wayrow" }, wayPick("way", r.way, (k, e) => { if (V0) e.target.closest(".seg").querySelector("input").checked = true; void setWay(c, r)(k); }, !!j?.busy)),
@@ -160,9 +164,11 @@ export function editor(c, id) {
         : n ? [n.title ? h("h2", null, n.title) : null, n.wait ? h("p", { className: "busy", role: "status" }, n.wait) : null, n.hint ? h("p", null, n.hint) : null, h("div", { className: "row" }, h("button", { className: n.wait ? "btn" : "btn main", onclick: act(n.run) }, n.text), n.also ? h("button", { className: "btn", onclick: act(n.also.run) }, n.also.text) : null)] : h("p", null, "All steps are done. The next scripts learn from these numbers."),
       late && !j?.busy ? h("div", { className: "note" }, h("span", null, h("b", null, `New in your folder: ${low(r.found.text)}`), h("span", { className: "soft small block" }, r.found.n > 1 ? "They are not in this video yet." : "It is not in this video yet.")), h("button", { className: "btn", onclick: () => c.sure("Make the video again?", "The new files are taken in, and the words and cuts are made new. Your changes to the lines are replaced.", "Make it again", async () => { await call(`/api/reels/${id}/shoot`, { edit: true }); part = "edit"; await c.refresh(true); }) }, r.found.n > 1 ? "Use them" : "Use it")) : null,
       sentLine(r.sent), !s.ai && at < 1 ? h("p", { className: "soft small" }, "Claude is off. Turn it on in Settings to get full scripts, checks and plans written from everything learned.") : null),
-    ...[() => [h("div", { className: `pair${part === "score" ? " score" : ""}` }, h("div", null, scriptPart(c, r, save, !!j?.busy)), h("div", null, score, built(c, r, save)))], () => (second === "voice" ? voicePart : shotsPart)(c, r, save, !!j?.busy, has), () => videoPart(c, r, save, !!j?.busy, has), () => postPart(c, r, save), () => resultsPart(c, r, save)][seen](),
+    ...[() => [h("div", { className: `pair${part === "score" ? " score" : ""}` }, h("div", null, scriptPart(c, r, save, !!j?.busy)), h("div", null, score, built(c, r, save))), r.ad && r.script ? openingsCard(c, "reels", r, firstOf(r)) : null], () => (second === "voice" ? voicePart : shotsPart)(c, r, save, !!j?.busy, has), () => videoPart(c, r, save, !!j?.busy, has), () => [postPart(c, r, save), r.ad ? h("div", { className: "pair" }, h("div", null, runCard(c, r), openingsCard(c, "reels", r, firstOf(r))), h("div", null, wordsCard(c, "reels", r))) : null], () => [resultsPart(c, r, save), r.ad ? openingsCard(c, "reels", r, firstOf(r)) : null]][seen](),
     h("section", { className: "card fold" }, h("details", null, h("summary", null, "Topic, date and notes"), h("div", { className: "field" }, detailsPart(c, r, save))))];
 }
+/** The first words on screen of this ad. */
+const firstOf = (r) => plain(r.ad.opening || (/on screen[^:\n]*:\s*["“]?([^"”\n]+)/i.exec(r.script)?.[1] ?? "").trim());
 /** Its video is there, or was: how it is made is then changed in the details. */
 const waySet = (r) => !!r.video?.at || KEYS.indexOf(r.stage) >= 4;
 /** A sentence that goes on in the middle of another one. */
@@ -194,7 +200,7 @@ function scriptPart(c, r, save, busy) {
     r.script && c.s.ai ? [h("hr"), h("label", { className: "field" }, h("span", null, "Ask for a change"), how), h("label", { className: "row tick" }, keep, h("span", { className: "grow" }, "Remember this for every script")), h("div", { className: "row" }, h("button", { className: "btn", disabled: busy, onclick: act(async () => { if (!how.value.trim()) return how.focus(); how.blur(); await maker(c, r)("change", { how: how.value, remember: keep.checked, script: area.value })(); }) }, "Change it"))] : null)];
 }
 function scorePart(c, r, save, busy) {
-  const v = r.viral, t = total(v), gates = c.s.book?.viral.gates ?? [], make = maker(c, r), yes = new Set(v?.by === "you" ? v.gates.filter((g) => g.score).map((g) => g.name) : []);
+  const v = r.viral, t = total(v), gates = r.gates ?? c.s.book?.viral.gates ?? [], make = maker(c, r), yes = new Set(v?.by === "you" ? v.gates.filter((g) => g.score).map((g) => g.name) : []);
   const own = gates.length ? h("details", { open: !c.s.ai && !v }, h("summary", null, icon("check"), "Score it yourself"), h("div", { className: "field" }, h("p", { className: "soft small" }, "Tick only what is really true."), gates.map((g) => h("label", { className: "row off tick" }, h("input", { type: "checkbox", checked: yes.has(g.name), onchange: (e) => { e.target.checked ? yes.add(g.name) : yes.delete(g.name); } }), h("span", { className: "grow" }, h("b", null, `${g.name} (${g.max})`), h("span", { className: "soft small block" }, g.test)))), h("div", { className: "row" }, h("button", { className: "btn", disabled: !r.script, onclick: act(async () => { await call(`/api/reels/${r.id}/scores`, { yes: [...yes] }); await c.refresh(true); }) }, "Save my score")))) : null;
   return [h("section", { className: "card" }, h("h2", null, "Score"), t ? [h("p", null, h("span", { className: "big" }, t.score), h("span", { className: "soft" }, ` of ${t.max}. ${t.score / t.max >= 0.8 ? "Ready to make." : "Make it at 80 or more."}`)), v.stale ? h("p", { className: "warn" }, "The script changed after this score. Score it again.") : null,
     v.gates.map((g) => h("div", { className: "gate" }, h("div", { className: "row" }, h("b", { className: "grow" }, g.name), h("span", { className: "soft small" }, `${g.score} of ${g.max}`)), h("div", { className: "bar" }, h("i", { style: { width: `${(g.score / g.max) * 100}%` } })), g.fix ? h("p", { className: "small" }, g.fix) : null)),
@@ -265,7 +271,7 @@ function voicePart(c, r, save, busy) {
   const checked = !V0 ? [] : !ck ? [listen("Check every word")] : ck.note ? [h("p", { className: "warn" }, ck.note), listen("Check again")] : !ck.unclear.length ? [h("p", { className: "soft" }, "Every line was heard clearly. The feeling is yours to judge.")]
     : [h("p", { className: "warn" }, ck.unclear.length === 1 ? "One line may be unclear. Listen to it:" : `${ck.unclear.length} lines may be unclear. Listen to them:`), ...ck.unclear.map((x) => h("div", { className: "row off" }, h("span", { className: "grow", style: { overflowWrap: "anywhere" } }, x.text, h("span", { className: "soft small block" }, x.tried ? "Said again twice, still unclear. Change the word." : `Heard: ${x.heard}`)), h("button", { className: "btn", ariaLabel: `Play: ${x.text}`, onclick: () => { player.currentTime = Math.max(0, x.at - 0.1); player.play(); } }, "Play"), h("button", { className: "btn", disabled: busy, ariaLabel: `Say again: ${x.text}`, onclick: act(to({ again: x.n })) }, "Say it again"))), h("p", { className: "soft small" }, "Say it again replaces only that line. If the voice is too fast, choose Calmer.")];
   const voice = h("section", { className: "card", id: "voice" }, h("h2", null, "AI voice"),
-    V0 ? [player, ...checked, h("label", { className: "field" }, h("span", null, "Speed"), h("select", { disabled: busy, onchange: (e) => to({ pace: e.target.value })() }, [V0.voice.pace ? null : h("option", { value: "", selected: true }, "As it was recorded"), ...[["calm", "Calmer"], ["auto", "Like your references"], ["quick", "Quicker"]].map(([k, t]) => h("option", { value: k, selected: V0.voice.pace === k }, t))].filter(Boolean))), h("p", { className: "soft" }, "Turn on Instagram's AI label when you post."), h("details", null, h("summary", null, "Change the words or voice"), h("div", { className: "field" }, maker2))]
+    V0 ? [player, ...checked, h("label", { className: "field" }, h("span", null, "Speed"), h("select", { disabled: busy, onchange: (e) => to({ pace: e.target.value })() }, [V0.voice.pace ? null : h("option", { value: "", selected: true }, "As it was recorded"), ...[["calm", "Calmer"], ["auto", "Like your references"], ["quick", "Quicker"]].map(([k, t]) => h("option", { value: k, selected: V0.voice.pace === k }, t))].filter(Boolean))), h("p", { className: "soft" }, (r.ad ? "Say in Ads Manager that it is made with AI, if it asks." : "Turn on Instagram's AI label when you post.")), h("details", null, h("summary", null, "Change the words or voice"), h("div", { className: "field" }, maker2))]
       : maker2);
   return [voice];
 }
@@ -315,16 +321,16 @@ const saver = (c, r, save) => (k, label, props, fix = (x) => x) => h("label", { 
 function postPart(c, r, save) {
   const v = r.video, f = saver(c, r, save);
   return [h("section", { className: "card two" }, v?.at ? h("video", { className: "player", src: `/cut/${r.id}/video?${v.at}`, poster: `/cut/${r.id}/cover?${v.at}`, controls: true, playsInline: true, preload: "metadata" }) : null,
-    h("div", { className: "field" }, h("h2", null, v?.at ? `Watch it, ${mmss(v.length)}` : "Post it"), v?.stale ? h("p", { className: "warn" }, "Something changed after this video was made. Make it again.") : null, aiOf(v) ? h("p", { className: "soft" }, "Turn on Instagram's AI label when you post.") : null, r.stage === "posted" ? f("url", "Link to the post", { type: "text" }) : f("date", "Post it on", { type: "date" }),
+    h("div", { className: "field" }, h("h2", null, v?.at ? `Watch it, ${mmss(v.length)}` : r.ad ? "The ad" : "Post it"), v?.stale ? h("p", { className: "warn" }, "Something changed after this video was made. Make it again.") : null, aiOf(v) ? h("p", { className: "soft" }, (r.ad ? "Say in Ads Manager that it is made with AI, if it asks." : "Turn on Instagram's AI label when you post.")) : null, r.stage === "posted" ? f("url", "Link to the post", { type: "text" }) : f("date", r.ad ? "Start it on" : "Post it on", { type: "date" }),
       h("div", { className: "row" }, v?.at ? h("a", { className: "btn", href: `/cut/${r.id}/video?dl` }, "Download") : null, v?.at ? h("button", { className: "btn link", onclick: () => { part = "edit"; c.draw(); } }, "Change the video") : null)))];
 }
 function resultsPart(c, r, save) {
   const f = saver(c, r, save), n = (k, t) => f(k, t, { type: "text", inputMode: "numeric" }, (x) => x.replace(/[,\s]/g, ""));
-  return [h("section", { className: "card" }, h("h2", null, "How did it do?"), h("p", { className: "soft" }, "Next scripts and the playbook learn from these numbers."), h("div", { className: "nums" }, n("views", "Views"), n("saves", "Saves"), n("leads", "Enquiries")), f("url", "Link to the post", { type: "text" }))];
+  return [h("section", { className: "card" }, h("h2", null, "How did it do?"), h("p", { className: "soft" }, r.ad ? "The next ads learn from these numbers." : "Next scripts and the playbook learn from these numbers."), h("div", { className: "nums" }, r.ad ? [n("views", "Times shown"), spendField(c, "reels", r)] : [n("views", "Views"), n("saves", "Saves")], n("leads", "Enquiries")), costText(r) ? h("p", null, h("strong", null, costText(r))) : null, r.ad ? null : f("url", "Link to the post", { type: "text" }))];
 }
 function detailsPart(c, r, save) {
   const f = saver(c, r, save);
-  return [f("topic", "What is it about?", { rows: 2 }), f("date", "Post it on", { type: "date" }), pagePick(c, r.page, act2(async (v) => { await save({ page: v }); await c.refresh(true); })),
+  return [f("topic", r.ad ? "Which problem does it start with?" : "What is it about?", { rows: 2 }), r.ad ? aboutAd(c, "reels", r, !!r.script) : null, f("date", r.ad ? "Start it on" : "Post it on", { type: "date" }), pagePick(c, r.page, act2(async (v) => { await save({ page: v }); await c.refresh(true); })),
     h("label", { className: "field" }, h("span", null, "Where it is"), h("select", { onchange: act2(async (e) => { try { await save({ stage: e.target.value }); } finally { await c.refresh(true); } }) }, KEYS.map((k) => h("option", { value: k, selected: k === r.stage }, nameOf(r, k))))),
     r.way && waySet(r) ? h("label", { className: "field" }, h("span", null, "How it is made"), h("select", { onchange: (e) => { const k = e.target.value; e.target.value = r.way; void setWay(c, r)(k); } }, Object.entries(WAY).map(([k, x]) => h("option", { value: k, selected: k === r.way }, x.t)))) : null,
     f("notes", "Notes", { rows: 3 }), h("label", { className: "row tick" }, h("input", { type: "checkbox", checked: !!r.buffer, onchange: act(async (e) => { await save({ buffer: e.target.checked }); await c.refresh(true); }) }), h("span", { className: "grow" }, "Spare Reel, for a day when nothing is ready"))];

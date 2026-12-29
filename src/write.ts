@@ -1,3 +1,4 @@
+import { AD_COPY, AD_GATES, AD_LAYOUT, AD_STORY, CopyOut, adOf, adText } from "./ads.ts";
 import { PROOF } from "./perform.ts";
 import { z } from "zod";
 import { HONEST, about, ask, type Pic } from "./ai.ts";
@@ -207,6 +208,9 @@ const STORY = `A Reel is a story about one person, not an explanation. Someone l
 - One ask at the end, short.
 The person is an example unless the profile gives a real case. Then the script says so in passing, with words like "Let's say", and no number is presented as a real result.
 The story decides the length: usually 45 to 70 seconds, which is 120 to 200 spoken words. 15 to 30 seconds only for a joke or one single moment. This goes before any shorter length in the playbook. Never leave out a part to be shorter, and never fill to be longer. A line with only ... is a short silence: use it once or twice, before the cause and before the ending.`;
+/** An ad is built in another way than a Reel people follow for free. */
+const buildOf = (reel: any) => (adOf(reel) ? `${AD_LAYOUT}\n${AD_STORY}` : `${LAYOUT}\n${STORY}`);
+const askedOf = (reel: any) => { const ad = adOf(reel); return ad ? `\n${adText(ad)}` : ""; };
 /** Asked of every script, also when the playbook has its own checks. */
 export const STAY: Gate[] = [
   { name: "Whole story", max: 15, test: "Read it as a stranger. You can say who the person is, what they wanted, how it came to this, what it cost, what they did about it and how it ended. Name every part that is missing or only hinted at. An opening question that is not answered plainly scores at most 5." },
@@ -216,6 +220,17 @@ export const STAY: Gate[] = [
 ];
 const LAYOUT = `Lay the script out in plain text with these headings, each on its own line: STORY (six short lines, decided before anything else is written: Who: the person and what they want. Pain: the moment it hurts. Could lose: what is at stake. Open question: what the viewer stays to find out. Turn: what the person finds out, and at which second. Worth saving: the checks or steps, and when the viewer will need them), HOOK (the picture in frame one, the words on screen, the first line), SCRIPT (who says what, line by line, with short stage directions in brackets on their own lines. Every spoken line stands on its own line as the speaker, a colon and the words in double quotes, like You: "words". Words on screen are written as On screen: "words"), SOUND (voice, music, effects and silence, with the moment each one changes), SHOT NOTES, CAPTION, CTA, HASHTAGS (at most 3, specific).`;
 const ScriptOut = z.object({ script: z.string() }), ChangeOut = z.object({ changes: z.array(z.object({ from: z.number(), to: z.number(), text: z.string() })) });
+/** An ad: its script, three other openings to test, and the words for Ads Manager. */
+export async function writeAd(p: any, l: Learned, reel: any) {
+  const system = `You write one video ad for Instagram and Facebook, and the words that go with it.
+${AD_LAYOUT}
+${AD_STORY}
+${AD_COPY}
+Where the main reference or the playbook would break this, the ad rules win. Use what they say about opening, visuals, sound and editing. Copy how a reference is built, never what it says.
+${HONEST}\n${DATA_NOTE}`;
+  const r = await ask("script", p.id, system, `${about(p)}\n${lessonText(l, ["voice", "edit"])}${askedOf(reel)}\n<topic>${reel.topic}</topic>\nNotes from the person: ${reel.notes || "none"}`, z.object({ script: z.string(), ...CopyOut }));
+  return { ...r, script: r.script.trim() };
+}
 export async function writeScript(p: any, l: Learned, reel: any, how = "") {
   if (reel.script && how) return changeScript(p, l, reel, how);
   const system = `You write the script for one Reel that this person will film with a phone.
@@ -232,11 +247,10 @@ async function changeScript(p: any, l: Learned, reel: any, how: string) {
   const system = `You change the script for one Reel that this person will film with a phone. Every line of the script has its number and a bar in front.
 changes: only the lines that must be different. from and to: the first and the last line that text takes the place of; the same number for one line. text: the new line or lines, without numbers; empty takes the lines out. To add lines, replace the line before them with itself and the new ones. Two changes never touch the same line.
 Change only what the request asks for. When a change moves something else, such as the times of the parts, a word on screen, a sound, a note or the caption, change that line too, so the whole script still fits together.
-The script keeps this layout. ${LAYOUT}
-${STORY}
+The script keeps this layout. ${buildOf(reel)}
 Follow what the playbook says about opening, storytelling, visuals, sound and editing. Copy how the main reference is built, never what it says.
 ${HONEST}\n${DATA_NOTE}`;
-  const user = `${about(p)}\n${lessonText(l)}\n<reel page="${reel.page || p.name}">\nTopic: ${reel.topic}\nNotes from the person: ${reel.notes || "none"}\n<script>\n${lines.map((x: string, i: number) => `${i + 1}| ${x}`).join("\n")}\n</script>\n</reel>\n<request>${how}</request>`;
+  const user = `${about(p)}\n${lessonText(l)}\n<reel page="${reel.page || p.name}">\nTopic: ${reel.topic}\nNotes from the person: ${reel.notes || "none"}\n<script>\n${lines.map((x: string, i: number) => `${i + 1}| ${x}`).join("\n")}\n</script>\n</reel>${askedOf(reel)}\n<request>${how}</request>`;
   return changeLines(reel.script, (await ask("revise", p.id, system, user, ChangeOut)).changes);
 }
 /** Puts new lines in the place of old ones. Changes that do not fit the script are never half used. */
@@ -249,9 +263,9 @@ export function changeLines(script: string, changes: { from: number; to: number;
 }
 const ViralOut = z.object({ gates: z.array(z.object({ name: z.string(), score: z.number(), fix: z.string() })) });
 export async function viralCheck(p: any, l: Learned, reel: any): Promise<Viral> {
-  const own = (l.book?.viral.gates ?? GATES).map((x) => (x.name.trim().toLowerCase() === "length" ? { ...GATES.find((y) => y.name === "Length")!, max: x.max } : x)), gates = [...own, ...STAY.filter((x) => !own.some((y) => y.name === x.name))];
-  const system = `You check a Reel script strictly, before anyone spends time filming it. Score each check from 0 to its maximum. Most first drafts lose points. fix: the exact change that would win the lost points, naming the line and giving the new words; empty when the score is full. It is a judgement, not a promise of views.\n${DATA_NOTE}`;
-  const r = await ask("check", p.id, system, `${about(p)}\n${lessonText(l)}\n<checks>\n${gates.map((g) => `${g.name} (0 to ${g.max}): ${g.test}`).join("\n")}\n</checks>\n<script topic="${reel.topic}">\n${reel.script}\n</script>`, ViralOut);
+  const own = (l.book?.viral.gates ?? GATES).map((x) => (x.name.trim().toLowerCase() === "length" ? { ...GATES.find((y) => y.name === "Length")!, max: x.max } : x)), ad = !!adOf(reel), gates = ad ? AD_GATES : [...own, ...STAY.filter((x) => !own.some((y) => y.name === x.name))];
+  const system = `You check ${ad ? "the script of a paid video ad" : "a Reel script"} strictly, before anyone spends time filming it. Score each check from 0 to its maximum. Most first drafts lose points. fix: the exact change that would win the lost points, naming the line and giving the new words; empty when the score is full. It is a judgement, not a promise of views.\n${DATA_NOTE}`;
+  const r = await ask("check", p.id, system, `${about(p)}\n${ad ? lessonText(l, ["voice", "edit"]) : lessonText(l)}${askedOf(reel)}\n<checks>\n${gates.map((g) => `${g.name} (0 to ${g.max}): ${g.test}`).join("\n")}\n</checks>\n<script topic="${reel.topic}">\n${reel.script}\n</script>`, ViralOut);
   return { by: "Claude", at: new Date().toISOString(), gates: gates.map((g) => { const low = g.name.toLowerCase(), x = r.gates.find((y) => y.name.trim().toLowerCase() === low) ?? r.gates.find((y) => y.name.toLowerCase().startsWith(low.slice(0, 14))); if (!x) throw new Error("Claude left out a check. Try again."); return { name: g.name, max: g.max, score: Math.min(g.max, Math.max(0, Math.round(x.score))), fix: x.fix }; }) };
 }
 const ShotsOut = z.object({

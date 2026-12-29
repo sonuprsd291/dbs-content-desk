@@ -18,6 +18,7 @@ import { askDay, makeAhead, makeDay, planOf, productsOf, removeProduct, saveProd
 import * as L from "./learn.ts";
 import { PARTS as LOOK, colours, ideaOf, partsOf } from "./look.ts";
 import * as R from "./reels.ts";
+import { AD_GATES, AD_TYPES, GOALS as AD_GOALS, adOf, cleanAd, hasBlank } from "./ads.ts";
 import * as C from "./content.ts";
 import * as A from "./archive.ts";
 import * as F from "./folders.ts";
@@ -107,7 +108,7 @@ async function upload(req: IncomingMessage, url: URL, profileId: number) {
   return { id };
 }
 
-const parsePost = (p: any) => ({ ...p, sent: H.sentOf(p.hub_sent), lines: JSON.parse(p.lines), slides: JSON.parse(p.slides), files: JSON.parse(p.files), photos: JSON.parse(p.photos), warn: p.warn ? p.warn.split("\n") : [] });
+const parsePost = (p: any) => ({ ...p, ad: adOf(p), sent: H.sentOf(p.hub_sent), lines: JSON.parse(p.lines), slides: JSON.parse(p.slides), files: JSON.parse(p.files), photos: JSON.parse(p.photos), warn: p.warn ? p.warn.split("\n") : [] });
 const localDay = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const monday = (d: Date) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 
@@ -115,7 +116,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
   const profiles = all("SELECT * FROM profiles WHERE workspace_id=1 AND archived='' ORDER BY id");
   const p = profiles.find((x) => x.id === profileId) ?? profiles[0];
   if (!p) return { profiles: [], profile: null };
-  const posted = all<{ posted_at: string }>("SELECT posted_at FROM posts WHERE profile_id=? AND status='posted' UNION ALL SELECT posted_at FROM reels WHERE profile_id=? AND stage='posted' AND posted_at IS NOT NULL", p.id, p.id);
+  const posted = all<{ posted_at: string }>("SELECT posted_at FROM posts WHERE profile_id=? AND status='posted' AND ad='' UNION ALL SELECT posted_at FROM reels WHERE profile_id=? AND ad='' AND stage='posted' AND posted_at IS NOT NULL", p.id, p.id);
   const weeks = Array.from({ length: 8 }, (_, i) => {
     const s = monday(new Date()); s.setDate(s.getDate() - 7 * (7 - i));
     const e = new Date(s); e.setDate(e.getDate() + 7);
@@ -129,7 +130,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
     hub: { on: H.hubOn(), linked: !!p.hub_id, look: H.lookOnly(), ...H.hubCalendar(p) }, weeks, themes: goodThemes(p.id), reels: await Promise.all(R.reelCards(p.id).map(async (x) => ({ ...x, found: lies(await found(x)) }))), skills: L.skillsOf(p.id), jobs: L.jobsOf(), results: L.results(p.id),
-    reel: reel ? { ...R.reelFull(reel), found: await found(reel) } : null, ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(),
+    reel: reel ? { ...R.reelFull(reel), ...(reel.ad ? { gates: AD_GATES } : {}), found: await found(reel) } : null, ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(), goals: AD_GOALS,
   };
 }
 /** What lies in the folder of a video the person shoots. */
@@ -158,7 +159,7 @@ function editPost(post: any, b: any) {
   if (b.due !== undefined) { if (b.due && !DATE.test(b.due)) throw new Bad("Choose a date."); o.due = b.due; }
   if (post.status === "plan") {
     if (b.topic !== undefined) { o.topic = str(b.topic, 1300); o.title = o.topic.slice(0, 120); if (!o.topic) throw new Bad("Write the topic first."); }
-    if (b.type !== undefined) { if (!Object.hasOwn(C.TYPES, b.type)) throw new Bad("Unknown kind."); o.type = b.type; }
+    if (b.type !== undefined) { if (!Object.hasOwn(C.TYPES, b.type) || (post.ad && !AD_TYPES.includes(b.type))) throw new Bad("Unknown kind."); o.type = b.type; }
     if (b.status !== undefined) throw new Bad("Write it first.");
   }
   if (Array.isArray(b.lines)) {
@@ -184,13 +185,13 @@ function editPost(post: any, b: any) {
   if (changed) {
     const a = post.answer_id ? one("SELECT * FROM answers WHERE id=?", post.answer_id) : null;
     const m = { ...post, ...o };
-    o.warn = warnings(p, a, m.title, m.caption, [...JSON.parse(m.slides), C.spoken(m.body)]).join("\n");
+    const rest = [...JSON.parse(m.slides), C.spoken(m.body)]; o.warn = (post.ad ? C.adWarn(p, adOf(post), m.title, m.caption, rest) : warnings(p, a, m.title, m.caption, rest)).join("\n");
     o.client_state = ""; o.client_note = ""; // the client approved the old version, not this one
   }
   if (redraw) { o.render = "queued"; o.rev = post.rev + 1; }
   if (b.status !== undefined) {
     if (!["check", "kept", "posted"].includes(b.status)) throw new Bad("Unknown status.");
-    if (["kept", "posted"].includes(b.status) && BLANK.test([o.title ?? post.title, o.caption ?? post.caption, o.slides ?? post.slides, o.body ?? post.body].join(" "))) throw new Bad("Fill in the part marked [ADD] first.");
+    if (["kept", "posted"].includes(b.status) && (hasBlank(adOf(post)) || BLANK.test([o.title ?? post.title, o.caption ?? post.caption, o.slides ?? post.slides, o.body ?? post.body].join(" ")))) throw new Bad("Fill in the part marked [ADD] first.");
     o.status = b.status;
     if (b.status === "posted") o.posted_at = post.posted_at || localDay(new Date());
     else o.posted_at = null;
@@ -237,8 +238,16 @@ async function clientRoutes(req: IncomingMessage, res: ServerResponse, url: URL)
 const DATE = /^\d{4}-\d{2}-\d{2}$/, wayOf = (x: any) => (R.WAYS.includes(x.way) ? x.way as string : undefined);
 /** The last choice in a list is where the next video starts. */
 const lastWay = (p: any, list: { way?: string }[]) => { const x = list.findLast((x) => x.way); if (x) R.choseWay(p.id, x.way!); };
+/** What the person said about a new ad. A mistake in it is shown in plain words. */
+const newAd = (x: any) => { try { return cleanAd(x); } catch (e) { throw new Bad(explain(e)); } };
+/** The words of an ad, another version of it, for a Reel and a post. Answers null when something else was asked. */
+async function adAction(table: "posts" | "reels", row: any, action: string, b: any) {
+  if (action === "ad") { await plain(() => C.editAd(table, row.id, b)); return { ok: true }; }
+  if (action === "opening") return { id: await plain(() => C.otherOpening(table, row.id, Number(b.n))) };
+  return null;
+}
 async function newReels(p: any, b: any) {
-  const list = (Array.isArray(b.list) ? b.list : [b]).slice(0, 20).map((x: any) => ({ topic: str(x.topic, 300), skill_id: Number(x.skill_id) || null, ref_id: Number(x.ref_id) || null, page: str(x.page, 60), date: DATE.test(x.date ?? "") ? x.date : "", notes: str(x.notes, 2000), way: wayOf(x) }));
+  const list = (Array.isArray(b.list) ? b.list : [b]).slice(0, 20).map((x: any) => ({ topic: str(x.topic, 300), skill_id: Number(x.skill_id) || null, ref_id: Number(x.ref_id) || null, page: str(x.page, 60), date: DATE.test(x.date ?? "") ? x.date : "", notes: str(x.notes, 2000), way: wayOf(x), ad: x.ad ? newAd(x.ad) : null }));
   if (!list.length || list.some((x: any) => !x.topic)) throw new Bad("Write the topic first.");
   if (b.write) await mustBeReady(p.id, true);
   const ids = list.map((x: any) => R.addReel(p, x)); lastWay(p, list);
@@ -262,7 +271,7 @@ function schedule(table: "posts" | "reels", row: any, b: any) {
   L.job(key, "Sending it to Marketing Hub", async () => { await C.sendOn(table, row.id, date, time, L.step(key)); patch(table, row.id, table === "reels" ? { date, at_time: time, stage: "scheduled" } : { due: date, at_time: time }); });
 }
 async function editReel(r: any, action: string, b: any) {
-  const id = r.id;
+  const id = r.id, asAd = await adAction("reels", r, action, b); if (asAd) return asAd;
   if (b.script !== undefined) R.save(id, str(b.script, 20000));
   if (action === "video") return editVideo(r, b);
   if (action === "shoot") return editShoot(r, b);
@@ -281,11 +290,12 @@ async function editReel(r: any, action: string, b: any) {
   }
   const cur = R.reelFull(one("SELECT * FROM reels WHERE id=?", id)), o: Record<string, any> = {};
   if (action === "hub") {
+    if (r.ad) throw new Bad("An ad is not posted. It runs in Meta Ads Manager.");
     if (!["edited", "scheduled"].includes(r.stage) || !cur.video?.at) throw new Bad("Make the video first.");
     if (cur.video?.stale) throw new Bad("Make the video again first."); schedule("reels", r, b); return { ok: true };
   }
   if (action === "scores") { // the person's own check
-    const gates = (L.playbookOf(r.profile_id)?.viral.gates ?? GATES).map((g) => ({ name: g.name, max: g.max, score: b.yes?.includes(g.name) ? g.max : 0, fix: b.yes?.includes(g.name) ? "" : g.test }));
+    const gates = (r.ad ? AD_GATES : L.playbookOf(r.profile_id)?.viral.gates ?? GATES).map((g) => ({ name: g.name, max: g.max, score: b.yes?.includes(g.name) ? g.max : 0, fix: b.yes?.includes(g.name) ? "" : g.test }));
     patch("reels", id, { viral: JSON.stringify({ by: "you", at: new Date().toISOString(), gates }) }); return { ok: true };
   }
   if (action === "shot") {
@@ -314,6 +324,7 @@ async function editReel(r: any, action: string, b: any) {
       if (!cur.script) throw new Bad("Write the script first.");
       if (BLANK.test(cur.script)) throw new Bad("Fill in the part marked [ADD] first.");
     }
+    if (b.stage === "posted" && r.ad && hasBlank(adOf(r))) throw new Bad("Fill in the part marked [ADD] in the words of the ad first.");
     if (b.stage === "scheduled" && !(o.date ?? r.date)) throw new Bad("Choose the date first.");
     o.stage = b.stage; o.posted_at = b.stage === "posted" ? r.posted_at || localDay(new Date()) : null;
   }
@@ -489,9 +500,9 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       try { return json(res, { items: await C.planMix(p, types, n, str(b.focus, 300)) }); } catch (e) { throw new Bad(explain(e)); }
     }
     if (action === "items") {
-      const list = (Array.isArray(b.list) ? b.list : []).slice(0, 31).map((x: any) => ({ type: str(x.type, 20), topic: str(x.topic, 300), date: DATE.test(x.date ?? "") ? x.date : "", skill_id: Number(x.skill_id) || null, ref_id: Number(x.ref_id) || null, way: x.type === "reel" ? wayOf(x) : undefined }));
+      const list = (Array.isArray(b.list) ? b.list : []).slice(0, 31).map((x: any) => ({ type: str(x.type, 20), topic: str(x.topic, 300), date: DATE.test(x.date ?? "") ? x.date : "", skill_id: Number(x.skill_id) || null, ref_id: Number(x.ref_id) || null, way: x.type === "reel" ? wayOf(x) : undefined, ad: x.ad ? newAd(x.ad) : null }));
       if (!list.length || list.some((x: any) => !x.topic)) throw new Bad("Write the topic first.");
-      if (list.some((x: any) => x.type !== "reel" && !Object.hasOwn(C.TYPES, x.type))) throw new Bad("Unknown kind.");
+      if (list.some((x: any) => x.type !== "reel" && !Object.hasOwn(C.TYPES, x.type))) throw new Bad("Unknown kind."); if (list.some((x: any) => x.ad && !AD_TYPES.includes(x.type))) throw new Bad("An ad is a Reel, a picture or a carousel.");
       lastWay(p, list); return json(res, { items: C.addItems(p, list) });
     }
     if (action === "late") return json(res, { moved: R.moveLate(id) });
@@ -569,7 +580,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     return json(res, { ok: true });
   }
   if (what === "posts") {
-    const post = need("posts", id);
+    const post = need("posts", id), asAd = await adAction("posts", post, action, b); if (asAd) return json(res, asAd);
     if (action === "redo") {
       if (!post.answer_id) throw new Bad("Archive this post and make it again from the Calendar.");
       if (post.status !== "check") throw new Bad("Only a post you have not kept can be made again.");
@@ -581,7 +592,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       if (L.busy(`post:${id}`)) throw new Bad("It is already being written.");
       if (aiOn()) L.job(`post:${id}`, how ? "Changing the post" : "Writing the post", () => C.writePost(id, how)); else await plain(() => C.writePost(id, how));
     } else if (action === "hub") {
-      if (post.status !== "kept") throw new Bad("Keep the post first."); if (post.type === "video") throw new Bad("Marketing Hub posts to Facebook and Instagram. Upload long videos to YouTube yourself.");
+      if (post.ad) throw new Bad("An ad is not posted. It runs in Meta Ads Manager."); if (post.status !== "kept") throw new Bad("Keep the post first."); if (post.type === "video") throw new Bad("Marketing Hub posts to Facebook and Instagram. Upload long videos to YouTube yourself.");
       if (post.render !== "ready") throw new Bad("Wait until it is made.");
       schedule("posts", post, b);
     }
@@ -643,7 +654,7 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
     if (url.pathname === "/look/gsap.js") return await sendFile(req, res, V.previewFile("gsap.js"));
     const lk = /^\/look\/(\d+)\/(font|[0-3])$/.exec(url.pathname);
     if (lk) { const p = need("profiles", Number(lk[1])); if (lk[2] === "font") return await sendFile(req, res, V.previewFile("font", p)); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); return void res.end(V.preview(p, Number(lk[2]))); }
-    if (["/app.js", "/brand.js", "/plan.js", "/calendar.js", "/desk.js", "/archive.js", "/learn.js", "/reels.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
+    if (["/app.js", "/ads.js", "/brand.js", "/plan.js", "/calendar.js", "/desk.js", "/archive.js", "/learn.js", "/reels.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
     if (/^\/worlds\/[a-z]+\d\.jpg$/.test(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname)); // the pictures of the worlds
     if (url.pathname.startsWith("/cut/")) {
       const [, , rid, k] = url.pathname.split("/"), r = need("reels", Number(rid)); if (!["video", "cover", "voice"].includes(k)) throw new Bad("Not found.", 404);

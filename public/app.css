@@ -202,3 +202,9 @@ div.agenda { grid-template-columns: minmax(0, 1fr) auto; gap: 0; padding: 0; } d
 div.chip { padding: 0; } div.chip .open { display: grid; border: 0; background: none; text-align: left; line-height: inherit; padding: 5px 8px 2px; } div.chip .how { display: flex; flex-wrap: nowrap; justify-content: start; gap: 5px; width: auto; min-height: 26px; padding: 0 8px 4px; border: 0; text-align: left; } div.chip .how > svg.ic { width: 15px; height: 15px; } div.chip .how span { flex: 0 1 auto; order: 0; } div.chip .how span + svg.ic { width: 12px; height: 12px; margin-left: -3px; }
 .bins { display: grid; gap: 12px; } .fold > div > .ref:first-child { border-top: 0; }
 .sums { display: flex; flex-wrap: wrap; gap: 6px 16px; font-weight: 550; } .sums span { display: inline-flex; align-items: center; gap: 6px; } .sums svg.ic { width: 18px; height: 18px; color: var(--soft); }
+
+/* ads */
+.gap { gap: 16px; }
+.adline { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: start; } .adline > .small { grid-column: 1 / -1; } .adline > .small:empty { display: none; } .adline textarea { min-height: 48px; }
+.opening { border-top: 1px solid var(--line); padding: 12px 0; display: grid; gap: 4px; } details.opening { display: block; padding: 4px 0; } details.opening summary > span { min-width: 0; padding: 8px 0; } details.opening[open] > .field { padding-bottom: 12px; }
+.how-to { margin: 0; padding-left: 20px; display: grid; gap: 8px; }

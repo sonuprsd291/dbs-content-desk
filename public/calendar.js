@@ -1,4 +1,5 @@
 import { act, call, h, tabline, toast, working, plain } from "./common.js";
+import { aboutAd, named, purpose } from "./ads.js";
 import { planView } from "./plan.js";
 import { canEdit, newReel, stateOf, sums, today, wayField, wayMark, wayPick } from "./reels.js";
 
@@ -54,8 +55,8 @@ function clientsView(c) {
 function items(c) {
   const { s } = c;
   return [
-    ...s.reels.filter((r) => !r.buffer || r.stage === "posted").map((r) => ({ type: "reel", reel: r, title: plain(r.topic), date: r.stage === "posted" ? r.posted_at : r.date, state: stateOf(r), done: r.stage === "posted", ready: ["edited", "scheduled"].includes(r.stage), sent: r.sent, open: () => c.go(`open/r${r.id}`), move: (date) => call(`/api/reels/${r.id}`, { date }) })),
-    ...s.posts.map((p) => ({ type: p.type, title: p.title, date: p.status === "posted" ? p.posted_at : p.due, state: { plan: s.jobs[`post:${p.id}`]?.busy ? "Being written" : "Planned", check: p.render === "ready" ? "Check it" : p.render === "failed" ? "Could not be made" : "Being made", kept: "Ready", posted: "Posted" }[p.status], done: p.status === "posted", ready: p.status === "kept", sent: p.sent, open: () => c.go(`open/p${p.id}`), move: (due) => call(`/api/posts/${p.id}`, { due }) })),
+    ...s.reels.filter((r) => !r.buffer || r.stage === "posted").map((r) => ({ type: "reel", ad: r.ad, reel: r, title: plain(r.topic), date: r.stage === "posted" ? r.posted_at : r.date, state: stateOf(r), done: r.stage === "posted", ready: ["edited", "scheduled"].includes(r.stage), sent: r.sent, open: () => c.go(`open/r${r.id}`), move: (date) => call(`/api/reels/${r.id}`, { date }) })),
+    ...s.posts.map((p) => ({ type: p.type, ad: p.ad, title: p.title, date: p.status === "posted" ? p.posted_at : p.due, state: { plan: s.jobs[`post:${p.id}`]?.busy ? "Being written" : "Planned", check: p.render === "ready" ? "Check it" : p.render === "failed" ? "Could not be made" : "Being made", kept: "Ready", posted: "Posted" }[p.status], done: p.status === "posted", ready: p.status === "kept", sent: p.sent, open: () => c.go(`open/p${p.id}`), move: (due) => call(`/api/posts/${p.id}`, { due }) })),
     ...s.hub.posts.map((x) => ({ type: "hub", title: x.text || "Post in Marketing Hub", date: x.date, state: `Marketing Hub${x.status ? `, ${x.status.replace(/_/g, " ")}` : ""}`, done: x.status === "published", open: () => c.openDialog(h("h2", null, long(x.date)), h("p", { className: "caption" }, x.text), h("p", { className: "soft" }, "This post lives in Marketing Hub. Change it there."), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.dlg().close() }, "Close"))) })),
   ];
 }
@@ -70,13 +71,13 @@ export function calendarView(c) {
   const mark = (x) => (x.done ? "done" : late(x) ? "late" : x.sent || x.ready ? "ready" : "");
   const start = month + "-01", first = plus(start, -((new Date(start + "T12:00").getDay() + 6) % 7)), cells = Array.from({ length: 42 }, (_, i) => plus(first, i)).filter((d, i, a) => i < 35 || a[35].slice(0, 7) === month);
   const boxed = (cls, x, open) => (x.reel ? h("div", { className: cls }, open("open"), wayMark(c, x.reel)) : open(cls)); // a video also says how it is made
-  const chip = (x) => boxed(`chip k-${x.type} ${mark(x)}`, x, (cls) => h("button", { className: cls, title: `${TYPE[x.type] ?? "Marketing Hub"}: ${x.title}. ${late(x) ? "Late. " : ""}${x.state}`, draggable: !!x.move && !x.done && !x.sent, ondragstart: (e) => { held = x; e.dataTransfer.effectAllowed = "move"; }, onclick: act(x.open) }, h("b", null, TYPE[x.type] ?? "Hub"), h("span", null, x.title)));
+  const chip = (x) => boxed(`chip k-${x.type} ${mark(x)}`, x, (cls) => h("button", { className: cls, title: `${x.ad ? named(TYPE[x.type], x.ad) : TYPE[x.type] ?? "Marketing Hub"}: ${x.title}. ${late(x) ? "Late. " : ""}${x.state}`, draggable: !!x.move && !x.done && !x.sent, ondragstart: (e) => { held = x; e.dataTransfer.effectAllowed = "move"; }, onclick: act(x.open) }, h("b", null, named(TYPE[x.type] ?? "Hub", x.ad)), h("span", null, x.title)));
   const cell = (d) => {
     const el = h("div", { className: `cell${d.slice(0, 7) !== month ? " out" : ""}${d === now ? " today" : ""}`, ondragover: (e) => { if (held && d >= now) { e.preventDefault(); el.classList.add("drop"); } }, ondragleave: () => el.classList.remove("drop"), ondrop: act(async (e) => { e.preventDefault(); const x = held; held = null; if (!x || x.date === d) return c.draw(); await x.move(d); await c.refresh(true); toast(`Moved to ${long(d)}.`, "Undo", act(async () => { await x.move(x.date); await c.refresh(true); })); }) },
       h("button", { className: "num", ariaLabel: `Add something on ${long(d)}`, disabled: d < now, onclick: () => newItem(c, d) }, Number(d.slice(8))), fest.get(d)?.map((x) => h("button", { className: "fest", onclick: () => c.go("plan/days") }, x.name)), (by.get(d) ?? []).map(chip));
     return el;
   };
-  const line = (x) => boxed(`agenda k-${x.type}`, x, (cls) => h("button", { className: cls, onclick: act(x.open) }, h("span", { className: "tag" }, TYPE[x.type] ?? "Hub"), h("span", { className: "grow" }, h("b", null, x.title), h("span", { className: `small block ${late(x) ? "err" : x.done || x.sent || x.ready || (x.reel && canEdit(x.reel)) ? "ok" : "soft"}` }, late(x) ? `Late. ${x.state}` : x.sent && !x.done ? "In Marketing Hub" : x.state))));
+  const line = (x) => boxed(`agenda k-${x.type}`, x, (cls) => h("button", { className: cls, onclick: act(x.open) }, h("span", { className: "tag" }, named(TYPE[x.type] ?? "Hub", x.ad)), h("span", { className: "grow" }, h("b", null, x.title), h("span", { className: `small block ${late(x) ? "err" : x.done || x.sent || x.ready || (x.reel && canEdit(x.reel)) ? "ok" : "soft"}` }, late(x) ? `Late. ${x.state}` : x.sent && !x.done ? "In Marketing Hub" : x.state))));
   const list = [...new Set([...by.keys(), ...fest.keys()])].filter((d) => d.slice(0, 7) === month).sort();
   const jobs = s.posts.filter((p) => s.jobs[`post:${p.id}`]), made = sums(all.filter((x) => x.reel && !x.done && x.date?.slice(0, 7) === month).map((x) => x.reel));
   return [...head,
@@ -90,20 +91,27 @@ export function calendarView(c) {
 }
 let held = null;
 
+const ADS = ["reel", "picture", "carousel"];
 /** Pick the kind, say what it is about, give it a day. */
 export function newItem(c, date = "", from = {}) {
   let type = from.type ?? (from.topic ? "reel" : "carousel"), way = from.way ?? c.s.profile.way; const how = wayField("newitem", way, (k) => { way = k; }), topic = h("textarea", { rows: 2, value: from.topic ?? "", maxLength: 300, placeholder: "One situation or one question your customer has" }), d = h("input", { type: "date", min: today(), value: date });
+  const kinds = Object.entries(TYPE).map(([k, t]) => [k, h("label", null, h("input", { type: "radio", name: "kind", checked: k === type, onchange: () => { type = k; how.hidden = k !== "reel"; } }), h("span", null, h("b", null, t), h("span", { className: "soft small block" }, WHAT[k])))]);
+  // Only a Reel, a picture and a carousel can be an ad.
+  const goal = purpose(c.s, from.ad, (ad) => { for (const [k, e] of kinds) e.hidden = ad && !ADS.includes(k); if (ad && !ADS.includes(type)) { type = "reel"; how.hidden = false; kinds[0][1].querySelector("input").checked = true; } about.textContent = ad ? "Which problem does it start with?" : "What is it about?"; dated.textContent = ad ? "Start it on" : "Post it on"; }), about = h("span", null, from.ad ? "Which problem does it start with?" : "What is it about?"), dated = h("span", null, from.ad ? "Start it on" : "Post it on");
+  if (from.ad) for (const [k, e] of kinds) e.hidden = !ADS.includes(k);
   const save = (write) => act(async () => {
     if (!topic.value.trim()) return topic.focus();
+    const ad = goal.ad();
+    if (type === "reel" && ad && write) { const { ids } = await call(`/api/profiles/${c.s.profile.id}/reels`, { ...from, topic: topic.value, date: d.value, way, ad, write }); if (d.value) month = d.value.slice(0, 7); c.dlg().close(); return c.go(`open/r${ids[0]}`); }
     if (type === "reel" && write) { c.dlg().close(); return newReel(c, { ...from, topic: topic.value, date: d.value, way }); }
-    if (type === "reel") { await call(`/api/profiles/${c.s.profile.id}/reels`, { ...from, topic: topic.value, date: d.value, way }); if (d.value) month = d.value.slice(0, 7); c.dlg().close(); await c.refresh(true); return toast(d.value ? "Added to your calendar." : "Saved in Write. It has no date yet."); }
-    const { items: [x] } = await call(`/api/profiles/${c.s.profile.id}/items`, { list: [{ type, topic: topic.value, date: d.value }] });
+    if (type === "reel") { await call(`/api/profiles/${c.s.profile.id}/reels`, { ...from, topic: topic.value, date: d.value, way, ad }); if (d.value) month = d.value.slice(0, 7); c.dlg().close(); await c.refresh(true); return toast(d.value ? "Added to your calendar." : "Saved in Write. It has no date yet."); }
+    const { items: [x] } = await call(`/api/profiles/${c.s.profile.id}/items`, { list: [{ type, topic: topic.value, date: d.value, ad }] });
     if (d.value) month = d.value.slice(0, 7);
     try { if (write) await call(`/api/posts/${x.id}/write`, {}); } finally { c.dlg().close(); if (write) await c.go(`open/p${x.id}`); else await c.refresh(true); }
     if (!write) toast("Added to your calendar.");
   });
-  c.openDialog(h("h2", null, "New content"), h("fieldset", { className: "field" }, h("legend", null, "What kind?"), h("div", { className: "kinds" }, Object.entries(TYPE).map(([k, t]) => h("label", null, h("input", { type: "radio", name: "kind", checked: k === type, onchange: () => { type = k; how.hidden = k !== "reel"; } }), h("span", null, h("b", null, t), h("span", { className: "soft small block" }, WHAT[k])))))), how,
-    h("label", { className: "field" }, h("span", null, "What is it about?"), topic), h("label", { className: "field" }, h("span", null, "Post it on"), d),
+  c.openDialog(h("h2", null, "New content"), h("fieldset", { className: "field" }, h("legend", null, "What is it for?"), goal.pick), h("fieldset", { className: "field" }, h("legend", null, "What kind?"), h("div", { className: "kinds" }, kinds.map((x) => x[1]))), how,
+    h("label", { className: "field" }, about, topic), goal.more, h("label", { className: "field" }, dated, d),
     h("div", { className: "row" }, h("button", { className: "btn main", onclick: save(true) }, c.s.ai ? "Write it" : "Start it"), h("button", { className: "btn", onclick: save(false) }, "Only plan it")));
   how.hidden = type !== "reel";
 }
@@ -111,7 +119,7 @@ export function newItem(c, date = "", from = {}) {
 export function planForm(c, p) {
   const f = {}, url = `/api/posts/${p.id}`, save = () => call(url, { due: f.date.value, topic: f.topic.value, type: f.type.value });
   if (c.s.jobs[`post:${p.id}`]?.busy) return h("section", { className: "card" }, h("h2", null, p.title), working(c, `post:${p.id}`));
-  return h("section", { className: "card" }, h("h2", null, p.title), working(c, `post:${p.id}`), h("label", { className: "field" }, h("span", null, "What is it about?"), (f.topic = h("textarea", { rows: 3, maxLength: 300, value: p.topic || p.title }))), h("div", { className: "two-in" }, h("label", { className: "field" }, h("span", null, "What kind?"), (f.type = h("select", null, Object.entries(TYPE).filter(([k]) => k !== "reel").map(([k, t]) => h("option", { value: k, selected: k === p.type }, t))))), h("label", { className: "field" }, h("span", null, "Post it on"), (f.date = h("input", { type: "date", value: p.due })))),
+  return h("section", { className: "card" }, h("h2", null, p.title), working(c, `post:${p.id}`), h("label", { className: "field" }, h("span", null, "What is it about?"), (f.topic = h("textarea", { rows: 3, maxLength: 300, value: p.topic || p.title }))), h("div", { className: "two-in" }, h("label", { className: "field" }, h("span", null, "What kind?"), (f.type = h("select", null, Object.entries(TYPE).filter(([k]) => k !== "reel" && (!p.ad || ADS.includes(k))).map(([k, t]) => h("option", { value: k, selected: k === p.type }, t))))), h("label", { className: "field" }, h("span", null, p.ad ? "Start it on" : "Post it on"), (f.date = h("input", { type: "date", value: p.due })))), p.ad ? aboutAd(c, "posts", p) : null,
     h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(async () => { await save(); await call(url + "/write", {}); await c.refresh(true); }) }, c.s.ai ? "Write it" : "Start it"), h("button", { className: "btn", onclick: act(async () => { await save(); await c.refresh(true); toast("Saved."); }) }, "Save")));
 }
 /** Fills the coming weeks with a mix. Nothing is written or made until it is asked for. */

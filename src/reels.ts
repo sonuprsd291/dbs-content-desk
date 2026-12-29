@@ -1,4 +1,5 @@
 import { all, db, insert, one, patch, run, spentOn } from "./db.ts";
+import { adOf, adResults, cleanAd, plainAdScript, plainCopy, type Ad } from "./ads.ts";
 import { BLANK } from "./cut.ts";
 import { aiOn } from "./ai.ts";
 import { learned, playbookOf, refFull, skillsOf, performOf } from "./learn.ts";
@@ -19,8 +20,8 @@ if (!all("PRAGMA table_info(profiles)").some((x) => x.name === "way")) {
 export const choseWay = (profileId: number, way: string) => { if (WAYS.includes(way as any)) patch("profiles", profileId, { way }); };
 const J = (v: string, d: any) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
 const day = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-export type Reel = { id: number; profile_id: number; topic: string; script: string; notes: string; stage: string; way: string; page: string; date: string; skill_id: number | null; ref_id: number | null; edit: string; at_time: string; sent: any; buffer: number; url: string; posted_at: string | null; views: number | null; saves: number | null; leads: number | null; viral: Viral | null; shots: Shots | null; video: ReturnType<typeof forScreen>; voiceStart: ReturnType<typeof voiceStart> };
-export const reelFull = (r: any): Reel => ({ ...r, sent: J(r.hub_sent, null), viral: J(r.viral, null) as Viral | null, shots: fullPlan(J(r.shots, null)), video: forScreen(videoOf(r)), voiceStart: voiceStart(r), spent: spentOn(r.id) });
+export type Reel = { id: number; profile_id: number; topic: string; script: string; notes: string; stage: string; way: string; page: string; date: string; skill_id: number | null; ref_id: number | null; edit: string; at_time: string; sent: any; buffer: number; url: string; posted_at: string | null; views: number | null; saves: number | null; leads: number | null; viral: Viral | null; shots: Shots | null; video: ReturnType<typeof forScreen>; voiceStart: ReturnType<typeof voiceStart>; ad: Ad | null };
+export const reelFull = (r: any): Reel => ({ ...r, ad: adOf(r), sent: J(r.hub_sent, null), viral: J(r.viral, null) as Viral | null, shots: fullPlan(J(r.shots, null)), video: forScreen(videoOf(r)), voiceStart: voiceStart(r), spent: spentOn(r.id) });
 
 /** Where a Reel stands after its voice, clips or video changed. A finished video is ready to post; a changed one has to be made again. */
 export function settled(stage: string, x: { voice: boolean; clips: number; made: boolean }): string {
@@ -45,13 +46,13 @@ export function settleOld() {
 export function reelCards(profileId: number) {
   return all("SELECT * FROM reels WHERE profile_id=? AND archived='' ORDER BY date='', date, id", profileId).map((r) => {
     const f = reelFull(r), n = f.shots?.shots ?? [];
-    return { id: r.id, topic: r.topic, page: r.page, date: r.date, stage: r.stage, way: r.way, sent: J(r.hub_sent, null), at_time: r.at_time, buffer: r.buffer, skill_id: r.skill_id, ref_id: r.ref_id, script: !!r.script, blank: BLANK.test(r.script), edit: !!r.edit, clips: f.video?.clips.length ?? 0, made: !!f.video?.at, stale: !!f.video?.stale, fixed: !!f.video?.at || !!aiVoice(f.video), unclear: f.video?.clips.find((c) => c.voice)?.voice?.check?.unclear.length ?? 0, viral: f.viral, shots: n.length, done: n.filter((x) => x.done).length, url: r.url, posted_at: r.posted_at, views: r.views, saves: r.saves, leads: r.leads };
+    return { id: r.id, topic: r.topic, ad: f.ad && { goal: f.ad.goal, spend: f.ad.spend, of: f.ad.of, opening: f.ad.opening }, page: r.page, date: r.date, stage: r.stage, way: r.way, sent: J(r.hub_sent, null), at_time: r.at_time, buffer: r.buffer, skill_id: r.skill_id, ref_id: r.ref_id, script: !!r.script, blank: BLANK.test(r.script), edit: !!r.edit, clips: f.video?.clips.length ?? 0, made: !!f.video?.at, stale: !!f.video?.stale, fixed: !!f.video?.at || !!aiVoice(f.video), unclear: f.video?.clips.find((c) => c.voice)?.voice?.check?.unclear.length ?? 0, viral: f.viral, shots: n.length, done: n.filter((x) => x.done).length, url: r.url, posted_at: r.posted_at, views: r.views, saves: r.saves, leads: r.leads };
   });
 }
-export function addReel(p: any, b: { topic: string; skill_id?: number | null; ref_id?: number | null; page?: string; date?: string; notes?: string; way?: string }) {
+export function addReel(p: any, b: { topic: string; skill_id?: number | null; ref_id?: number | null; page?: string; date?: string; notes?: string; way?: string; ad?: Ad | null }) {
   const s = b.skill_id ? skillsOf(p.id).find((x) => x.id === b.skill_id) : null;
   const ref = b.ref_id ? one("SELECT id FROM refs WHERE id=? AND profile_id=?", b.ref_id, p.id) : s?.refs[0] ? one("SELECT id FROM refs WHERE id=? AND profile_id=?", s.refs[0], p.id) : null;
-  return insert("reels", { profile_id: p.id, topic: b.topic, skill_id: s?.id ?? null, ref_id: ref?.id ?? null, page: b.page || s?.page || "", date: b.date ?? "", notes: b.notes ?? "", way: b.way ?? one("SELECT way FROM profiles WHERE id=?", p.id)?.way ?? "" });
+  return insert("reels", { profile_id: p.id, topic: b.topic, skill_id: s?.id ?? null, ref_id: ref?.id ?? null, page: b.page || s?.page || "", date: b.date ?? "", notes: b.notes ?? "", ad: b.ad ? JSON.stringify(b.ad) : "", way: b.way ?? one("SELECT way FROM profiles WHERE id=?", p.id)?.way ?? "" });
 }
 /** Late Reels get the next free days, one a day, in their old order. */
 export function moveLate(profileId: number) {
@@ -88,15 +89,17 @@ export async function doStep(id: number, step: Step, how = "") {
   const skill = skillsOf(p.id).find((s) => s.id === reel.skill_id) ?? null;
   if (!aiOn()) {
     const row = reel.ref_id ? one("SELECT * FROM refs WHERE id=?", reel.ref_id) : null, ref = row && refFull(row);
-    if (step === "script") save(id, plainScript(reel, skill, ref));
+    if (step === "script" && reel.ad) { save(id, plainAdScript(reel.ad, reel.topic)); keepCopy(id, plainCopy(reel.ad, reel.topic, true)); }
+    else if (step === "script") save(id, plainScript(reel, skill, ref));
     else if (step === "shots") patch("reels", id, { shots: JSON.stringify(plainShots(skill)) });
     else if (step === "edit") patch("reels", id, { edit: plainEdit(reel, skill, ref, playbookOf(p.id)) });
     else throw new Error("This needs Claude. Turn it on in Settings.");
     return;
   }
-  const l = learned(p, reel.topic, reel.skill_id, reel.ref_id);
+  const l = learned(p, reel.topic, reel.skill_id, reel.ref_id); if (reel.ad) l.results = adResults(p.id); // paid views say nothing about free ones, and the other way round
   const keep = <T>(v: T) => { if (one("SELECT script FROM reels WHERE id=?", id)?.script !== reel.script) throw new Error("The script changed while this was being made. Press it again."); return v; };
-  if (step === "script") save(id, keep(await write.writeScript(p, l, { ...reel, script: "" })));
+  if (step === "script" && reel.ad) { const r = keep(await write.writeAd(p, l, reel)); save(id, r.script); keepCopy(id, r); }
+  else if (step === "script") save(id, keep(await write.writeScript(p, l, { ...reel, script: "" })));
   else if (step === "change") save(id, keep(await write.writeScript(p, l, reel, how)));
   else if (step === "check") { const v = await write.viralCheck(p, l, reel); patch("reels", id, { viral: JSON.stringify(keep(v)) }); }
   else if (step === "fix") {
@@ -109,6 +112,8 @@ export async function doStep(id: number, step: Step, how = "") {
   else if (step === "shots") patch("reels", id, { shots: JSON.stringify(keep(await write.planShots(p, l, reel))) });
   else patch("reels", id, { edit: keep(await write.planEdit(p, l, reel)) });
 }
+/** The words for Ads Manager, and the openings to test. */
+const keepCopy = (id: number, copy: object) => { const ad = adOf(one("SELECT ad FROM reels WHERE id=?", id)); if (ad) patch("reels", id, { ad: JSON.stringify(cleanAd(copy, ad)) }); };
 /** A new script makes the old score out of date. An idea with a script moves one stage on. */
 export function save(id: number, script: string) {
   const r = reelFull(one("SELECT * FROM reels WHERE id=?", id));
