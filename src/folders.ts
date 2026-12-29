@@ -134,7 +134,7 @@ export async function filesIn(dir: string, deep = 5, out: Seen[] = []): Promise<
 /** Finder gives a file this birthday while it is still copying it. */
 const COPYING = 443779200000;
 /** Nobody is writing in it: no file was changed in these seconds. */
-export const still = (x: Seen, seconds: number, now = Date.now()) => x.s.birthtimeMs !== COPYING && !(x.s.ctimeMs > now - seconds * 1000 && x.s.ctimeMs <= now);
+export const still = (x: Seen, seconds: number, now = Date.now()) => x.s.birthtimeMs !== COPYING && !(x.s.ctimeMs > now - seconds * 1000 && x.s.ctimeMs <= now + 2000); // the clock of the disk may be a moment ahead
 
 /** Where the folder is now. One the person renamed is still found, and keeps their name. */
 async function whereNow(x: Shoot): Promise<Shoot | null> {

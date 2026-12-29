@@ -10,7 +10,8 @@ import { aiOn, checkAI, explain, keyEnd, refreshModels, removeKey, saveKey } fro
 import * as M from "./models.ts";
 import { MEDIA, ROOT, all, insert, one, patch, run, setSetting, setting } from "./db.ts";
 import { PICS, castForScreen, castOfBrand, saveCast } from "./cast.ts";
-import { canFilm, makeCast } from "./film.ts";
+import { canFilm, makeCast, moveTo } from "./film.ts";
+import { WORLDS, ready as worldReady, worldsForScreen } from "./world.ts";
 import { BRAND, brandFile, brandOf, closeRefs, folder, folderFile, isBrandFile, makeSample, readiness, saveBrand, saveRef, setFolder, thumb } from "./brand.ts";
 import * as media from "./media.ts";
 import { askDay, makeAhead, makeDay, planOf, productsOf, removeProduct, saveProduct, setDay } from "./plan.ts";
@@ -123,7 +124,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
   });
   const questions = all("SELECT * FROM questions WHERE profile_id=? AND status='open' ORDER BY source!='day', id", p.id), refs = L.refCards(p.id), reel = open.reel ? one("SELECT * FROM reels WHERE id=? AND profile_id=?", open.reel, p.id) : null, ref = open.ref ? one("SELECT * FROM refs WHERE id=? AND profile_id=? AND archived=''", open.ref, p.id) : null;
   return {
-    profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), cast: castForScreen(p), canFilm: canFilm(), profile: { ...p, characters: "", guide_text: "", guide: p.guide_text.length, done: F.placeOf(p, "done"), trouble: F.folderTrouble() }, questions, refs, brand: await readiness(p), shoot: await photoList(p), products: productsOf(p.id), plan: await planOf(p),
+    profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), cast: castForScreen(p), worlds: worldsForScreen(p), canFilm: canFilm(), profile: { ...p, characters: "", guide_text: "", guide: p.guide_text.length, done: F.placeOf(p, "done"), trouble: F.folderTrouble() }, questions, refs, brand: await readiness(p), shoot: await photoList(p), products: productsOf(p.id), plan: await planOf(p),
     like: questions[0] ? closeRefs(p.id, questions[0].text, 1)[0] ?? null : null,
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
@@ -346,6 +347,11 @@ async function editVideo(r: any, b: any) {
   if (b.dropClip) { if (V.isVoice(id, Number(b.dropClip))) { patch("reels", id, { way: "film" }); R.choseWay(r.profile_id, "film"); } await V.dropClip(id, Number(b.dropClip)); R.settle(id); await F.keepShoot(id); return { ok: true }; }
   if (b.putBack) { await V.putBack(id, Number(b.putBack)); R.settle(id); return { ok: true }; }
   if (b.dropMusic) { await V.dropMusic(id); R.settle(id); return { ok: true }; }
+  if (typeof b.tune === "boolean") {
+    // Only the sound changes, so a finished video is made again by itself, without Claude.
+    const was = V.videoOf(r); if (!was) throw new Bad("Add your clips or a voice first."); V.setTune(id, b.tune);
+    if (was.at && !was.stale) L.job(key, "Making the video again", then(() => V.finish(id, undefined, undefined, L.step(key)))); return { ok: true };
+  }
   if (b.voice) {
     await mustBeReady(r.profile_id, true);
     const text = str(b.voice.text, 3000), name = str(b.voice.name, 60), api = str(b.voice.api, 20);
@@ -469,6 +475,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       const now = castOfBrand(p); if (typeof b.off === "boolean") { if (now) saveCast(id, { ...now, off: b.off }, now.by ?? "", now.at); return json(res, { ok: true }); }
       if (!canFilm()) throw new Bad("The 3D characters need Blender. It is free, from blender.org.");
       L.job(`cast:${id}`, "Making your characters", () => makeCast(p, brandOf(p), str(b.wish, 600))); return json(res, { ok: true });
+    }
+    if (action === "world") {
+      const w = { id: str(b.id, 20), kind: Math.round(Number(b.kind)) }; if (!Object.hasOwn(WORLDS, w.id) || ![0, 1, 2].includes(w.kind) || !worldReady(w)) throw new Bad("That world was not found.");
+      const by = worldsForScreen(p).find((x) => x.id === w.id)?.kinds.find((x) => x.kind === w.kind)?.by; if (by) throw new Bad(`${by} already uses this one. Choose another, so every brand stays unique.`);
+      L.job(`cast:${id}`, "Making your characters in the new world", () => moveTo(p, brandOf(p), w)); return json(res, { ok: true });
     }
     if (action === "lessons") { const text = str(b.text, 400); if (!text) throw new Bad("Write the rule first."); insert("lessons", { profile_id: id, text }); return json(res, { ok: true }); }
     if (action === "reels") return json(res, await plain(() => newReels(p, b)));

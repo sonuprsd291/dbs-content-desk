@@ -100,7 +100,7 @@ export async function folder(p: any, fresh = false): Promise<{ items: Item[]; er
     for (const e of await readdir(dir, { withFileTypes: true })) {
       if (++looked > 20_000 || items.length >= 3000) return;
       if (SKIP.test(e.name) || e.isSymbolicLink()) continue;
-      const f = path.join(dir, e.name); if (e.name === "Finished" && path.dirname(dir) === BASE) continue; // posts that are already made
+      const f = path.join(dir, e.name); if ((e.name === "Finished" || e.name === "Shoot") && path.dirname(dir) === BASE) continue; // posts that are already made, and clips for one video only
       if (e.isDirectory()) { if (deep < 6) await walk(f, deep + 1).catch(() => {}); continue; }
       const type = PHOTO.test(e.name) ? "photo" : CLIP.test(e.name) ? "clip" : null;
       if (type) items.push({ path: path.relative(p.folder, f), type, at: (await stat(f)).mtimeMs });

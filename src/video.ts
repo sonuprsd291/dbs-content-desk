@@ -119,7 +119,7 @@ export function plainPlan(v: Video, p: any, reel: any) {
   const hook = /words on screen:\s*(.+)/i.exec(reel.script)?.[1] ?? /on screen[^:\n]*:\s*(.+)/i.exec(reel.script)?.[1] ?? reel.topic;
   const pics = voiceOf(v) ? v.clips.filter((c) => !c.voice) : [], n = heardIn(v).reduce((a, c) => a + linesOf(c).length, 0);
   v.items = heardIn(v).flatMap((c) => linesOf(c).map((l, i) => ({ id: `${c.id}-${i}`, text: l.text, key: l.text ? keyWord(l.text) : "", zoom: (!i ? "none" : i % 4 === 2 ? "punch" : "none") as Item["zoom"], cover: pics.length ? pics[Math.floor((i * Math.max(pics.length, Math.ceil(n / 3))) / n) % pics.length].id : null })));
-  Object.assign(v, { hook: BLANK.test(hook) ? reel.topic : hook.trim().slice(0, 90), hookUntil: "", scenes: [], ask: askOf(p), note: voiceOf(v) ? "Your clips are shown in the order you added them, over the AI voice." : `Pauses${v.clips.some((c) => c.tidy) ? " and small mistakes" : ""} are cut and captions are added. Every line you said is still in.`, by: "rules" });
+  Object.assign(v, { hook: BLANK.test(hook) ? reel.topic : hook.trim().slice(0, 90), hookUntil: "", scenes: [], ask: askOf(p), note: voiceOf(v) ? `Your clips are shown in the order you added them, over ${voiceOf(v)!.voice!.api === "own" ? "your" : "the AI"} voice.` : `Pauses${v.clips.some((c) => c.tidy) ? " and small mistakes" : ""} are cut and captions are added. Every line you said is still in.`, by: "rules" });
 }
 
 // ---------- Claude as the editor ----------
@@ -195,7 +195,7 @@ text: what was said, spelled correctly for captions. Speech-to-text mishears Hin
 key: the one word of the line that carries it, copied from text, or empty. Not on every line.
 zoom: punch is a hard cut closer, for the strongest words, at most one in three lines. push is a slow move in, for a line that builds up. Otherwise none.
 cover: the number of a clip without speech to show over this line while the voice goes on, when it shows what is being said; otherwise null. A clip without speech can also be its own line, when silence or its own sound tells the story.
-${voiceOf(v) ? `This video has an AI voice that reads the script. Keep every voice line, in order, with its text unchanged. The other clips are only pictures without sound: give every line a cover when there are clips, change the picture about every 2 to 4 seconds, and choose by file name, by what is said in the clip and by the script's shots. You cannot see the clips, so do not claim you did.
+${voiceOf(v) ? `${voiceOf(v)!.voice!.api === "own" ? "The person recorded their own voice for this video. Call it their voice, never an AI voice." : "This video has an AI voice that reads the script."} Keep every voice line, in order, with its text unchanged. The other clips are only pictures without sound: give every line a cover when there are clips, change the picture about every 2 to 4 seconds, and choose by file name, by what is said in the clip and by the script's shots. You cannot see the clips, so do not claim you did.
 ${!kit && v.clips.some((c) => c.voice?.cast) ? PEOPLE : ""}` : ""}hook: words on screen from the first frame. At most 7 words, readable in 2 seconds, true to the video.
 hook_until: the id of the last line it stays on screen for. Use the edit plan; without one, about the first 3 seconds.
 ${kit ? KIT((castOfBrand(p)?.people ?? []).map((m) => `${m.name}${m.woman ? " (woman)" : ""}, ${m.role}`).join("; "), ownPics, filmed) : `${DRAW}\nmood: always neutral. person: hidden when full is true, otherwise full. act: none. place: none. photo: empty. icon: none. hook_icons: empty.`}
@@ -724,7 +724,7 @@ export async function ownVoice(id: number, files: string[], say: Say) {
   // No speech reader for this language: what was heard is no help, so the captions are the lines of the script, at the pauses of the voice.
   if (written.length && (!heard.length || (loc.warn && fit < 0.5))) {
     if (c.tidy) { await rm(path.join(dir, c.file), { force: true }); Object.assign(c, { file: c.tidy.file, length: c.tidy.length, tidy: undefined }); }
-    c.lines = align(written, await pauses(full), c.length).map((x) => ({ ...x, words: [] })); warn = "The captions are the words of your script. Check that you said the same.";
+    c.lines = await exact(full, align(written, await pauses(full), c.length), p.language, c.length); warn = "The captions are the words of your script. Check that you said the same.";
   } else if (!heard.length) throw new Error("No words could be heard in your voiceover. Check it, and try again.");
   else if (written.length && fit < 0.3) warn = "You said something else than the script. Check the captions.";
   const v = load(id), old = voiceOf(v); c.id = v.next++; c.voice = { api: "own", name: "Your voice", text: c.lines.map((l) => l.text).join("\n") };

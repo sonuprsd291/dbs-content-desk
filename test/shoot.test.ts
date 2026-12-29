@@ -46,6 +46,11 @@ test("approving a video the person shoots makes one folder with four parts and t
   await F.keepShoot(id); await F.fileFinished(); assert.deepEqual(inShoot(p), ["2026-01-05 Why ads fail"], "made once"); assert.equal(await F.shootDir(id), dir);
   assert.deepEqual(readdirSync(p.home).sort(), ["Finished", "Photos and clips", "References", "Shoot"]);
 });
+test("clips for one video are never listed as photos and clips for posts", async () => {
+  const p = add("Whole folder"), id = await film(p, "Only here"); patch("profiles", p.id, { folder: p.home }); const { folder } = await import("../src/brand.ts");
+  writeFileSync(path.join(await F.shootDir(id), "Raw clips", "take.mp4"), "x"); writeFileSync(path.join(p.home, "Finished", "done.mp4"), "x"); writeFileSync(path.join(p.home, "Photos and clips", "shop.jpg"), "x");
+  assert.deepEqual((await folder(row(p.id), true)).items.map((x) => x.path), [path.join("Photos and clips", "shop.jpg")]);
+});
 test("the text file has the words, the shots in filming order and where files go", async () => {
   const p = add("Clinic Two"), shot = (n: number, action: string) => ({ n, clip: `c${n}`, time: "", size: "CU", angle: "Eye level", move: "", scene: "", action, comp: "", light: "", line: "", text: "", props: "" });
   const id = await film(p, "Tooth pain", { date: "2026-01-05", shots: JSON.stringify({ summary: "", shots: [shot(1, "Hold the X-ray"), shot(2, "Open the door")], setups: [{ name: "Door", location: "Entrance", look: "", notes: "", shots: [2] }, { name: "Desk", location: "", look: "", notes: "", shots: [1] }], props: ["X-ray"], wardrobe: [], kit: [] }) });
