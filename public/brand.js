@@ -1,5 +1,5 @@
 import { productsCard } from "./plan.js";
-import { act, call, h, icon, send, toast, tabline } from "./common.js";
+import { act, call, h, icon, send, toast, tabline, working } from "./common.js";
 const enc = encodeURIComponent;
 /** The Brand page in four parts, and in which one each step is. */
 const TABS = [["", "Look"], ["media", "Photos and clips"], ["people", "Customers"], ["products", "Products"]], WHERE = { look: "", folder: "media", shoot: "media", refs: "media", done: "media", audience: "people", niche: "people", products: "products" };
@@ -44,6 +44,18 @@ function shootCard(c) {
     h("details", { ontoggle: act(async (e) => { if (e.target !== e.currentTarget || !e.target.open || more.firstChild) return; const { lists } = await call("/api/photolists"); more.replaceChildren(...(lists.length ? lists.map((l) => h("details", null, h("summary", null, l.business), h("div", { className: "field" }, parts(l.items).map(([t, m]) => [h("h3", null, t), ...m.map((x) => h("div", null, h("b", null, x.name), h("span", { className: "soft small block" }, x.how)))]), h("div", { className: "row" }, copyList(l.business, l.items))))) : [h("p", { className: "soft" }, "Every list is on its own Brand page.")])); }) }, h("summary", null, "Lists for your other businesses"), more));
 }
 
+/** The brand's own 3D people. They play every story, so a viewer knows the brand by its faces. */
+function castCard(c) {
+  const { cast, canFilm, profile: p } = c.s, key = `cast:${p.id}`, busy = !!c.s.jobs[key]?.busy, wish = h("textarea", { rows: 2, placeholder: "Example: the owner is an older woman with short grey hair" });
+  const make = act(async () => { await call(`/api/profiles/${p.id}/cast`, { wish: wish.value.trim() }); await c.refresh(true); });
+  if (!canFilm) return h("section", { className: "card", id: "b-cast" }, h("h2", null, "Characters"), h("p", { className: "soft" }, "The 3D characters need Blender. It is free, from blender.org. Until then the people in your videos are drawn flat."));
+  return h("section", { className: "card", id: "b-cast" }, h("h2", null, "Characters"), h("p", { className: "soft" }, cast ? cast.idea : "Your own 3D people for story videos. No other brand here gets the same ones."), working(c, key),
+    cast ? h("div", { className: "cast" }, cast.people.map((m) => h("figure", null, m.pic ? h("img", { src: m.pic, alt: `${m.name}, ${m.role}`, loading: "lazy" }) : h("div", { className: "blank" }), h("figcaption", null, h("b", null, m.name), h("span", { className: "soft small block" }, m.role))))) : null,
+    cast ? h("label", { className: "field" }, h("span", null, "What should change?"), wish) : null,
+    h("div", { className: "row" }, h("button", { className: "btn", type: "button", disabled: busy, onclick: make }, cast ? "Make them again" : "Make the characters"), h("span", { className: "soft small" }, c.s.ai ? "Uses a little Claude credit." : "")),
+    cast ? h("label", { className: "row tick" }, h("input", { type: "checkbox", checked: !cast.off, onchange: act(async (e) => { await call(`/api/profiles/${p.id}/cast`, { off: !e.target.checked }); await c.refresh(true); }) }), h("span", { className: "grow" }, "Use them in videos", h("span", { className: "soft small block" }, "Filming takes some minutes for each video. Without them, people are drawn flat and it is quicker."))) : null);
+}
+
 let sample = null, sampleFor = 0;
 export function brandView(c) {
   const { s } = c, p = s.profile, id = p.id, tab = TABS.some(([k]) => k === c.route[1]) ? c.route[1] : "", step = (k) => s.brand.steps.find((x) => x.key === k);
@@ -77,6 +89,7 @@ export function brandView(c) {
       h("fieldset", { className: "field" }, h("legend", null, "Design style"), h("div", { className: "looks" }, look("bold", "Bold", "Deep colour, big numbers"), look("clean", "Clean", "White, lots of space"), look("photo", "Photo", "Your photos fill the slide"))),
       p.look ? h("div", { className: "field" }, sample ? h("div", { className: "slides" }, sample.files.map((f, i) => h("img", { src: f, alt: `Sample slide ${i + 1}` }))) : null, sample && p.look === "photo" && !sample.photo ? h("p", { className: "warn" }, "Add photos to your folder to see this style properly.") : null, h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: showSample }, sample ? "Make the sample again" : "See a sample"))) : null,
       text("rules", "Design and wording rules", "Example: never use red. Captions in Roman Hindi.", 2)),
+    tab === "" ? castCard(c) : null,
     card("folder", NAMES.folder, "A folder on this Mac. Your files in it are never changed. Folders named Reference or Storyboard are skipped, so other people's posts and sketches never get into yours.",
       p.folder ? h("p", { className: "path" }, p.folder) : null, p.folder ? h("p", null, `${s.brand.photos} photos and ${s.brand.clips} clips`) : null,
       h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { toast("Choose the folder in the Mac window."); const x = await call(`/api/profiles/${id}/folder`, {}); if (!x.cancelled) toast(`Found ${x.photos} photos and ${x.clips} clips.`); await c.refresh(true); }) }, p.folder ? "Change folder" : "Choose folder"), opens("folder", p.folder))),

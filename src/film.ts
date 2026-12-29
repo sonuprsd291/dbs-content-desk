@@ -1,0 +1,127 @@
+// Films the people scenes of a video with the brand's own 3D characters. Blender does the drawing on this computer, for free.
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import path from "node:path";
+import { castOfBrand, lookFor, picName, PICS, saveCast, styleOf, suggestCast, whoPlays, type Cast, type Member } from "./cast.ts";
+import { DATA, ROOT } from "./db.ts";
+import { mix, type Brand } from "./design.ts";
+import { ff } from "./media.ts";
+import { whoIs, type Face } from "./people.ts";
+import { moment, n3, type Said, type Scene } from "./scenes.ts";
+
+export const BLENDER = [process.env.BLENDER ?? "", "/Applications/Blender.app/Contents/MacOS/Blender", path.join(homedir(), "Applications/Blender.app/Contents/MacOS/Blender")].find((x) => x && existsSync(x)) ?? "";
+export const PER_SECOND = 12, RATE = PER_SECOND;
+export const canFilm = () => !!BLENDER;
+const CLIPS = path.join(DATA, "cast", "clips"), CODE = path.join(ROOT, "characters"), PARTS = 2;
+const version = createHash("sha1").update(["kit", "people", "film"].map((x) => readFileSync(path.join(CODE, `${x}.py`), "utf8")).join("")).digest("hex").slice(0, 8);
+
+export type Key = { t: number; face: Face; prop?: string; call?: boolean };
+type Actor = { look: ReturnType<typeof lookFor>; keys: Key[]; talk: number[] };
+export type Shot = { style: ReturnType<typeof styleOf>; seed: number; n: number; place: string; wall: string; accent: string; wood: [string, string]; goods: string; people: Actor[]; cuts: { t: number; who: number; near: boolean }[] };
+/** How loud the voice is at a moment of the video, 0 to 1. */
+export type Loud = (t: number) => number;
+
+const PROP: Record<string, string> = { phone: "phone", missed: "phone", chat: "chat", ring: "ring", mail: "mail", form: "form", doc: "paper", report: "report", lock: "lock", key: "key", home: "house", shop: "shop", laptop: "laptop", web: "laptop", ad: "laptop", target: "laptop", up: "chart", bars: "chart", down: "chart", rupee: "money", money: "money", wallet: "money", coin: "money", clock: "clock", calendar: "clock", star: "star", review: "star", megaphone: "mega", magnet: "laptop", box: "gift", cart: "gift", bag: "gift", gift: "gift", tea: "cup", cup: "cup" };
+const letters = (t: string): string[] => t.toLowerCase().match(/[\p{L}\p{N}\p{M}']+/gu) ?? [];
+/** From where to where these words are said. Only what a person says about itself is speech; the rest is told about it. */
+export function spokenPart(text: string, lines: Said[]): [number, number] | null {
+  const want: string[] = letters(text); if (!want.length) return null; let best: [number, number, number] | null = null;
+  for (const y of lines) {
+    if (!/\b(i|i'm|i'll|i've|i'd|me|my|mine|we|we'll|we're|our|us|sir|madam)\b/i.test(y.text)) continue; const w = y.text.split(/\s+/).filter(Boolean).map((x): string => letters(x)[0] ?? ""); let k = 0; const hit: number[] = [];
+    for (const [i, x] of w.entries()) { const j = want.indexOf(x, k); if (j >= 0 && j - k <= 2) { hit.push(i); k = j + 1; } }
+    if (hit.length / want.length >= 0.6 && (!best || hit.length > best[2])) best = [y.words[hit[0]] ?? y.s, y.words[hit.at(-1)! + 1] ?? y.e, hit.length];
+  }
+  return best && [best[0], best[1]];
+}
+/** When somebody in this scene speaks, in seconds of the video. */
+export const speechIn = (x: Scene, lines: Said[]) => x.rows.flatMap((y) => { const p = y.text ? spokenPart(y.text, lines) : null; return p ? [p] : []; });
+/** Turns one planned scene into one or more shots. Two people on the phone are filmed apart, each in the own place. */
+export function shotsOf(x: Scene, lines: Said[], s: number, e: number, plays: Record<string, Member>, c: Cast, b: Brand, seed: number, loud: Loud): Shot[] {
+  const len = e - s, at = (ref: string, i: number) => n3(Math.min(Math.max(0, len - 0.6), (moment(lines, ref, s) ?? 0) + (ref.includes(":") ? 0 : i * 0.12))), heard = lines.map((y) => y.text).join(" ");
+  const all = x.rows.flatMap((y, i) => { const w = whoIs(y.value); return w && plays[w.name] ? [{ ...w, text: y.text, icon: y.icon ?? "", t: i ? at(y.line, i) : 0 }] : []; }).sort((p, q) => p.t - q.t), names = [...new Set(all.map((y) => y.name))].slice(0, 2), rows = all.filter((y) => names.includes(y.name)); if (!rows.length) return [];
+  const calls = (i: string) => ["phone", "ring", "missed", "form"].includes(i), apart = names.length > 1 && rows.some((y) => calls(y.icon)) && new Set(names.map((n) => plays[n].place)).size > 1;
+  const speech = rows.map((y) => spokenPart(y.text, lines));
+  const keysOf = (name: string, from: number, until: number): Key[] => {
+    let prop = "", keys: Key[] = [];
+    rows.forEach((y, i) => { if (y.name !== name || y.t >= until) return; let p = PROP[y.icon] ?? ""; if (p === "house" && /kitchen/i.test(heard)) p = "kitchen"; if (p === "paper" && /notebook|diary|\bbook\b/i.test(heard)) p = "book"; if (p === "lock" && ["phone", "ring", "chat"].includes(prop)) p = "lockphone"; if (p) prop = p; else p = prop === "ring" ? "phone" : prop;
+      const call = calls(y.icon) && y.icon !== "ring" && (apart || !!speech[i] || (/\bcall(s|ed|ing)?\b/i.test(heard) && y.icon === "phone")); keys.push({ t: n3(Math.max(0, y.t - from)), face: y.face, ...(p ? { prop: call ? "phone" : p } : {}), ...(call ? { call: true } : {}) }); });
+    return keys.filter((k, i) => i === keys.length - 1 || keys[i + 1].t > k.t); };
+  const talkOf = (name: string, from: number, n: number) => { const parts = rows.flatMap((y, i) => (y.name === name && speech[i] ? [speech[i]!] : [])); if (!parts.length) return []; return Array.from({ length: n }, (_, f) => { const t = s + from + f / RATE; return parts.some(([p, q]) => t >= p - 0.04 && t <= q + 0.02) ? Math.round(Math.min(1, Math.max(0, loud(t))) * 50) / 50 : 0; }); };
+  const wall = (m: Member) => (x.mood === "problem" ? mix(m.wall, "#26356B", 0.2) : x.mood === "answer" ? mix(m.wall, "#FFF3D0", 0.22) : m.wall);
+  const shot = (who: string[], from: number, until: number, place: string, cuts: Shot["cuts"], k: number): Shot => { const n = Math.max(6, Math.round((until - from) * RATE) + 1); return { style: styleOf(c), seed: seed + k, n, place, wall: wall(plays[who[0]]), accent: b.main, wood: [c.wood, c.wood2], goods: c.goods, cuts, people: who.map((w) => ({ look: lookFor(plays[w]), keys: keysOf(w, from, until), talk: talkOf(w, from, n) })) }; };
+  /** A look closer when something changes, and never the same picture for much more than two seconds. */
+  const cutsFor = (moments: { t: number; who: number }[], n: number, wide: number): Shot["cuts"] => { const out: Shot["cuts"] = [{ t: 0, who: wide, near: false }]; for (const m of moments) { const l = out.at(-1)!; if (m.t - l.t < 0.7 || n - m.t < 0.5) continue; out.push({ ...m, near: m.who !== l.who || !l.near }); } const l = out.at(-1)!; if (n - l.t > 2.8) out.push({ t: n3(l.t + (n - l.t) * 0.52), who: wide < 0 && l.who >= 0 ? -1 : Math.max(0, l.who), near: wide < 0 ? l.who < 0 : !l.near }); return out; };
+  if (apart) {
+    const parts: { name: string; from: number; until: number }[] = []; for (const y of rows) { const l = parts.at(-1); if (l?.name === y.name) continue; if (l && y.t - l.from < 0.5) { l.name = y.name; continue; } if (l) l.until = y.t; parts.push({ name: y.name, from: y.t, until: len }); }
+    return parts.map((q, k) => shot([q.name], q.from, q.until, plays[q.name].place, cutsFor(rows.filter((y) => y.name === q.name && y.t > q.from).map((y) => ({ t: n3(y.t - q.from), who: 0 })), q.until - q.from, 0).map((z, i) => (k && !i ? { ...z, near: true } : z)), k));
+  }
+  const place = x.place && x.place !== "none" ? x.place : plays[names[0]].place;
+  return [shot(names, 0, len, place, cutsFor(rows.slice(1).map((y) => ({ t: y.t, who: names.indexOf(y.name) })), len, names.length > 1 ? -1 : 0), 0)];
+}
+
+// ---------- Blender ----------
+let line: Promise<unknown> = Promise.resolve();
+/** One job at a time in Blender, with a few helpers side by side, behind everything else the computer does. */
+function blender(jobs: any[], onDone: (n: number) => void): Promise<void> {
+  const go = async () => {
+    const list = path.join(PICS, `list-${Date.now()}.json`); await mkdir(PICS, { recursive: true });
+    // The longest first, always to the helper with the least to do.
+    const load = Array(Math.min(PARTS, jobs.length)).fill(0); for (const j of [...jobs].sort((a, q) => (q.n ?? 60) - (a.n ?? 60))) { const k = load.indexOf(Math.min(...load)); j.part = k; load[k] += (j.n ?? 60) + 8; }
+    await writeFile(list, JSON.stringify({ jobs })); let done = 0;
+    try { await Promise.all(load.map((_, k) => new Promise<void>((ok, bad) => {
+      const c = spawn("nice", ["-n", "8", BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "-P", path.join(CODE, "film.py"), "--", list, `${k}/${load.length}`], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } }); let tail = "";
+      const read = (d: Buffer) => { const t = String(d); for (const _ of t.matchAll(/^DONE \d+/gm)) onDone(++done); if (/Error|Traceback|line \d+/.test(t)) tail = (tail + t).slice(-900); }; c.stdout.on("data", read); c.stderr.on("data", read);
+      const stop = setTimeout(() => c.kill(), 90 * 60_000); c.on("error", bad); c.on("close", (code) => { clearTimeout(stop); code === 0 ? ok() : bad(new Error(`The 3D characters could not be filmed. ${tail.split("\n").filter((x) => /Error/.test(x)).at(-1) ?? ""}`.trim())); });
+    }))); } finally { await rm(list, { force: true }); }
+  };
+  const next = line.then(go, go); line = next.catch(() => {}); return next;
+}
+/** Every shot is kept under what is in it, so a change in one scene films only that scene again. */
+export async function filmShots(scenes: { from: string; shots: Shot[] }[], say: (t: string) => void): Promise<Record<string, string>> {
+  await mkdir(CLIPS, { recursive: true }); const nameOf = (s: Shot) => createHash("sha1").update(version + JSON.stringify(s)).digest("hex").slice(0, 20), todo = new Map<string, Shot>(); for (const s of scenes.flatMap((x) => x.shots)) { const n = nameOf(s); if (!existsSync(path.join(CLIPS, `${n}.mp4`))) todo.set(n, s); }
+  const list = [...todo]; if (list.length) {
+    const left = Math.max(1, Math.round((list.reduce((a, [, s]) => a + s.n * 0.9 + 5, 0)) / 60)); say(`Filming the 3D characters, 0 of ${list.length}. About ${left} ${left === 1 ? "minute" : "minutes"}`);
+    try {
+      await blender(list.map(([n, s]) => ({ ...s, out: path.join(CLIPS, n) })), (n) => say(`Filming the 3D characters, ${n} of ${list.length}`));
+      for (const [n, s] of list) { const d = path.join(CLIPS, n); if ((await readdir(d)).length < s.n) throw new Error("Some pictures of the 3D characters are missing. Try again."); await ff("-framerate", String(RATE), "-i", path.join(d, "%04d.png"), "-vf", "fps=30,scale=1080:1920:flags=lanczos", "-c:v", "libx264", "-crf", "14", "-g", "12", "-pix_fmt", "yuv420p", `${d}-new.mp4`); await rename(`${d}-new.mp4`, `${d}.mp4`); }
+    } finally { for (const [n] of list) await rm(path.join(CLIPS, n), { recursive: true, force: true }); }
+  }
+  const out: Record<string, string> = {};
+  for (const x of scenes) {
+    const files = x.shots.map((s) => path.join(CLIPS, `${nameOf(s)}.mp4`)); if (!files.length) continue; if (files.length === 1) { out[x.from] = files[0]; continue; }
+    const f = path.join(CLIPS, `${createHash("sha1").update(files.join()).digest("hex").slice(0, 20)}.mp4`);
+    if (!existsSync(f)) { const g = x.shots.map((s, i) => `[${i}:v]trim=duration=${n3((s.n - 1) / RATE)},setpts=PTS-STARTPTS[v${i}]`).join(";"); await ff(...files.flatMap((y) => ["-i", y]), "-filter_complex", `${g};${files.map((_, i) => `[v${i}]`).join("")}concat=n=${files.length}:v=1[o]`, "-map", "[o]", "-c:v", "libx264", "-crf", "14", "-g", "12", "-pix_fmt", "yuv420p", `${f}-new.mp4`); await rename(`${f}-new.mp4`, f); }
+    out[x.from] = f;
+  }
+  // A finished video has its own copy, so clips that no video asked for in a month can go.
+  const now = new Date(), used = new Set([...scenes.flatMap((x) => x.shots.map((s) => path.join(CLIPS, `${nameOf(s)}.mp4`))), ...Object.values(out)]); for (const f of used) await utimes(f, now, now);
+  for (const x of await readdir(CLIPS)) { const f = path.join(CLIPS, x); if (/\.(mp4|png)$/.test(x) && now.getTime() - (await stat(f)).mtimeMs > 30 * 86400_000) await rm(f, { force: true }); }
+  return out;
+}
+/** The face for the opening, cut out, so the words can stand over the brand colour. */
+export async function faceFor(m: Member, face: Face, prop: string, c: Cast, b: Brand): Promise<string> {
+  const j = { still: 1, style: styleOf(c), accent: b.main, wall: "", w: 900, h: 1000, z: m.body === "person" ? 2.12 : 1.42, lens: 185, people: [{ look: lookFor(m), face_: face, prop }] }, f = path.join(CLIPS, `${createHash("sha1").update(version + JSON.stringify(j)).digest("hex").slice(0, 20)}.png`);
+  if (!existsSync(f)) { await mkdir(CLIPS, { recursive: true }); await blender([{ ...j, out: f }], () => {}); } return f;
+}
+/** Makes the cast of a brand and a picture of each one for the Brand page. */
+export async function makeCast(p: any, b: Brand, wish = "", given?: Cast) {
+  if (!BLENDER) throw new Error("The 3D characters need Blender, a free program from blender.org. Install it and open the app again.");
+  const c = saveCast(p.id, given ?? (await suggestCast(p, b, wish)), given ? given.by ?? "You" : "Claude"); await drawCast(p, b); return c;
+}
+export async function drawCast(p: any, b: Brand) {
+  const c = castOfBrand({ id: p.id }); if (!c || !BLENDER) return; await mkdir(PICS, { recursive: true }); const jobs = c.people.map((m, i) => ({ still: 1, style: styleOf(c), accent: b.main, wall: m.wall, w: 600, h: 750, z: m.body === "person" ? 1.55 : 1.2, lens: m.body === "person" ? 98 : 84, people: [{ look: lookFor(m), face_: i === 3 ? "calm" : "happy" }], out: path.join(PICS, picName(p.id, i, c)) })).filter((j) => !existsSync(j.out)); if (jobs.length) await blender(jobs, () => {});
+  for (const f of await readdir(PICS)) if (f.startsWith(`${p.id}-`) && f.endsWith(".png") && !c.people.some((_, i) => f === picName(p.id, i, c))) await rm(path.join(PICS, f), { force: true });
+}
+/** The people of a video, each played by one character of the brand. */
+export const playersOf = (v: { scenes: Scene[] }, c: Cast) => { const seen = new Map<string, { name: string; woman: boolean }>(); for (const x of v.scenes) if (x.kind === "people" && !x.off) for (const y of x.rows) { const w = whoIs(y.value); if (w && !seen.has(w.name)) seen.set(w.name, w); } return whoPlays([...seen.values()], c); };
+/** The moments in a scene at which the picture changes: the camera starts a new slow move at each. */
+export const movesOf = (shots: Shot[]) => { let at = 0; return shots.flatMap((s) => { const out = s.cuts.map((c) => n3(at + c.t)); at += (s.n - 1) / RATE; return out; }); };
+/** How loud the voice is, for each picture of the film, compared with the loud parts of the same clip. */
+export async function levelsOf(file: string): Promise<number[]> {
+  const raw = `${file}-${process.pid}.pcm`, R = 7200, N = R / RATE; await ff("-i", file, "-ac", "1", "-ar", String(R), "-f", "f32le", raw);
+  try { const b = readFileSync(raw), a = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length & ~3))), out: number[] = []; for (let i = 0; i + N <= a.length; i += N) { let s = 0; for (let k = i; k < i + N; k++) s += a[k] * a[k]; out.push(Math.sqrt(s / N)); } const top = [...out].sort((x, y) => x - y)[Math.floor(out.length * 0.95)] || 1; return out.map((x) => Math.min(1, Math.max(0, x / top - 0.08))); }
+  finally { await rm(raw, { force: true }); }
+}

@@ -9,7 +9,9 @@ import path from "node:path";
 import { aiOn, checkAI, explain, keyEnd, refreshModels, removeKey, saveKey } from "./ai.ts";
 import * as M from "./models.ts";
 import { MEDIA, ROOT, all, insert, one, patch, run, setSetting, setting } from "./db.ts";
-import { BRAND, brandFile, closeRefs, folder, folderFile, isBrandFile, makeSample, readiness, saveBrand, saveRef, setFolder, thumb } from "./brand.ts";
+import { PICS, castForScreen, castOfBrand, saveCast } from "./cast.ts";
+import { canFilm, makeCast } from "./film.ts";
+import { BRAND, brandFile, brandOf, closeRefs, folder, folderFile, isBrandFile, makeSample, readiness, saveBrand, saveRef, setFolder, thumb } from "./brand.ts";
 import * as media from "./media.ts";
 import { askDay, makeAhead, makeDay, planOf, productsOf, removeProduct, saveProduct, setDay } from "./plan.ts";
 import * as L from "./learn.ts";
@@ -120,7 +122,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
   });
   const questions = all("SELECT * FROM questions WHERE profile_id=? AND status='open' ORDER BY source!='day', id", p.id), refs = L.refCards(p.id), reel = open.reel ? one("SELECT * FROM reels WHERE id=? AND profile_id=?", open.reel, p.id) : null, ref = open.ref ? one("SELECT * FROM refs WHERE id=? AND profile_id=? AND archived=''", open.ref, p.id) : null;
   return {
-    profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), profile: { ...p, guide_text: "", guide: p.guide_text.length, done: F.placeOf(p, "done"), trouble: F.folderTrouble() }, questions, refs, brand: await readiness(p), shoot: await photoList(p), products: productsOf(p.id), plan: await planOf(p),
+    profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), cast: castForScreen(p), canFilm: canFilm(), profile: { ...p, characters: "", guide_text: "", guide: p.guide_text.length, done: F.placeOf(p, "done"), trouble: F.folderTrouble() }, questions, refs, brand: await readiness(p), shoot: await photoList(p), products: productsOf(p.id), plan: await planOf(p),
     like: questions[0] ? closeRefs(p.id, questions[0].text, 1)[0] ?? null : null,
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
@@ -437,6 +439,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       const k = str(b.part, 20), v = str(b.value, 20), mine = JSON.parse(p.video_look || "{}"); if (!Object.hasOwn(LOOK, k) || (v && !Object.hasOwn(LOOK[k].of, v))) throw new Bad("Unknown choice.");
       if (v) mine[k] = v; else delete mine[k]; patch("profiles", id, { video_look: JSON.stringify(mine) }); return json(res, { ok: true });
     }
+    if (action === "cast") {
+      const now = castOfBrand(p); if (typeof b.off === "boolean") { if (now) saveCast(id, { ...now, off: b.off }, now.by ?? "", now.at); return json(res, { ok: true }); }
+      if (!canFilm()) throw new Bad("The 3D characters need Blender. It is free, from blender.org.");
+      L.job(`cast:${id}`, "Making your characters", () => makeCast(p, brandOf(p), str(b.wish, 600))); return json(res, { ok: true });
+    }
     if (action === "lessons") { const text = str(b.text, 400); if (!text) throw new Bad("Write the rule first."); insert("lessons", { profile_id: id, text }); return json(res, { ok: true }); }
     if (action === "reels") return json(res, await plain(() => newReels(p, b)));
     if (action === "film") return json(res, R.filmPlan(p, (Array.isArray(b.ids) ? b.ids : []).map(Number).slice(0, 30)));
@@ -609,6 +616,10 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
       if (k === "video" && r.video) return await sendFile(req, res, r.video);
       if (!["cover", "sheet", "wave"].includes(k)) throw new Bad("Not found.", 404);
       return await sendFile(req, res, L.refFile(r.id, k));
+    }
+    if (url.pathname.startsWith("/cast/")) {
+      const name = path.basename(url.pathname); if (!/^\d+-\d-\d+\.png$/.test(name)) throw new Bad("Not found.", 404);
+      return await sendFile(req, res, path.join(PICS, name), "", "private, max-age=3600");
     }
     if (url.pathname.startsWith("/brandfile/")) {
       const name = path.basename(url.pathname); if (!isBrandFile(name)) throw new Bad("Not found.", 404);
