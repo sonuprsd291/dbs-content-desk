@@ -145,7 +145,7 @@ def still(s,out):
     """One picture of one character, or of a group side by side."""
     clear(); STYLE.update(s["style"]); n=len(s["people"]); st=Ch("set")
     for i,o in enumerate(s["people"]):
-        x=(i-(n-1)/2)*1.72; o=dict(o); o.update(at=(x,0,0),turn=0,seed=i*2.1,blinks=[],talk=[],keys=[{"t":0,"face":o.get("face_","happy"),"prop":o.get("prop","")}]); o.pop("face",None); o["c"]=make("p%d"%i,o["look"],o["at"],0,o["look"].get("size",1)); act(o,0,st,s["accent"])
+        x=(i-(n-1)/2)*1.72; o=dict(o); o.update(at=(x,0,0),turn=0,seed=i*2.1,blinks=[],talk=o.get("talk",[]),keys=[{"t":0,"face":o.get("face_","happy"),"prop":o.get("prop","")}]); o.pop("face",None); o["c"]=make("p%d"%i,o["look"],o["at"],0,o["look"].get("size",1)); act(o,0,st,s["accent"])
     cam=studio(s.get("wall",""),s["w"],s["h"]); z=s.get("z",1.62); aim(cam,(0,-12,z+.35),(0,0,z),s.get("lens",70)); bpy.context.scene.render.filepath=out; bpy.ops.render.render(write_still=True)
 if __name__=="__main__":
     a=sys.argv[sys.argv.index("--")+1:]; L=json.load(open(a[0])); k,n=[int(v) for v in (a[1] if len(a)>1 else "0/1").split("/")]
