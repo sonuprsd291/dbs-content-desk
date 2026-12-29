@@ -20,6 +20,7 @@ import { castOfBrand, type Cast } from "./cast.ts";
 import { PER_SECOND, canFilm, faceFor, filmShots, levelsOf, makeCast, movesOf, playersOf, shotsOf, speechIn } from "./film.ts";
 import { ICON_NAMES } from "./icons.ts";
 import { skinOf } from "./skins.ts";
+import { BED, effects, tune, wav, type Mood } from "./sound.ts";
 import { STUDIO_KINDS, backdrop, floors, pickFloor, studioCaptions, studioEnd, studioFilmed, studioHook, studioScene, type Floor } from "./studio.ts";
 import { type Pace, SERVICES, align, splice, flow, place, joined, currentService, pauses, speak, speakTurns, spoken, turnsOf, type Turn, unnamed, useService, voiceLines } from "./voice.ts";
 import { exact } from "./words.ts";
@@ -30,7 +31,7 @@ process.env.HYPERFRAMES_NO_TELEMETRY = "1";
 const HF = path.join(ROOT, "node_modules/hyperframes"), CLI = path.join(ROOT, "node_modules/.bin/hyperframes");
 export const EDITS = path.join(DATA, "edits");
 export const dirOf = (id: number) => path.join(EDITS, String(id));
-const W = 1080, H = 1920, FPS = 30, END = 2.4;
+const W = 1080, H = 1920, FPS = 30, END = 2.2;
 
 export type Src = { s: number; e: number; text: string; words: Word[]; who?: string };
 export type Clip = { voice?: { api?: string; name: string; text: string; cast?: Record<string, string>; pace?: Pace; check?: Check; from?: { file: string; length: number; lines: Src[]; /** The lines have the time of every word. */ exact?: boolean } }; id: number; name: string; file: string; ready: boolean; length: number; lines: Src[]; /** Small mistakes taken out, with the whole clip kept to go back to. */ tidy?: { file: string; length: number; lines: Src[]; cuts: Slip[] } };
@@ -38,7 +39,7 @@ export type Clip = { voice?: { api?: string; name: string; text: string; cast?: 
 export type Item = { id: string; text: string; off?: boolean; key: string; zoom: "none" | "push" | "punch"; cover: number | null };
 /** Scenes filmed with the 3D characters, by the line they start at, and the face for the opening. */
 export type Filmed = { scenes: Record<string, { file: string; moves: number[] }>; face: string };
-export type Video = { people?: string; next: number; clips: Clip[]; music: { file: string; name: string } | null; hook: string; hookIcons?: string[]; hookUntil: string; items: Item[]; scenes: Scene[]; ask: string; note: string; warn: string; by: string; at: string; length: number; stale: boolean };
+export type Video = { people?: string; next: number; clips: Clip[]; music: { file: string; name: string } | null; /** The brand's own tune under the voice. On, unless it is switched off. */ tune?: boolean; hook: string; hookIcons?: string[]; hookUntil: string; items: Item[]; scenes: Scene[]; ask: string; note: string; warn: string; by: string; at: string; length: number; stale: boolean };
 const EMPTY: Video = { next: 1, clips: [], music: null, hook: "", hookUntil: "", items: [], scenes: [], ask: "", note: "", warn: "", by: "", at: "", length: 0, stale: false };
 export const videoOf = (r: any): Video | null => {
   try {
@@ -232,20 +233,15 @@ export function applyPlan(v: Video, r: z.infer<typeof Out>, script: string, cta:
 }
 
 // ---------- the pictures and the sound ----------
-/** Small sounds, made here with ffmpeg, so they cost nothing and belong to nobody else. */
-const SOUNDS: Record<Hit["kind"], string> = {
-  tick: "aevalsrc='0.5*sin(2*PI*1900*t)*exp(-95*t)+0.25*sin(2*PI*3100*t)*exp(-140*t)':d=0.09:s=48000", pop: "aevalsrc='0.6*sin(2*PI*(380+1100*t)*t)*exp(-26*t)':d=0.16:s=48000",
-  thud: "aevalsrc='0.95*sin(2*PI*(105-70*t)*t)*exp(-13*t)+0.12*sin(2*PI*820*t)*exp(-90*t)':d=0.34:s=48000", whoosh: "anoisesrc=d=0.34:c=pink:r=48000:a=0.8:seed=7,highpass=f=350,lowpass=f=4200,afade=t=in:d=0.2:curve=exp,afade=t=out:st=0.2:d=0.14",
-  pen: "anoisesrc=d=0.4:c=white:r=48000:a=0.35:seed=3,highpass=f=2600,lowpass=f=7800,tremolo=f=17:d=0.85,afade=t=in:d=0.04,afade=t=out:st=0.25:d=0.15",
-};
-const LOUD: Record<Hit["kind"], number> = { tick: 0.2, pop: 0.24, thud: 0.42, whoosh: 0.2, pen: 0.16 };
 /** Never two at once, and only as many as this client's style wants. */
 export function pickHits(hits: Hit[], sound: Look["sound"]) {
   const big = hits.filter((x) => (sound === "each" ? true : sound === "few" ? x.kind === "thud" || x.kind === "whoosh" : false)).sort((a, b) => a.t - b.t), out: Hit[] = [];
   for (const x of big) if (!out.length || x.t - out.at(-1)!.t >= (sound === "few" ? 1.2 : 0.16)) out.push(x);
   return out.slice(0, 60);
 }
-async function cut(v: Video, dir: string, out: string, L: ReturnType<typeof layout>, hits: Hit[] = [], grey: [number, number][] = []) {
+/** What a brand sounds like: its world decides the instruments, its own number the key, the speed and the melody. */
+type Sound = { world: string; kind: number; seed: number; moods: Mood[] };
+export async function cut(v: Video, dir: string, out: string, L: ReturnType<typeof layout>, hits: Hit[], grey: [number, number][], s: Sound) {
   const files: string[] = [], at = (f: string) => { let i = files.indexOf(f); if (i < 0) i = files.push(f) - 1; return i; };
   const g: string[] = [], pic = (c: Clip) => at(path.join(dir, c.file));
   L.pieces.forEach((p, i) => {
@@ -264,18 +260,17 @@ async function cut(v: Video, dir: string, out: string, L: ReturnType<typeof layo
   const all = L.length + END;
   if (grey.length) { g.push(`[${last}]hue=s=0:enable='${grey.map(([a, z]) => `between(t,${n3(a)},${n3(z)})`).join("+")}'[grey]`); last = "grey"; }
   g.push(`[${last}]format=yuv420p,setsar=1[vout]`);
-  if (v.music) {
-    const m = files.length;
-    g.push(`[voice0]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,apad=whole_dur=${n3(all)},asplit[vo][duck]`,
-      `[${m}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:${n3(all)},loudnorm=I=-24:TP=-3,aresample=48000,afade=t=in:d=0.3,afade=t=out:st=${n3(all - 1.2)}:d=1.2[mu]`,
-      "[mu][duck]sidechaincompress=threshold=0.03:ratio=6:attack=15:release=350[low]", "[vo][low]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.84:level=false[mix]");
-  } else g.push(`[voice0]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,apad=whole_dur=${n3(all)}[mix]`);
-  const kinds = [...new Set(hits.map((x) => x.kind))];
-  for (const k of kinds) { const own = hits.filter((x) => x.kind === k); g.push(`${SOUNDS[k]},aformat=channel_layouts=stereo,volume=${LOUD[k]},asplit=${own.length}${own.map((_, i) => `[${k}${i}]`).join("")}`, ...own.map((x, i) => `[${k}${i}]adelay=${Math.round(x.t * 1000)}:all=1[${k}d${i}]`)); }
-  g.push(hits.length ? `[mix]${kinds.flatMap((k) => hits.filter((x) => x.kind === k).map((_, i) => `[${k}d${i}]`)).join("")}amix=inputs=${hits.length + 1}:duration=first:normalize=0,alimiter=limit=0.84:level=false[aout]` : "[mix]anull[aout]");
-  const args = files.flatMap((f) => ["-i", f]); if (v.music) args.push("-stream_loop", "-1", "-i", path.join(dir, v.music.file));
+  // Under the voice lies the user's own music, or else the brand's own tune. It steps back while someone speaks and fills the moments in between.
+  const args = files.flatMap((f) => ["-i", f]), mix = ["[vo]"]; let n = files.length; const own = v.music, tuned = !own && v.tune !== false, under = own || tuned;
+  g.push(`[voice0]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,aformat=channel_layouts=stereo,apad=whole_dur=${n3(all)}${under ? ",asplit[vo][duck]" : "[vo]"}`);
+  if (own) { args.push("-stream_loop", "-1", "-i", path.join(dir, own.file)); g.push(`[${n++}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:${n3(all)},loudnorm=I=${BED}:TP=-3,aresample=48000,afade=t=in:d=0.3,afade=t=out:st=${n3(all - 1.2)}:d=1.2[bed]`); }
+  if (tuned) { const f = path.join(out, "tune.wav"); await wav(f, tune(s.world, s.kind, s.seed, L.length, END, s.moods)); args.push("-i", f); g.push(`[${n++}:a]anull[bed]`); }
+  if (under) { g.push("[bed]highpass=f=90,equalizer=f=2200:t=q:w=1.1:g=-4[soft]", "[soft][duck]sidechaincompress=threshold=0.06:ratio=2.2:attack=25:release=350[low]"); mix.push("[low]"); }
+  if (hits.length) { const f = path.join(out, "effects.wav"); await wav(f, effects(s.world, s.kind, s.seed, hits, all)); args.push("-i", f); g.push(`[${n++}:a]anull[fx]`); mix.push("[fx]"); }
+  g.push(`${mix.join("")}${mix.length > 1 ? `amix=inputs=${mix.length}:duration=first:normalize=0,` : ""}alimiter=limit=0.84:level=false[aout]`);
   await ff(...args, "-filter_complex", g.join(";"), "-map", "[vout]", "-an", "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-crf", "15", "-g", String(FPS), "-pix_fmt", "yuv420p", "-movflags", "+faststart", path.join(out, "cut.mp4"),
     "-map", "[aout]", "-t", n3(all).toString(), "-c:a", "aac", "-b:a", "192k", path.join(out, "sound.m4a"));
+  await Promise.all(["tune.wav", "effects.wav"].map((f) => rm(path.join(out, f), { force: true })));
 }
 
 /** One scene file. Styles and scripts live inside the template, as HyperFrames wants. */
@@ -491,7 +486,7 @@ async function build(id: number, v: Video, b: Brand, l: Look, say: Say = () => {
   for (const x of v.scenes) if (x.pic && !x.off && !photos[x.pic]) { const f = await folderFile(p, x.pic); if (f) { const name = `assets/photo${Object.keys(photos).length + 1}${path.extname(x.pic).toLowerCase()}`; await copyFile(f.full, path.join(project, name)); photos[x.pic] = name; } }
   const film = await filmed(id, v, b, l, p, L, assets, say);
   const made = pages(v, b, L, logo, l, photos, film); say("Cutting the clips and mixing the sound");
-  await cut(v, dir, assets, L, pickHits(made.hits, l.sound), made.grey);
+  await cut(v, dir, assets, L, pickHits(made.hits, l.sound), made.grey ?? [], { world: l.world ?? "toy", kind: l.kind ?? 0, seed: p.id, moods: made.moods ?? [] });
   for (const [name, text] of Object.entries(made.files)) await writeFile(path.join(project, name === "index.html" ? name : `compositions/${name}`), text);
   await writeFile(path.join(project, "hyperframes.json"), JSON.stringify({ paths: { blocks: "compositions", components: "compositions/components", assets: "assets" }, media: { autoProxy: true } }));
   await writeFile(path.join(project, "meta.json"), JSON.stringify({ id: `reel-${id}`, name: `Reel ${id}` }));
@@ -653,6 +648,7 @@ export async function openEditor(id: number) {
 }
 export function addClip(id: number, file: string, name: string) { const v = load(id); v.clips.push({ id: v.next++, name, file, ready: false, length: 0, lines: [] }); v.stale = !!v.at; store(id, v); }
 export async function addMusic(id: number, file: string, name: string) { const v = load(id), old = v.music?.file; v.music = { file, name }; v.stale = !!v.at; store(id, v); if (old && old !== file) await rm(path.join(dirOf(id), old), { force: true }); }
+export function setTune(id: number, on: boolean) { const v = load(id); v.tune = on; v.stale = !!v.at; store(id, v); }
 export async function dropMusic(id: number) { const v = load(id); if (v.music) await rm(path.join(dirOf(id), v.music.file), { force: true }); v.music = null; v.stale = !!v.at; store(id, v); }
 export const isVoice = (id: number, clip: number) => voiceOf(load(id))?.id === clip;
 /** The clip as it was filmed, with every "um". The lines are new, so the video has to be made again. */

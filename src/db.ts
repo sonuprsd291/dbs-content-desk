@@ -14,6 +14,7 @@ mkdirSync(MEDIA, { recursive: true });
 
 export const db = new DatabaseSync(path.join(DATA, "content-hub.db"));
 db.exec(`
+PRAGMA busy_timeout = 4000;
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS workspaces (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
