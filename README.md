@@ -6,6 +6,8 @@ From an idea to a finished post, for every kind of content.
 
 Needs a Mac on macOS 26 or later, Node 24 or later, ffmpeg and the Xcode command line tools.
 
+`npm run tools` copies Node, ffmpeg, Whisper and the browser that draws the videos into the `tools` folder of the app, with every library they need. A copy of the whole folder then works on another Apple silicon Mac without installing anything. The folder is about 380 MB and stays out of git.
+
 - `npm run build:native` builds the Mac helper for speech and text images
 - `npm test` runs the cutting and question tests, `npm run check` checks the types
 - `data/` holds the database and all recordings. Back it up. It is not in git.
@@ -30,6 +32,8 @@ Settings has a model for each job; every job starts on Claude Opus 5.6, except c
 | `src/reels.ts` | A Reel from idea to posted |
 | `src/video.ts` | Edits the filmed clips into a finished Reel |
 | `src/voice.ts` | AI voice services (Google Gemini, Sarvam AI, ElevenLabs) |
+| `src/people.ts` | The drawn people of a story and their faces |
+| `src/tools.ts`, `src/toolpath.ts` | Put the separate programs inside the app and find them there |
 | `src/hear.ts` | Listens to an AI voice with Whisper and finds unclear lines |
 | `src/import-desk.ts` | Brings in the old Content Desk |
 | `public/` | The screens and the client page |

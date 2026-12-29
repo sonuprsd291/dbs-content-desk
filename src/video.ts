@@ -15,6 +15,7 @@ import { ff, keepParts, normalise, probe, sh, transcribe } from "./media.ts";
 import { askOf, pickLocale } from "./pipeline.ts";
 import { FONTS, KINDS, art, baseCss, captionCss, ending, esc, ground as floor, hook as opening, n3, scene as drawScene, type Hit, type Part, type Said, type Scene } from "./scenes.ts";
 import { ACTS } from "./acts.ts";
+import { FACES, castOf, person, whoIs } from "./people.ts";
 import { ICON_NAMES } from "./icons.ts";
 import { STUDIO_KINDS, backdrop, floors, pickFloor, studioCaptions, studioEnd, studioHook, studioScene, type Floor } from "./studio.ts";
 import { type Pace, SERVICES, align, splice, flow, currentService, pauses, speak, speakTurns, spoken, turnsOf, type Turn, unnamed, useService, voiceLines } from "./voice.ts";
@@ -141,7 +142,7 @@ A thing that arrives later has its own free place from the start. It never cover
 A thing from the story comes back changed: when an object is in the opening, show it again in the payoff. Two scenes next to each other never have the same kind of picture.`;
 /** The same job for a client whose scenes are made of cards, icons and bold words. */
 const KIT = (photos: string[], talk: boolean) => `scenes: what is seen while the lines are said. It must look like a good motion designer made it for this one script: big clean words, white cards with colour icons, and a new picture for every point. Never a decoration: each thing on screen is a thing the line names.
-from, to: ids of the first and last line of the scene, following each other in the video. Scenes are in order and never overlap. The cut is fast: a scene lasts 1 to 3 seconds, only a joke or an example that needs it up to 4, and something new arrives in it about every second. The first change of scene comes within the first 2 seconds after the hook. A new thought gets a new scene, also in the middle of a turn, and two scenes in a row never have the same kind.
+from, to: ids of the first and last line of the scene, following each other in the video. Scenes are in order and never overlap. The pictures tell the story of one person: we see who it is in the first scene, what goes wrong for them, their face when they find out, and how it ends. Someone who watches without sound must be able to retell it. The cut is fast: a scene lasts 1 to 3 seconds, only a joke or an example that needs it up to 4, and something new arrives in it about every second. The first change of scene comes within the first 2 seconds after the hook. A new thought gets a new scene, also in the middle of a turn, and two scenes in a row never have the same kind, except people.
 kind:
 - phrase: words set big, built up while they are said. rows are the lines on screen from top to bottom, 2 to 5 rows of 1 to 3 words each, taken from what is said. Quiet words get mark none. The strong word gets key, a loss or a mistake bad, a gain good: it then stands in a coloured box. A row can have an icon, which shows as a card above it. At most one in three scenes.
 - cards: 1 to 4 white cards with an icon that fly in at their word. text is the label on the card, 1 or 2 words. value is a tiny line inside the card, or empty; up to 4 signs, like "?" or "₹25", are shown very big instead. mark bad crosses the card out. title can be a short headline over them.
@@ -158,18 +159,20 @@ kind:
   scale: 2 rows on a balance. The bigger value goes down.
   stamp: the last row is slammed on the screen, value large and text small. The rows before it are short notes above.
   break: row 1 is one word that falls to pieces when row 2 is said.
+- people: the persons of the story, drawn with a face. This is what people stay for, so use it for a third to half of all scenes: whenever someone in the story acts, feels, speaks or finds something out. Each row is a moment: value is "Name: face", with one of the faces ${FACES.join(", ")}; for a woman "Name (woman): face". The same person always has exactly the same name. text is what this person says, copied from the line, at most 8 words, or a short thought; empty while the speaker only tells about them. icon is the thing in their hand or what they look at. 1 to 4 rows, one or two persons. The face changes when the news arrives: give the person a second row at that word. The one who causes the trouble is a person too and is seen at least once, for example in the chat or on the phone beside the main person. Two people scenes may follow each other when the person or the face changes.
+- keep: the part worth saving, as one note: 3 to 5 rows of at most 6 words that are useful without the video, title is what the note is for. All rows are there at once. Exactly one in the video when the script gives steps, checks or words to use, and it stays for all the lines that say them, up to 8 seconds.
 - count: 1 row, a number that rolls up. value is the number as it is written, text what it is, with an icon.
 - chat: messages, like on WhatsApp. value is "me" for our side or "them".
 ${photos.length ? `- photo: a real picture or screenshot of the client. photo is its exact name from the list, rows can have one label. Real proof beats an icon, so use it where the name clearly fits the line. You only see the names: do not claim what is in it.\n` : ""}- brand: the client's logo. Only for the line that says the client's name.
 rows: line is where the row appears: "line id:word", with the word at which it is said. Never show a thing before it is said, and never give an answer or a joke away early. icon: the picture for exactly this thing, or none. leave is a person who walks away; miss is only for an ad that does not reach its target. Never the same icon for two different things.
-Everything on screen is written like a normal sentence, never in capitals; only short forms like SEO or ROAS keep them.
+Everything on screen is written like a normal sentence, never in capitals; only short forms like SEO or ROAS keep them. Read all words of a scene from top to bottom: they make sense without the voice. Never two denials together, and never half a phrase such as "Took it" as a label.
 The eye must know where to look first: in each scene one thing is the strongest. In a phrase only one row has a mark other than none, or two when they answer each other.
 title: up to 5 words, or empty. Leave it empty when the rows already say it. For numbers or people that are an example, the title starts with "Example".
 mood: problem for what goes wrong, answer for the fix, brand for the client's name, otherwise neutral. The background changes with it.
 person: ${talk ? "where the filmed person is. full: fills the screen, with the scene in a small space above the head, so only a phrase of 2 rows, one list row or 2 cards. frame: the person in a frame on a colour, with a low strip under it, without a title, for a list of up to 4 short rows, a flow, a count or cards. corner: small at the top right, with the scene in the big space below. grey: full but black and white, for a line about what goes wrong. hidden: only the scene. Change it often: after 4 seconds the same picture is boring. The first line and the ask show the person full." : "always hidden, because nobody was filmed."}
 act: only for kind act, otherwise none.
 photo: ${photos.length ? "only for kind photo, otherwise empty" : "always empty"}. art: always empty. turn: always false. full: true when person is hidden.
-Two scenes next to each other never have the same kind. A thing from the opening comes back changed near the end.
+A thing or a person from the opening comes back changed near the end.
 hook_icons: 1 or 2 icons that show what the hook is about.
 ${photos.length ? `Pictures of the client:\n${photos.join("\n")}\n` : ""}`;
 async function aiPlan(v: Video, p: any, l: Learned, reel: any, how: string) {
@@ -212,7 +215,7 @@ export function applyPlan(v: Video, r: z.infer<typeof Out>, script: string, cta:
     const from = Math.max(a, free), ids = new Set(items.slice(from, b + 1).map((y) => y.id)), rows = x.rows.filter((y) => y.text.trim() || y.value.trim()).slice(0, 5).map((y) => ({ ...y, line: ids.has(y.line.split(":")[0].trim()) ? y.line : items[from].id, text: noPhone(y.text).slice(0, 90), value: noPhone(y.value).slice(0, 24) }));
     const drawing = x.kind === "draw" ? art(x.art, "x", { enter: "draw" } as Look, () => 0, 1) : null;
     if ((x.kind === "photo" && !photos.includes(x.photo)) || (x.kind === "act" && (!x.act || x.act === "none"))) return [];
-    if (x.kind === "draw" ? !drawing : !["words", "phrase", "brand", "photo"].includes(x.kind) && rows.length < (x.kind === "compare" || x.kind === "search" ? 2 : 1)) return [];
+    if (x.kind === "draw" ? !drawing : (x.kind === "people" && !rows.some((y) => whoIs(y.value))) || !["words", "phrase", "brand", "photo"].includes(x.kind) && rows.length < (x.kind === "compare" || x.kind === "search" ? 2 : 1)) return [];
     if (x.kind === "dots" && !rows.every((y) => /^\d+\s*\/\s*\d+$/.test(y.value))) return [];
     if (strangeNumbers(`${x.title} ${rows.map((y) => `${y.text} ${y.value.replace("/", " ")}`).join(" ")} ${drawing?.text ?? ""}`, said).length) return [];
     free = b + 1; const turn = x.turn && !turned; turned ||= turn;
@@ -300,20 +303,20 @@ const ROOM: Record<string, { x: number; y: number; w: number; h: number }> = { h
 /** The video of a client whose scenes are made of cards, icons and bold words. */
 function studioPages(v: Video, b: Brand, L: ReturnType<typeof layout>, logo: string, l: Look, photos: Record<string, string>) {
   const F = floors(b), c = colours(l, b), files: Record<string, string> = {}, hits: Hit[] = [], hosts: string[] = [], all = n3(L.length + END), said = spokenAt(L), grey: [number, number][] = [], light = logo && b.logoDark ? logo.replace("assets/logo", "assets/logo-dark") : "", move: string[] = [];
-  let before = "", n = 1; const opens = fillScenes(v, L, l)[0]; if (v.hook && opens?.full && opens.from === said[0]?.id) before = "glow"; // the opening has this background
+  const cast = castOf(v.scenes); let before = "", n = 1; const opens = fillScenes(v, L, l)[0]; if (v.hook && opens?.full && opens.from === said[0]?.id) before = "glow"; // the opening has this background
   const list = fillScenes(v, L, l).map((x) => { const a = said.findIndex((y) => y.id === x.from), z = said.findIndex((y) => y.id === x.to), person = x.full ? "hidden" : ROOM[x.person ?? ""] && x.person !== "hidden" ? x.person! : "full", floor: Floor | null = person === "full" || person === "grey" ? null : F[pickFloor(x.kind === "brand" ? "brand" : x.mood ?? "neutral", before)]; if (floor) before = floor.name; return { x, person, floor, lines: said.slice(a, z + 1), s: a ? said[a].s : 0, e: said[z + 1]?.s ?? L.length }; }).filter((y) => y.e - y.s > 0.3);
   const bareStart = !!list[0]?.x.full && list[0].s === 0, until = L.placed.find((p) => p.item.id === v.hookUntil)?.e, usual = Math.min(L.length, bareStart ? Math.min(2.4, Math.max(1.3, said[0]?.e ?? 2)) : Math.min(Math.max(2, until ?? 3), 4.5, list[0]?.s || 99));
   // A first scene that would only flash by after the opening is left out, and the opening stays until the next one.
   const stays = bareStart && !!v.hook && list.length > 1 && list[1].person === "hidden" && Math.abs(list[1].s - list[0].e) < 0.05 && list[0].e - usual < 0.9 && list[0].e < 3.4, hookEnd = stays ? list[0].e : usual, hookFor = stays ? Math.min(L.length, hookEnd + 0.44) : hookEnd;
   if (v.hook && hookEnd > 0.5) {
-    const f = F.glow, h = studioHook(l, b, f, v.hook, v.hookIcons ?? [], hookFor, bareStart), g = bareStart ? backdrop(l, f, "hook", hookFor, 0, true) : null;
+    const f = F.glow, lead = list.find((y) => y.x.kind === "people"), one = lead && whoIs(lead.x.rows[0]?.value ?? ""), face = one ? person(b, cast[one.name] ?? 0, "hook-p", [one.face === "calm" || one.face === "happy" ? "shocked" : one.face]) : "", h = studioHook(l, b, f, v.hook, v.hookIcons ?? [], hookFor, bareStart, face), g = bareStart ? backdrop(l, f, "hook", hookFor, 0, true) : null;
     files["hook.html"] = file("hook", l, c, { ...h, css: `${g?.css ?? ""}\n${h.css}`, js: [...(g?.js ?? []), ...h.js] }, g?.html ?? ""); hits.push(...h.hits); hosts.push(hostOf("hook", 0, hookFor, stays ? 5 : 40));
   }
   let spot = "full";
   list.forEach((y, i) => {
     const id = `s${i + 1}`, next = list[i + 1], joined = !!next && Math.abs(next.s - y.e) < 0.05, d = y.e - y.s + (joined && next.person === "hidden" ? Math.min(0.44, next.e - next.s) : 0), first = !i && y.s === 0, late = first && v.hook && bareStart ? hookEnd : 0;
     const f = y.floor ?? { ...F.night, box: contrast(b.main, "#FFFFFF") >= 3 ? b.main : "#FFFFFF", onBox: contrast(b.main, "#FFFFFF") >= 3 ? "#FFFFFF" : "#0E0F13" }, g = y.floor ? backdrop(l, y.floor, id, d, n++, first, y.person !== "hidden") : null;
-    const part = studioScene(l, b, f, id, y.x, y.lines, ROOM[y.person], y.s, y.e, { logo, photo: y.x.pic ? photos[y.x.pic] : undefined }), out = y.x.full || joined ? [] : [`tl.to("#${id}-box",{opacity:0,duration:.14},${n3(d - 0.16)});`];
+    const part = studioScene(l, b, f, id, y.x, y.lines, ROOM[y.person], y.s, y.e, { logo, photo: y.x.pic ? photos[y.x.pic] : undefined, cast }), out = y.x.full || joined ? [] : [`tl.to("#${id}-box",{opacity:0,duration:.14},${n3(d - 0.16)});`];
     if (y.person === "hidden") files[`${id}.html`] = file(id, l, c, { ...part, css: `${g!.css}\n${part.css}`, js: [...g!.js, ...part.js] }, g!.html);
     else {
       files[`${id}.html`] = file(id, l, c, { ...part, js: [...part.js, ...out] });
@@ -329,7 +332,9 @@ function studioPages(v: Video, b: Brand, L: ReturnType<typeof layout>, logo: str
   const low = (g: Group) => (l.place === "top" && v.hook && g.s < hookEnd ? "top:auto;bottom:440px;" : "");
   const G = captions(L.placed, L.length, l.words), where = (t: number) => list.find((y) => t >= y.s - 0.01 && t < y.e - 0.01);
   // Where the spoken words are the picture, there is no second copy of them. Captions over the opening wait for it.
-  const show = G.map((g) => ({ g, y: where((g.s + g.e) / 2) })).filter(({ g, y }) => !(y?.person === "hidden" && ["phrase", "words"].includes(y.x.kind)) && !(bareStart && v.hook && g.e <= hookEnd)), up = (t: string) => { const x = t.replace(/^['"‘“]+|['"’”]+(?=[.,!?]*$)/g, ""); return esc(l.upper ? x.toUpperCase() : x); };
+  // What a drawn person says stands in the bubble, so it is not written a second time below.
+  const letters = (t: string) => t.toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? [], bubbled = (y: (typeof list)[number], t: number) => { const line = y.lines.find((k) => t >= k.s - 0.05 && t <= k.e + 0.05); if (!line) return false; const there = new Set(y.x.rows.flatMap((r) => letters(r.text))), all = letters(line.text); return all.length > 0 && all.filter((w) => there.has(w)).length / all.length >= 0.7; };
+  const show = G.map((g) => ({ g, y: where((g.s + g.e) / 2) })).filter(({ g, y }) => !(y?.person === "hidden" && (["phrase", "words", "keep"].includes(y.x.kind) || (y.x.kind === "people" && bubbled(y, (g.s + g.e) / 2)))) && !(bareStart && v.hook && g.e <= hookEnd)), up = (t: string) => { const x = t.replace(/^['"‘“]+|['"’”]+(?=[.,!?]*$)/g, ""); return esc(l.upper ? x.toUpperCase() : x); };
   if (show.length) {
     files["captions.html"] = file("captions", l, c, { css: studioCaptions(l, b), hits: [], html: show.map(({ g, y }, i) => { const m = g.words.map((w) => w.t).join(" ").length; return `<div class="g${y?.person === "grey" ? " f-grey" : y?.floor ? ` over f-${y.floor.name}` : ""}" id="cap${i + 1}" style="${low(g)}${m > 24 ? `font-size:${Math.max(42, Math.round((62 * 24) / m))}px` : ""}"><span>${g.words.map((w) => (w.key ? `<i>${up(w.t)}</i>` : up(w.t))).join(" ")}</span></div>`; }).join("\n"),
       js: show.flatMap(({ g, y }, i) => [`tl.set("#cap${i + 1}",{opacity:1},${n3(y && y.s > 0 && g.s - y.s < 0.2 && g.e - g.s > 0.5 ? y.s + 0.22 : g.s)});`, `tl.fromTo("#cap${i + 1}",{y:18,scale:.94},{y:0,scale:1,duration:.12,ease:"power3.out"},${n3(g.s)});`, `tl.set("#cap${i + 1}",{opacity:0,visibility:"hidden"},${n3(g.e)});`]) }); hosts.push(hostOf("captions", 0, L.length, 38, "captions"));

@@ -1,3 +1,4 @@
+import { TOOLS } from "./toolpath.ts";
 import { mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -91,7 +92,7 @@ export async function look(id: number) {
 }
 const b64 = async (f: string) => (await readFile(f)).toString("base64");
 /** The public video behind a link, with the free tool yt-dlp when this Mac has it. It never uses a login. */
-const YTDLP = ["/opt/homebrew/bin/yt-dlp", "/usr/local/bin/yt-dlp"].find((f) => existsSync(f)) ?? "";
+const YTDLP = [path.join(TOOLS, "bin", "yt-dlp"), "/opt/homebrew/bin/yt-dlp", "/usr/local/bin/yt-dlp"].find((f) => existsSync(f)) ?? "";
 export const canFetch = () => !!YTDLP;
 async function fetchLink(id: number) {
   const r = one("SELECT * FROM refs WHERE id=?", id), out = path.join(REFS, `${id}.mp4`), other = "Save the video in your reference folder, or add it here with Add its video.";

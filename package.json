@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build:native": "mkdir -p bin && xcrun swiftc -O -parse-as-library native/mediakit.swift -o bin/mediakit",
+    "tools": "node src/tools.ts",
     "start": "node src/server.ts",
     "import:desk": "node src/import-desk.ts",
     "test": "node --test 'test/*.test.ts'",
