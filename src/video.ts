@@ -685,8 +685,10 @@ export const newestFile = (id: number, what: string) => path.join(dirOf(id), wha
 
 // ---------- what the person shot themselves ----------
 const toSay = (script: string) => unnamed(spoken(script)).split("\n").filter((x) => x !== "...").join("\n");
+/** For the spelling: the words to speak and then the ask, which many people say too. */
+const toSpell = (script: string) => { const all = script.split("\n"), i = all.findIndex((x) => /^\W*CTA\b/.test(x)), ask = i < 0 ? [] : all.slice(i), z = ask.findIndex((x, n) => n > 0 && /^\W*[A-Z][A-Z ]+(\W*$|:)/.test(x)); return `${toSay(script)}\n${ask.slice(0, z < 0 ? undefined : z).join(" ").replace(/^\W*CTA\b[\s:]*|\[[^\]]*\]|["“”]/g, " ")}`; };
 /** Caption lines from what was heard, spelled like the script. Each line keeps the times of its own words. */
-const linesFrom = (heard: Word[], script: string): Src[] => { const ws = likeScript(heard, toSay(script)).words; return toLines(ws, 42).map((l) => ({ s: l.s, e: l.e, text: l.text, words: ws.filter((w) => w.s >= l.s - 0.001 && w.e <= l.e + 0.001) })); };
+const linesFrom = (heard: Word[], script: string): Src[] => { const ws = likeScript(heard, toSpell(script)).words; return toLines(ws, 42).map((l) => ({ s: l.s, e: l.e, text: l.text, words: ws.filter((w) => w.s >= l.s - 0.001 && w.e <= l.e + 0.001) })); };
 /** Hears the words in a clip and takes small mistakes out. The whole clip is kept to go back to. */
 async function hearClip(c: Clip, dir: string, locale: string, script: string, tidy: string) {
   const f = path.join(dir, c.file), got = locale && (await hasSound(f)) ? await transcribe(f, locale) : [], heard = got.every((w) => /^(m+h*m*|u+[hm]+|h+m+)[,.]?$/i.test(w.t.trim())) ? [] : got;
@@ -718,7 +720,7 @@ export async function ownVoice(id: number, files: string[], say: Say) {
     await overPicture(p, raw, length, full);
   } finally { await rm(raw, { force: true }); }
   const loc = await pickLocale(p.language), written = voiceLines(toSay(r.script)), c: Clip = { id: 0, name: "Your voiceover", file, ready: true, length: (await probe(full)).duration, lines: [] }; let warn = loc.warn;
-  const heard = await hearClip(c, dir, loc.id, r.script, `${name}-tidy.mp4`), fit = likeScript(heard, toSay(r.script)).fit;
+  const heard = await hearClip(c, dir, loc.id, r.script, `${name}-tidy.mp4`), fit = likeScript(heard, toSpell(r.script)).fit;
   // No speech reader for this language: what was heard is no help, so the captions are the lines of the script, at the pauses of the voice.
   if (written.length && (!heard.length || (loc.warn && fit < 0.5))) {
     if (c.tidy) { await rm(path.join(dir, c.file), { force: true }); Object.assign(c, { file: c.tidy.file, length: c.tidy.length, tidy: undefined }); }

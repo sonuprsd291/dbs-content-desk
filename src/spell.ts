@@ -23,12 +23,18 @@ function like(a: W, b: W) {
 export function likeScript(heard: Word[], script: string): { words: Word[]; fit: number } {
   const own = script.split(/\s+/).map((raw) => ({ raw, t: bare(raw) })).filter((x) => x.t).map((x, i, all) => ({ ...x, k: sound(x.t), first: !i || END.test(all[i - 1].raw) })), ear = heard.map((w) => { const t = bare(w.t); return { t, k: sound(t) }; }), N = ear.length, M = own.length, SKIP = -0.5;
   if (!N || !M) return { words: heard, fit: 0 };
+  /** One word of the script was heard as two: "pressure is" for "presses". Only between two words that are the same in both. */
+  const split = (i: number, j: number) => {
+    const [a, b, o] = [ear[i - 2], ear[i - 1], own[j - 1]]; if (ear[i - 3]?.t !== own[j - 2]?.t || ear[i]?.t !== own[j]?.t || (i < 3 && i >= N) || END.test(heard[i - 2].t)) return false;
+    return Math.min(a.t.length, b.t.length) < 4 && o.k.length > 2 && a.t !== o.t && b.t !== o.t && ![a, b, o].some((x) => !x.k || EXACT.test(x.t)) && near(sound(a.t + b.t), o.k) >= 0.6;
+  };
   const best = Array.from({ length: N + 1 }, (_, i) => Array.from({ length: M + 1 }, (_, j) => (i && j ? 0 : (i + j) * SKIP))), way: number[][] = Array.from({ length: N + 1 }, (_, i) => Array.from({ length: M + 1 }, (_, j) => (j === 0 || i ? 1 : 2)));
   for (let i = 1; i <= N; i++) for (let j = 1; j <= M; j++) {
     const ways: [number, number][] = [[best[i - 1][j - 1] + like(ear[i - 1], own[j - 1]), 0], [best[i - 1][j] + SKIP, 1], [best[i][j - 1] + SKIP, 2]];
     // "follow up" and "follow-up" are the same, written in one word or in two.
     if (i > 1 && ear[i - 2].t && ear[i - 1].t && ear[i - 2].t + ear[i - 1].t === own[j - 1].t) ways.push([best[i - 2][j - 1] + 3, 3]);
     if (j > 1 && own[j - 2].t + own[j - 1].t === ear[i - 1].t) ways.push([best[i - 1][j - 2] + 3, 4]);
+    if (i > 1 && split(i, j)) ways.push([best[i - 2][j - 1] + 1.5, 3]);
     [best[i][j], way[i][j]] = ways.reduce((a, b) => (b[0] > a[0] ? b : a));
   }
   // low: the word starts a sentence in the script, but was heard with a small letter
