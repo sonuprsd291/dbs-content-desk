@@ -19,6 +19,9 @@ export function safeName(s: string, max = 60) {
 }
 const free = (dir: string, name: string, ext = "") => { let f = path.join(dir, name + ext); for (let i = 2; existsSync(f); i++) f = path.join(dir, `${name} ${i}${ext}`); return f; };
 
+/** A copy of the app made for testing keeps the addresses of the real folders. It must never write or delete there. */
+const mine = (f: string) => !process.env.CONTENT_HUB_DATA || f.startsWith(BASE + path.sep);
+
 let trouble = "";
 export const folderTrouble = () => trouble;
 const failed = (e: unknown) => { const m = (e as Error).message; if (m !== trouble) console.error("Business folders:", m); trouble = m; };
@@ -47,8 +50,8 @@ const line = <T>(fn: () => Promise<T>): Promise<T> => { const r = last.then(fn);
 
 /** Removes the copies the app made. A copy the person has changed since then is theirs, and stays. */
 async function removeCopies(x: Filed | null) {
-  for (const { f, size, at } of x?.files ?? []) { const s = await stat(f).catch(() => null); if (s?.size === size && s.mtimeMs === at) await rm(f, { force: true }); }
-  if (x?.dir) await dropEmpty(x.dir);
+  for (const { f, size, at } of x?.files ?? []) { if (!mine(f)) continue; const s = await stat(f).catch(() => null); if (s?.size === size && s.mtimeMs === at) await rm(f, { force: true }); }
+  if (x?.dir && mine(x.dir)) await dropEmpty(x.dir);
 }
 async function dropEmpty(dir: string) {
   const left = await readdir(dir).catch(() => null); if (!left || left.some((n) => n !== ".DS_Store")) return;
@@ -83,7 +86,7 @@ async function put(home: string, k: Kind, id: number) {
 }
 export const fileFinished = () => line(async () => {
   makeHomes(); let bad: unknown = null;
-  for (const p of all("SELECT id, home FROM profiles WHERE home!='' AND archived=''")) for (const k of ["reel", "post"] as const)
+  for (const p of all("SELECT id, home FROM profiles WHERE home!='' AND archived=''").filter((x) => mine(x.home))) for (const k of ["reel", "post"] as const)
     for (const r of all(`SELECT id FROM ${k}s WHERE profile_id=? AND archived=''`, p.id)) await put(p.home, k, r.id).catch((e) => { bad = e; });
   if (bad) failed(bad); else if (all("SELECT 1 FROM profiles WHERE home='' AND archived=''").length === 0) trouble = "";
 });
@@ -93,6 +96,6 @@ export const fileSoon = () => { clearTimeout(timer); timer = setTimeout(() => vo
 /** Deleted in the app: its copy goes too. Call it after the row is gone. */
 export const takeBack = (k: Kind, id: number) => line(async () => { await removeCopies(filed(k, id)); run("DELETE FROM settings WHERE k=?", key(k, id)); });
 /** A deleted business: only folders with nothing in them are removed. */
-export const dropHome = (home: string) => line(async () => { if (home) for (const d of [...Object.values(PARTS), DONE].map((x) => path.join(home, x)).concat(home)) await dropEmpty(d); });
+export const dropHome = (home: string) => line(async () => { if (home && mine(home)) for (const d of [...Object.values(PARTS), DONE].map((x) => path.join(home, x)).concat(home)) await dropEmpty(d); });
 /** The folder to open in Finder. */
 export const placeOf = (p: any, what: string) => (what === "done" ? p.home && path.join(p.home, DONE) : what === "folder" ? p.folder : what === "refs" ? p.refs_folder : "") as string;

@@ -68,3 +68,9 @@ test("each use of Claude is counted for the Reel it was made for, and never for 
   assert.deepEqual(spent(a), [["script", 1, 0.2]]); assert.deepEqual(spent(b), [["script", 1, 0.5]]);
   R.removeReel(b); const c = R.addReel(p, { topic: "c" }); assert.equal(c, b); assert.deepEqual(spent(c), []);
 });
+test("a test copy never writes to, or deletes from, the real folders it knows about", async () => {
+  const real = mkdtempSync(path.join(tmpdir(), "real-folders-")), p = add("Copied", { home: real }), id = reel(p, "Mine", "2026-01-05"); await F.fileFinished(); assert.deepEqual(readdirSync(real), []);
+  const f = path.join(real, "keep.mp4"); writeFileSync(f, "x"); const s = (await import("node:fs")).statSync(f);
+  insert("settings", { k: `filed:reel:${id}`, v: JSON.stringify({ sig: "x", dir: "", files: [{ f, size: s.size, at: s.mtimeMs }] }) }); await F.takeBack("reel", id); assert.ok(existsSync(f));
+  await F.dropHome(real); assert.ok(existsSync(real)); rmSync(real, { recursive: true });
+});
