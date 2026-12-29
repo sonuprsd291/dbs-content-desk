@@ -18,6 +18,10 @@ test("thirty brands of the same kind all get another material, eyes and nose, an
   assert.equal(new Set(all.map((c) => Object.values(styleOf(c)).join())).size, 30); assert.equal(new Set(all.map((c) => { const m = c.people[0]; return m.body === "person" ? `${m.hair} ${m.wear}` : m.body; })).size, 30);
 });
 test("a wall that is nearly white gets more colour, a strong one stays", () => { assert.equal(strongWall("#8FB0FF"), "#8FB0FF"); assert.equal(strongWall("#FFFFFF"), "#8FB0FF"); const w = strongWall("#E3F2EE"); assert.match(w, /^#[0-9A-F]{6}$/); assert.ok(parseInt(w.slice(1, 3), 16) < 150); });
+test("a dark mascot gets a light face, a pale one keeps the eyes of the brand", () => {
+  const m = (body: string, skin: string) => lookFor(fixCast({ people: [{ body, skin }] }).people[0]) as any;
+  assert.equal(m("bottle", "#6B1F3A").eyes, "white"); assert.equal(m("bottle", "#6B1F3A").lip, m("bottle", "#6B1F3A").brow); assert.equal(m("drop", "#5BC2F0").eyes, undefined); assert.equal(m("person", "#6B1F3A").lip, undefined);
+});
 test("a brand keeps its cast, and switching it off keeps the pictures", () => {
   const id = Number(insert("profiles", { workspace_id: 1, name: "T", kind: "business", color: "#0A7F5A", language: "english", token: "t" })); const c = saveCast(id, plainCast(brand(id, "soap"), b), "Claude"); assert.equal(castOfBrand({ id })!.at, c.at);
   saveCast(id, { ...castOfBrand({ id })!, off: true }, "Claude", c.at); assert.equal(castOfBrand({ id })!.off, true); assert.equal(castOfBrand({ id })!.at, c.at);

@@ -4,7 +4,7 @@ import path from "node:path";
 import { z } from "zod";
 import { about, aiOn, ask } from "./ai.ts";
 import { DATA, all, db, one, patch } from "./db.ts";
-import { darkOf, mix, type Brand } from "./design.ts";
+import { contrast, darkOf, mix, type Brand } from "./design.ts";
 import { PLACES, type Place } from "./people.ts";
 
 const e = <T extends string>(...x: [T, ...T[]]) => z.enum(x);
@@ -29,7 +29,8 @@ export function fixCast(x: any): Cast {
 }
 export const castOfBrand = (p: any): Cast | null => { const t = p?.characters ?? one("SELECT characters FROM profiles WHERE id=?", p?.id)?.characters; if (!t) return null; try { const c = fixCast(JSON.parse(t)); return c.people.length ? c : null; } catch { return null; } };
 export const styleOf = (c: Cast) => ({ finish: c.finish, eyes: c.eyes, nose: c.nose });
-export const lookFor = (m: Member) => (m.body !== "person" ? { body: m.body, skin: m.skin, top2: m.top2, shoe: m.low, woman: m.woman ? 1 : 0, eye: m.hairColor } : { skin: m.skin, hair: m.hair, hairColor: m.hairColor, hatColor: m.hatColor, brow: m.hairColor, beard: m.beard, glasses: m.glasses, head: [m.wide, m.tall, m.square], wear: m.wear, top: m.top, top2: m.top2, low: m.low, extra: m.extra, woman: m.woman ? 1 : 0 });
+/** What the 3D maker needs to know of one of them. A dark mascot gets light eyes, brows and lips. */
+export const lookFor = (m: Member) => (m.body !== "person" ? { body: m.body, skin: m.skin, top2: m.top2, shoe: m.low, woman: m.woman ? 1 : 0, ...(contrast(m.skin, "#17120F") < 3.4 ? { eyes: "white", eye: "#17120F", brow: "#FFF1DC", lip: "#FFF1DC" } : { eye: m.hairColor }) } : { skin: m.skin, hair: m.hair, hairColor: m.hairColor, hatColor: m.hatColor, brow: m.hairColor, beard: m.beard, glasses: m.glasses, head: [m.wide, m.tall, m.square], wear: m.wear, top: m.top, top2: m.top2, low: m.low, extra: m.extra, woman: m.woman ? 1 : 0 });
 
 // ---------- no two brands alike ----------
 const style = (c: Cast) => `${c.finish} ${c.eyes} ${c.nose}`, lead = (c: Cast) => { const m = c.people[0]; return !m ? "" : m.body !== "person" ? m.body : `${m.hair} ${m.wear}`; };

@@ -15,10 +15,13 @@ MOOD={ # brow inner, outer, arch | mouth curve, width | eye size | lid
  "calm":(.25,.215,.025,.028,.10,1.0,0),"happy":(.275,.232,.03,.06,.16,1.0,0),"proud":(.262,.25,.03,.045,.13,1.0,.22),"worried":(.30,.20,.012,-.012,.085,1.0,0),"sad":(.275,.165,.008,-.045,.095,.94,.12),"angry":(.165,.262,.0,-.03,.095,1.0,.1),"shocked":(.375,.275,.03,-.004,.06,1.16,0),"tired":(.225,.185,.01,-.012,.08,.96,.42)}
 # left wrist, right wrist, head tilt, how much the body sinks or stretches
 POSE={"calm":((-.62,-.34,1.04),(.62,-.34,1.04),(0,2,0),0),"happy":((-.86,-.34,1.62),(.86,-.34,1.70),(-3,-6,0),.012),"proud":((-.55,-.20,1.03),(.55,-.20,1.03),(-7,4,0),.015),"worried":((-.34,-.56,1.12),(.33,-.66,1.50),(7,-6,-5),-.01),"sad":((-.60,-.12,.86),(.60,-.12,.86),(15,-5,0),-.035),"angry":((-.62,-.52,1.28),(.68,-.52,1.46),(4,5,0),.01),"shocked":((-.60,-.52,1.66),(.60,-.52,1.66),(-3,0,0),-.012),"tired":((-.60,-.14,.88),(.60,-.18,.90),(12,9,0),-.03)}
+def rim(c,X,top,low,M,on):
+    """A light lip around the mouth of a dark mascot."""
+    if on: c.tube([front(x,top(x),push=.012) for x in X]+[front(x,low(x),push=.012) for x in X[::-1]]+[front(X[0],top(X[0]),push=.012)],[.013]*(2*len(X)+1),M,True)
 def face(c,P,look,opened=0,blink=0,at=(0,0),mz=None):
     """Eyes, brows, nose and mouth for this very moment."""
-    bi,bo,ba,cu,w,es,lid=P; S=STYLE["eyes"]; skin,sm=c.skin; dark=look.get("eye","#17120F"); bw=.05 if not look.get("woman") else .034; lash=bool(look.get("woman")); k=kit.HR[0]/.66; kz=kit.HR[2]/.64
-    E=mat("eye",dark,.06,coat=1); H=mat("glint","#FFFFFF",.2); W=mat("tooth","#FFFDF8",.3); D=mat("mouth","#5A1420",.5); T=mat("tongue","#EF6B6B",.4); BR=mat("brow",look.get("brow","#17120F"),.7); LI=mat("lipline","#6B2A22",.6); ex,ez=.235*k,.045*kz; op=(1-blink)*(1-lid)
+    bi,bo,ba,cu,w,es,lid=P; S=look.get("eyes") or STYLE["eyes"]; lip=look.get("lip"); skin,sm=c.skin; dark=look.get("eye","#17120F"); bw=.05 if not look.get("woman") else .034; lash=bool(look.get("woman")); k=kit.HR[0]/.66; kz=kit.HR[2]/.64
+    E=mat("eye",dark,.06,coat=1); H=mat("glint","#FFFFFF",.2); W=mat("tooth","#FFFDF8",.3); D=mat("mouth","#5A1420",.5); T=mat("tongue","#EF6B6B",.4); BR=mat("brow",look.get("brow","#17120F"),.7); LI=mat("lipline",lip or "#6B2A22",.6); ex,ez=.235*k,.045*kz; op=(1-blink)*(1-lid)
     for q in(-1,1):
         x,z=q*ex+at[0],ez+at[1]
         if op<.42: c.tube([front(x-.085,z+.005,push=.004),front(x,z-.028,push=.006),front(x+.085,z+.005,push=.004)],.017,E,True)
@@ -40,11 +43,11 @@ def face(c,P,look,opened=0,blink=0,at=(0,0),mz=None):
     if cu<0:
         n=25; oh=w<.075; w=(.062+.022*opened) if oh else w*(1.0-.12*opened); hi=(.05+.16*opened) if oh else .035+.15*opened; X=[-w*math.cos(math.pi*i/(n-1)) for i in range(n)]; r=lambda x:max(0,1-abs(x/w)**2)**.5
         top=(lambda x:z+.01+hi*.5*r(x)-hi*.32) if oh else (lambda x:z-.062+hi*r(x)); low=(lambda x:z+.01-hi*.5*r(x)-hi*.32) if oh else (lambda x:z-.062+hi*.24*r(x))
-        patch(c,([(x,top(x)) for x in X],[(x,low(x)) for x in X]),D,.006)
+        patch(c,([(x,top(x)) for x in X],[(x,low(x)) for x in X]),D,.006); rim(c,X,top,low,LI,lip)
         if opened>.3: Y=[x*.62 for x in X]; patch(c,([(x,low(x)+hi*.30*max(0,1-abs(x/(w*.62))**2)**.5) for x in Y],[(x,low(x)+.004) for x in Y]),T,.0095)
         return
     dp=.035+.15*opened; w=w*(1.05-.25*opened)+.02; n=25; X=[-w+2*w*i/(n-1) for i in range(n)]; u=lambda x:z+.012*opened+cu*(x/w)**2; l=lambda x:u(x)-dp*max(0,1-abs(x/w)**2.4)**.6
-    patch(c,([(x,u(x)+.012*max(0,1-abs(x/w)**2)**.5) for x in X],[(x,l(x)) for x in X]),D,.006)
+    patch(c,([(x,u(x)+.012*max(0,1-abs(x/w)**2)**.5) for x in X],[(x,l(x)) for x in X]),D,.006); rim(c,X,u,l,LI,lip)
     if cu>0 or opened>.45: patch(c,([(x,u(x)+.008*max(0,1-abs(x/w)**2)**.5) for x in X],[(x,max(l(x),u(x)-.034*max(0,1-abs(x/w)**4)**.5)) for x in X]),W,.0095)
     if opened>.35: Y=[x*.6 for x in X]; patch(c,([(x,l(x)+.05*opened*max(0,1-abs(x/(w*.6))**2)**.5) for x in Y],[(x,l(x)+.004) for x in Y]),T,.0095)
 def arm(c,sh,w,q,M,r,bend=(.8,.2,-.6)):
