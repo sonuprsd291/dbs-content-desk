@@ -154,16 +154,16 @@ export const rolesOf = (text: string) => [...new Set(turnsOf(text).map((t) => t.
 export const unnamed = (text: string) => (turnsOf(text).length ? text.split("\n").map((x) => ROLE.exec(x.trim())?.[2] ?? x).join("\n") : text);
 
 /** A line in quotes, alone or after the speaker's name: You: "words". A label such as On screen: "words" is not a speaker. */
-const SAID = /^(?:(\p{L}[\p{L}\p{M} ]{0,20}?)\s*(?:\([^)]*\))?\s*:\s*)?["“](.+)["”]$/u, LABEL = /screen|text|caption|label|title|sound|music|sfx|effect|card|note|cover|logo|cta/i;
+const HELD = /^(\.{3}|…)$/, SAID = /^(?:(\p{L}[\p{L}\p{M} ]{0,20}?)\s*(?:\([^)]*\))?\s*:\s*)?["“](.+)["”]$/u, LABEL = /screen|text|caption|label|title|sound|music|sfx|effect|card|note|cover|logo|cta/i;
 /** The words to speak: what stands in quotes in the SCRIPT part. Directions and screen text stay out. More than one speaker makes a scene. */
 export function spoken(script: string) {
   const all = script.split("\n"), a = all.findIndex((x) => /^\W*SCRIPT\W*$/.test(x.trim()));
   const rest = all.slice(a + 1), z = rest.findIndex((x) => /^\W*(SOUND|MUSIC|SHOT NOTES|CAPTION|CTA|HASHTAGS)\W*$/.test(x.trim()));
-  const part = (z < 0 ? rest : rest.slice(0, z)).map((x) => x.trim()).filter((x) => x && !BLANK.test(x)), said = part.flatMap((x) => { const m = SAID.exec(x.replace(/\s*\[[^\]]*\]\s*/g, " ").trim()); return m && !(m[1] && LABEL.test(m[1])) ? [{ who: (m[1] ?? "").trim().toUpperCase(), text: m[2] }] : []; });
-  const names = new Set(said.flatMap((x) => x.who || [])), cast = names.size > 1 && !!said[0].who && [...names].every((n) => ROLE.test(`${n}: x`));
-  if (said.length || a < 0) return said.map((x) => (cast && x.who ? `${x.who}: ${x.text}` : x.text)).join("\n");
+  const part = (z < 0 ? rest : rest.slice(0, z)).map((x) => x.trim()).filter((x) => x && !BLANK.test(x)), said = part.flatMap((x) => { if (HELD.test(x)) return [{ who: "", text: "..." }]; const m = SAID.exec(x.replace(/\s*\[[^\]]*\]\s*/g, " ").trim()); return m && HELD.test(m[2].trim()) ? [{ who: "", text: "..." }] : m && !(m[1] && LABEL.test(m[1])) ? [{ who: (m[1] ?? "").trim().toUpperCase(), text: m[2] }] : []; });
+  const heard = said.some((x) => x.text !== "..."), names = new Set(said.flatMap((x) => x.who || [])), cast = names.size > 1 && !!said.find((x) => x.text !== "...")?.who && [...names].every((n) => ROLE.test(`${n}: x`));
+  if (heard || a < 0) return said.filter((x, i) => x.text !== "..." || (i && said[i - 1].text !== "...")).map((x) => (cast && x.who ? `${x.who}: ${x.text}` : x.text)).join("\n");
   // A scene: every line has a name. A direction in brackets beside the words is never spoken. Two timed directions in a row mean a moment where nobody speaks.
-  const scene = part.map((x) => (ROLE.test(x) ? x.replace(/\s*\[[^\]]*\]\s*/g, " ").trim() : x)).flatMap((x, i) => (ROLE.test(x) ? [x] : /^\[\d/.test(x) && /^\[\d/.test(part[i + 1] ?? "") ? ["..."] : []));
+  const scene = part.map((x) => (ROLE.test(x) ? x.replace(/\s*\[[^\]]*\]\s*/g, " ").trim() : x)).flatMap((x, i) => (ROLE.test(x) ? [x] : HELD.test(x) ? ["..."] : /^\[\d/.test(x) && /^\[\d/.test(part[i + 1] ?? "") ? ["..."] : []));
   if (scene.some((x) => x !== "...")) return scene.join("\n");
   // A plain monologue: no quotes, no speaker names, no directions. Anything else is left for the person to pick.
   return part.some((x) => /^[^.?!,"“]{1,60}:|^\d+\s*-\s*\d+\s*s|^[[(]/.test(x)) ? "" : part.join("\n");
@@ -213,14 +213,14 @@ export function flow(lines: { s: number; e: number; text: string; who?: string }
   const said = text.split(/\n+/), held = new Set(said.flatMap((x, i) => (/^\s*(\.{3}|…)\s*$/.test(said[i + 1] ?? "") ? [voiceLines(x).at(-1)] : []))); // "..." on its own line is a held silence
   const gap = lines.map((x, i): number => { if (i === lines.length - 1) return 0; if (held.has(x.text)) return scene ? 0.7 : 0.9;
     // People in a scene answer each other at once.
-    if (scene && x.who !== lines[i + 1].who) return 0.16; if (scene && /(\.{3}|…)$/.test(x.text)) return 0.12;
+    if (scene && x.who !== lines[i + 1].who) return [x.who, lines[i + 1].who].some((w) => /^(VOICE|NARRATOR|YOU|HOST)$/.test(w ?? "")) ? 0.26 : 0.16; // the storyteller takes a breath if (scene && /(\.{3}|…)$/.test(x.text)) return 0.12;
     const t = x.text.replace(/["'”’]+$/, "");
     if (!/[.!?।]$/.test(t)) return /[,;:]$/.test(t) ? 0.14 : 0.05; // the same sentence goes on
     if (ends.has(x.text)) return 0.42; if (t.endsWith("?")) return short(i) ? 0.3 : 0.36; return short(i + 1) ? 0.32 : 0.2; });
   const own = lines.map((x) => Math.max(0.15, x.e - x.s)), rate = lines.map((x, i) => beats(x.text) / own[i]), mid = [...rate].sort((a, b) => a - b)[Math.floor(rate.length / 2)] || 1;
   // Long lines are pulled halfway to the middle speed. A short line keeps its own feeling.
   const even = lines.map((_, i) => (count[i] >= 5 ? Math.min(1.1, Math.max(0.92, Math.sqrt(mid / rate[i]))) : 1));
-  const talk = own.reduce((a, x, i) => a + x / even[i], 0), room = count.reduce((a, x) => a + x, 0) / want - gap.reduce((a: number, x) => a + x, 0), all = Math.min(scene ? 1.28 : 1.14, Math.max(1, talk / Math.max(1, room))) * PACES[pace];
+  const talk = own.reduce((a, x, i) => a + x / even[i], 0), room = count.reduce((a, x) => a + x, 0) / want - gap.reduce((a: number, x) => a + x, 0), all = Math.min(scene ? 1.2 : 1.14, Math.max(1, talk / Math.max(1, room))) * PACES[pace];
   return lines.map((x, i) => ({ s: x.s, e: x.e, speed: Math.min(top, Math.max(0.88, Math.round(all * even[i] * 1000) / 1000)), gap: Math.round((gap[i] / (pace === "quick" ? 1.15 : pace === "calm" ? 0.85 : 1)) * 1000) / 1000 }));
 }
 /** Where a new take of one line goes: the old recording is kept up to a and from z on, and everything after moves along. */

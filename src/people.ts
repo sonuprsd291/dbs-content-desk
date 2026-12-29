@@ -35,6 +35,21 @@ const OWN: { back?: string; hair: string; more?: string }[] = [
   { hair: `<path d="M114 150c-8-60 30-96 86-96s94 36 86 96c-8-24-20-38-40-44-32 8-64 8-92 0-20 6-32 20-40 44z" fill="${INK}"/><path d="M112 196c0 80 40 106 88 106s88-26 88-106c-8 20-20 22-34 18-34-12-74-12-108 0-14 4-26 2-34-18z" fill="${INK}"/>` },
 ];
 OWN.push({ back: `<circle cx="200" cy="40" r="40" fill="${INK}"/>`, hair: `<path d="M110 166c-8-72 32-112 90-112s98 40 90 112c-10-30-26-50-48-58-28 8-56 8-84 0-22 8-38 28-48 58z" fill="${INK}"/>`, more: `<g fill="none" stroke="${INK}" stroke-width="8"><circle cx="158" cy="176" r="31"/><circle cx="242" cy="176" r="31"/><path d="M189 172q11-7 22 0"/></g>` });
+/** Where a moment happens, drawn behind the person in quiet colours, so the eye stays on the face. The canvas is 800 by 760 and may be cut at the sides. */
+export const PLACES = ["shop", "office", "home", "street", "workshop"] as const;
+export type Place = (typeof PLACES)[number];
+export function placeArt(where: Place, back: string) {
+  const a = mix(back, INK, 0.1), b = mix(back, INK, 0.2), c = mix(back, "#FFFFFF", 0.55), r = (x: number, y: number, w: number, h: number, f = a, q = 8) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${q}" fill="${f}"/>`, o = (x: number, y: number, s: number, f = a) => `<circle cx="${x}" cy="${y}" r="${s}" fill="${f}"/>`;
+  const shelf = (x: number, y: number, k: number) => `${r(x, y, 200, 14, b, 4)}${[0, 1, 2, 3].map((i) => (i + k) % 3 ? r(x + 12 + i * 46, y - 62 + ((i + k) % 2) * 14, 34, 62 - ((i + k) % 2) * 14) : o(x + 29 + i * 46, y - 21, 21)).join("")}`;
+  const art: Record<Place, string> = {
+    shop: `${Array.from({ length: 10 }, (_, i) => `<path d="M${i * 80} 0h80v70a40 40 0 0 1-80 0z" fill="${i % 2 ? c : b}"/>`).join("")}${[250, 390, 530].map((y, i) => shelf(24, y, i) + shelf(576, y, i + 1)).join("")}${r(0, 640, 800, 120, b, 0)}`,
+    office: `${r(40, 110, 230, 250, c)}${r(150, 110, 10, 250, a, 0)}${r(40, 230, 230, 10, a, 0)}${r(560, 120, 200, 150, c)}${[0, 1, 2, 3].map((i) => r(588 + i * 40, 240 - i * 24, 24, 20 + i * 24, b, 3)).join("")}${r(590, 420, 150, 240, a)}${[450, 520, 590].map((y) => r(640, y, 50, 12, b, 5)).join("")}${r(0, 650, 800, 110, b, 0)}`,
+    home: `${r(50, 90, 190, 230, c)}<path d="M40 80h70v250q-60-20-70-90zM250 80h-70v250q60-20 70-90z" fill="${a}"/>${r(590, 130, 130, 160, c)}${o(655, 195, 34)}<path d="M600 380h110l30 90H570z" fill="${b}"/>${r(648, 470, 14, 180, b, 0)}${r(20, 500, 230, 160, a, 40)}${r(0, 650, 800, 110, b, 0)}`,
+    street: `${[[0, 190, 150], [140, 90, 130], [540, 130, 130], [660, 230, 150]].map(([x, y, w], k) => `${r(x, y, w, 520, k % 2 ? a : mix(back, INK, 0.06), 4)}${[0, 1, 2, 3].map((i) => r(x + 24, y + 40 + i * 80, 32, 42, c, 4) + r(x + 78, y + 40 + i * 80, 32, 42, c, 4)).join("")}`).join("")}${o(400, 110, 46, c)}${r(0, 640, 800, 120, b, 0)}${[0, 1, 2, 3].map((i) => r(30 + i * 210, 694, 110, 12, c, 4)).join("")}`,
+    workshop: `${r(30, 110, 250, 210, c)}${[0, 1, 2, 3].map((i) => r(56 + i * 54, 140, 14, 100 - (i % 2) * 24, b, 6) + o(63 + i * 54, 250 - (i % 2) * 24, 18)).join("")}${r(570, 120, 200, 260, a)}${r(590, 140, 75, 220, c)}${r(675, 140, 75, 220, c)}${r(20, 450, 240, 24, b)}${r(44, 474, 20, 180, a, 0)}${r(216, 474, 20, 180, a, 0)}${r(580, 500, 190, 150, a)}${r(600, 460, 150, 34, b)}${r(0, 650, 800, 110, b, 0)}`,
+  };
+  return `<svg viewBox="0 0 800 760" preserveAspectRatio="xMidYMax slice" width="100%" height="100%" style="position:absolute;inset:0;display:block">${art[where]}</svg>`;
+}
 /** One person from the chest up on a canvas of 400 by 480. Every face that is needed lies on top of the others, so it can change at a word. */
 export function person(b: Brand, k: number, gid: string, faces: Face[]) {
   const o = OWN[k % OWN.length], skin = SKIN[k % SKIN.length], shirt = [b.main, "#F5B83D", "#D8486B", mix(b.main, "#FFFFFF", 0.55), "#2F9E77", "#8A5BD1"][k % 6], beard = k % OWN.length === 4;

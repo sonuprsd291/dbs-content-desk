@@ -26,7 +26,7 @@ export const GATES: Gate[] = [
   { name: "Payoff or twist", max: 15, test: "It builds up, and the last 3 seconds reward the person who stayed." },
   { name: "Works on mute", max: 10, test: "The story is clear with the sound off." },
   { name: "One idea", max: 10, test: "One situation or one claim. No list longer than 3." },
-  { name: "Length", max: 10, test: "15 to 30 seconds for reach, under 45 for teaching." },
+  { name: "Length", max: 10, test: "45 to 70 seconds for a story that teaches, 15 to 30 for a joke or one single moment. A part of the story that is missing costs as many points as a part that could go." },
   { name: "Spoken voice", max: 10, test: "Sounds like a person talking. No written lines, no slogans." },
   { name: "Comment trigger", max: 5, test: "A reason to comment: a keyword that delivers something, a question or a debate." },
 ];
@@ -189,16 +189,25 @@ ${HONEST}\n${DATA_NOTE}`;
 const STORY = `A Reel is a story about one person, not an explanation. Someone like the viewer wants something, it goes wrong in a way the viewer fears or has lived, and we stay to see how it ends.
 - Begin in the middle of the trouble. The first line is the moment it hurts: what the person sees, hears or finds out. No greeting, no topic, no "did you know".
 - The pain is one the audience in the profile really has, shown as a moment and not as a word: "The customer said, I already bought it yesterday", not "many owners lose sales". Say what it costs: money, a customer, time, sleep, face.
-- One question opens in the first 3 seconds and stays open. The answer comes in the last third. Never give it away early, and never put the lesson before it.
-- Every line makes the next one necessary. Join them with but, so and then, never with "also". Each beat makes it worse or changes what we believed. Cut every line that could be left out without a gap.
+- Then give the context, because nobody knows this person yet. The story has all six parts, in an order that keeps the question open:
+  1. Trouble: the moment it hurts.
+  2. Before: who this is, what they do and what they wanted, with one small detail that makes them real, and what they did just before it went wrong. A short step back like "Two years ago" is good.
+  3. Cost: what they lose while it lasts, seen in one concrete moment with another person in it, like a customer who calls.
+  4. Cause: how it came to this, step by step, so that a stranger understands it. Explain every word the audience may not know in half a sentence.
+  5. Way out: what they do about it, and what really happens then. If it can be put right, say how. If it cannot, say so.
+  6. After: how they stand now, and what is different.
+- One question opens in the first 3 seconds and stays open. The answer comes in the last third and is said plainly: a viewer never has to guess how it ended. Never give it away early, and never put the lesson before it.
+- Read it as a stranger who has never heard of the subject. Wherever they would ask "who?", "why?" or "and then?", the next line answers.
+- Every line makes the next one necessary. Join them with but, so and then, never with "also". Each beat makes it worse, explains it or changes what we believed. Cut repeats and empty lines, never the context. Speak in whole sentences, the way one tells it to a friend. Never clipped like a telegram ("Ads stopped. Leads gone."), also when a script is made shorter: then leave out a detail, not the small words.
 - The person decides something or finds something out. The turn is a surprise that was fair: the viewer could have seen it.
 - After the turn comes the part worth saving: 3 to 5 checks, steps or sentences the viewer can use on the same day, short enough for one screen, and useful to someone who did not see the rest. Give one spoken reason to save it, tied to a moment when it will be needed, like "Save this before you sign with anyone". Never a bare "save this video". A Reel that only makes people laugh can leave this out.
-- The last line goes back to the person from the opening and closes the question, so the end can run into the beginning.
+- The last line goes back to the person from the opening, in their new situation. It feels like an ending, not like a cut.
 - One ask at the end, short.
 The person is an example unless the profile gives a real case. Then the script says so in passing, with words like "Let's say", and no number is presented as a real result.
-25 to 40 seconds when it teaches, 15 to 25 when it only makes people laugh. That is 60 to 100 spoken words at most.`;
+The story decides the length: usually 45 to 70 seconds, which is 120 to 200 spoken words. 15 to 30 seconds only for a joke or one single moment. This goes before any shorter length in the playbook. Never leave out a part to be shorter, and never fill to be longer. A line with only ... is a short silence: use it once or twice, before the cause and before the ending.`;
 /** Asked of every script, also when the playbook has its own checks. */
 export const STAY: Gate[] = [
+  { name: "Whole story", max: 15, test: "Read it as a stranger. You can say who the person is, what they wanted, how it came to this, what it cost, what they did about it and how it ended. Name every part that is missing or only hinted at. An opening question that is not answered plainly scores at most 5." },
   { name: "Pain in the first line", max: 10, test: "The first line is a moment that hurts, which this audience has lived or fears. A topic, a greeting or a general statement scores 0." },
   { name: "Reason to finish", max: 15, test: "One question opens in the first 3 seconds and is only answered in the last third. Name the second at which it is answered. Every beat makes it worse or turns it." },
   { name: "Reason to save", max: 10, test: "3 to 5 checks, steps or sentences that work without the video, on one screen, with a reason to save them for a certain moment. Nothing useful to look up again scores 0." },
@@ -238,7 +247,7 @@ export function changeLines(script: string, changes: { from: number; to: number;
 }
 const ViralOut = z.object({ gates: z.array(z.object({ name: z.string(), score: z.number(), fix: z.string() })) });
 export async function viralCheck(p: any, l: Learned, reel: any): Promise<Viral> {
-  const own = l.book?.viral.gates ?? GATES, gates = [...own, ...STAY.filter((x) => !own.some((y) => y.name === x.name))];
+  const own = (l.book?.viral.gates ?? GATES).map((x) => (x.name.trim().toLowerCase() === "length" ? { ...GATES.find((y) => y.name === "Length")!, max: x.max } : x)), gates = [...own, ...STAY.filter((x) => !own.some((y) => y.name === x.name))];
   const system = `You check a Reel script strictly, before anyone spends time filming it. Score each check from 0 to its maximum. Most first drafts lose points. fix: the exact change that would win the lost points, naming the line and giving the new words; empty when the score is full. It is a judgement, not a promise of views.\n${DATA_NOTE}`;
   const r = await ask("check", p.id, system, `${about(p)}\n${lessonText(l)}\n<checks>\n${gates.map((g) => `${g.name} (0 to ${g.max}): ${g.test}`).join("\n")}\n</checks>\n<script topic="${reel.topic}">\n${reel.script}\n</script>`, ViralOut);
   return { by: "Claude", at: new Date().toISOString(), gates: gates.map((g) => { const low = g.name.toLowerCase(), x = r.gates.find((y) => y.name.trim().toLowerCase() === low) ?? r.gates.find((y) => y.name.toLowerCase().startsWith(low.slice(0, 14))); if (!x) throw new Error("Claude left out a check. Try again."); return { name: g.name, max: g.max, score: Math.min(g.max, Math.max(0, Math.round(x.score))), fix: x.fix }; }) };

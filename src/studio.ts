@@ -3,7 +3,7 @@ import { ACTS, STAGE, act, alive } from "./acts.ts";
 import { ICONS } from "./icons.ts";
 import { contrast, darkOf, mix, type Brand } from "./design.ts";
 import type { Look } from "./look.ts";
-import { person, whoIs, type Face } from "./people.ts";
+import { PLACES, person, placeArt, whoIs, type Face, type Place } from "./people.ts";
 import { bigPart, esc, moment, n3, type Hit, type Part, type Said, type Scene } from "./scenes.ts";
 
 export const STUDIO_KINDS = ["phrase", "cards", "flow", "search", "list", "compare", "count", "chat", "photo", "brand", "act", "people", "keep"] as const;
@@ -121,7 +121,8 @@ export function studioScene(l: Look, b: Brand, f: Floor, id: string, x: Scene, l
   if (x.kind === "people") {
     // One or two people, each in a frame. The face changes at the word, the one who speaks is larger, and the words stand in a bubble.
     const all = x.rows.flatMap((y, i) => { const w = whoIs(y.value); return w ? [{ ...y, ...w, i, t: i ? at(y.line, i) : 0 }] : []; }), names = [...new Set(all.map((y) => y.name))].slice(0, 2), rows = all.filter((y) => names.includes(y.name)), two = names.length > 1;
-    const top = x.title ? titled.length * (tall ? 100 : 50) + (tall ? 80 : 20) + (example ? (tall ? 90 : 50) : 0) : 0, talks = rows.some((y) => y.text), say = talks && tall ? 250 : 0, w = Math.min(two ? (q.w - 50) / 2 : 660, (q.h - top - say - 30) / 1.16), h = w * 1.16, back = x.mood === "problem" ? "#FFE1DC" : x.mood === "answer" ? "#DDF5E9" : mix(b.main, W, 0.84);
+    const top = x.title ? titled.length * (tall ? 100 : 50) + (tall ? 80 : 20) + (example ? (tall ? 90 : 50) : 0) : 0, talks = rows.some((y) => y.text), say = talks && tall ? 250 : 0, where = PLACES.includes(x.place as Place) ? (x.place as Place) : null, w = Math.min(two ? (q.w - 50) / 2 : 660, (q.h - top - say - 30) / 1.16), h = w * 1.16, wide = where && !two && tall ? q.w : w, // alone in a place, the frame is wide enough to see where we are
+      back = x.mood === "problem" ? "#FFE1DC" : x.mood === "answer" ? "#DDF5E9" : mix(b.main, W, 0.84);
     const tiles = names.map((name, k) => {
       const mine = rows.filter((y) => y.name === name), faces = [...new Set(mine.map((y) => y.face))] as Face[], g = `${id}-p${k}`, first = mine[0].t, tilt = two ? (k ? 2 : -2) : [-2, 2, -1.5, 1.5][way];
       js.push(`tl.fromTo("#${g}",{x:${k ? 500 : -500},rotation:${tilt * 5},opacity:0},{x:0,rotation:${tilt},opacity:1,duration:.32,ease:"back.out(1.3)"},${n3(first)});`); hits.push({ t: first, kind: "pop" });
@@ -137,7 +138,7 @@ export function studioScene(l: Look, b: Brand, f: Floor, id: string, x: Scene, l
         if (two && until < len) js.push(`tl.to("#${g}-z",{scale:.93,duration:.16,ease:"power3.out"},${until});`);
       });
       const held = mine.filter((y) => has(y.icon)).slice(0, 2).map((y, j, l2) => { const o = `${g}-o${j}`, s = Math.round(w * 0.34), next = l2[j + 1]; js.push(`tl.fromTo("#${o}",{scale:0,rotation:-40},{scale:1,rotation:${k ? -8 : 8},duration:.3,ease:"back.out(2)"},${n3(Math.min(len - 0.3, y.t + 0.22))});`); if (next) js.push(`tl.to("#${o}",{scale:0,duration:.12},${n3(Math.max(y.t + 0.5, next.t))});`); return `<div class="card" id="${o}" style="position:absolute;${k || !two ? "right" : "left"}:${-Math.round(w * 0.06)}px;bottom:${Math.round(w * 0.04)}px;width:${s}px;height:${s}px;z-index:3">${live(o, y.icon, Math.round(s * 0.68), y.t)}</div>`; }).join("");
-      return `<div id="${g}-z" style="width:${n3(w)}px;height:${n3(h)}px;flex:none"><div id="${g}" style="position:relative;width:100%;height:100%"><div style="position:absolute;inset:0;overflow:hidden;border-radius:${RAD[l.shape] * 1.6}px;background:${back};box-shadow:0 34px 60px -22px rgba(3,8,30,.5);padding-top:${n3(h * 0.04)}px"><div style="width:${n3(w)}px;height:${n3(w * 1.2)}px">${person(b, extra.cast?.[name] ?? k, g, faces)}</div></div>${held}</div></div>`;
+      return `<div id="${g}-z" style="width:${n3(wide)}px;height:${n3(h)}px;flex:none"><div id="${g}" style="position:relative;width:100%;height:100%"><div style="position:absolute;inset:0;overflow:hidden;border-radius:${RAD[l.shape] * 1.6}px;background:${back};box-shadow:0 34px 60px -22px rgba(3,8,30,.5);padding-top:${n3(h * 0.04)}px">${where ? placeArt(where, back) : ""}<div style="position:relative;margin:0 auto;width:${n3(w)}px;height:${n3(w * 1.2)}px">${person(b, extra.cast?.[name] ?? k, g, faces)}</div></div>${held}</div></div>`;
     }).join("");
     const bubbles = say ? rows.map((y, n) => { if (!y.text) return ""; const g = `${id}-b${n}`, next = rows[n + 1], side = names.indexOf(y.name), t = Math.min(y.t + 0.06, len - 0.4), lines = even(y.text, 21), fs = size(longest(lines), q.w - 110, lines.length > 2 ? 54 : 68), bg = y.mark === "bad" ? RED : y.mark === "good" ? GREEN : W, tail = !two ? "50%" : side ? "76%" : "24%";
       js.push(`tl.fromTo("#${g}",{scale:0,opacity:0,transformOrigin:"${tail} 110%"},{scale:1,opacity:1,duration:.24,ease:"back.out(1.8)"},${n3(t)});`); if (next) js.push(`tl.set("#${g}",{opacity:0},${n3(Math.max(t + 0.3, next.t))});`);

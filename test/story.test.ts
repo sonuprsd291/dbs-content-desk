@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 process.env.CONTENT_HUB_DATA = mkdtempSync(path.join(tmpdir(), "content-hub-test-"));
-const { FACES, castOf, person, whoIs } = await import("../src/people.ts"), { STAY } = await import("../src/write.ts");
+const { FACES, PLACES, castOf, person, placeArt, whoIs } = await import("../src/people.ts"), { STAY } = await import("../src/write.ts");
 const scene = (value: string, more = {}) => ({ kind: "people", rows: [{ value }], ...more });
 
 test("a name with a face is read, and an unknown face becomes a calm one", () => {
@@ -21,5 +21,9 @@ test("every person can be drawn with every face, and nothing is missing in the d
   for (let k = 0; k < 6; k++) { const s = person(b, k, `p${k}`, [...FACES]); assert.ok(!/undefined|NaN|\{C\}/.test(s), `drawing ${k}`); for (let i = 0; i < FACES.length; i++) assert.ok(s.includes(`id="p${k}-f${i}"`), `face ${i} of ${k}`); }
 });
 test("every script is asked for the pain, a reason to finish and a reason to save", () => {
-  assert.deepEqual(STAY.map((x) => x.name), ["Pain in the first line", "Reason to finish", "Reason to save"]); assert.equal(STAY.reduce((a, x) => a + x.max, 0), 35);
+  assert.deepEqual(STAY.map((x) => x.name), ["Whole story", "Pain in the first line", "Reason to finish", "Reason to save"]); assert.equal(STAY.reduce((a, x) => a + x.max, 0), 50);
+});
+test("every place can be drawn", () => { for (const p of PLACES) assert.ok(!/undefined|NaN/.test(placeArt(p, "#FFE1DC")), p); });
+test("a line with only dots in a script is a silence", async () => {
+  const { spoken } = await import("../src/voice.ts"); assert.equal(spoken('SCRIPT\nYou: "It was gone."\n...\nYou: "He called them."\n\nSOUND\nnone').split("\n")[1], "...");
 });
