@@ -23,6 +23,8 @@ cat > "$APP/Contents/Info.plist" <<P
 <key>NSDesktopFolderUsageDescription</key><string>Your finished work is kept in the Content Desk folder on the Desktop.</string><key>NSDocumentsFolderUsageDescription</key><string>To use the photos and clips you choose.</string><key>NSDownloadsFolderUsageDescription</key><string>To save what you download.</string>
 </dict></plist>
 P
+find "$R/app" -name .DS_Store -delete
+zsh mac/check.sh "$R/app"
 xattr -cr "$APP"; codesign --force --sign - "$APP"; codesign --verify --strict "$APP"
 D="$OUT/dmg"; rm -rf "$D"; mkdir "$D"; cp -Rc "$APP" "$D/"; ln -s /Applications "$D/Applications"
 F="$OUT/Content Desk $V.dmg"; rm -f "$F"; hdiutil create -quiet -volname "Content Desk" -srcfolder "$D" -fs APFS -format ULFO "$F"; rm -rf "$D"

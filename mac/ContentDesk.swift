@@ -67,7 +67,7 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
     FileManager.default.createFile(atPath: log.path, contents: nil)
     let p = Process(), out = try FileHandle(forWritingTo: log); p.executableURL = app.appendingPathComponent("tools/bin/node"); p.arguments = ["src/server.ts"]; p.currentDirectoryURL = app
-    var env = ProcessInfo.processInfo.environment; env["CONTENT_DESK_HOME"] = data.path; env["PORT"] = port; env["PATH"] = "\(app.path)/tools/bin:/usr/bin:/bin:/usr/sbin:/sbin"; env["LANG"] = env["LANG"] ?? "en_US.UTF-8"
+    var env = ProcessInfo.processInfo.environment; env["CONTENT_DESK_HOME"] = data.path; env["PORT"] = port; env["PATH"] = "\(app.path)/tools/bin:/usr/bin:/bin:/usr/sbin:/sbin"; env["NODE_OPTIONS"] = "--use-bundled-ca" /* the packed Node would look for internet certificates in Homebrew */; env["LANG"] = env["LANG"] ?? "en_US.UTF-8"
     p.environment = env; p.standardOutput = out; p.standardError = out
     p.terminationHandler = { _ in DispatchQueue.main.async { if !self.quitting && self.web.url?.host == "localhost" { self.say("Content Desk stopped", "Choose File, then Open again.\n" + self.lastLines()) } } }
     try p.run(); server = p
