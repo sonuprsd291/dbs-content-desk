@@ -103,16 +103,18 @@ function bookView(c) {
 
 // ---------- the world of the brand ----------
 /** Seven worlds with three variations each. One tap shows a world, one button moves the brand into it. */
+let looking = {}; // the world that is open stays open when the page is drawn again
 function worldCard(c) {
   const { s } = c, id = s.profile.id; if (!s.worlds) return null;
   const busy = s.jobs[`cast:${id}`]?.busy, more = h("div", { className: "field" }), pic = (w, k) => h("img", { src: `/worlds/${w.id}${k}.jpg`, alt: "", loading: "lazy" });
   const tiles = s.worlds.map((w) => { const k = (w.kinds.find((x) => x.on) ?? w.kinds.find((x) => !x.by) ?? w.kinds[0]).kind; return h("button", { type: "button", className: "world", ariaPressed: String(w.on), onclick: () => show(w, k) }, pic(w, k), h("b", null, w.name), w.on ? h("span", { className: "soft small" }, "Yours now") : null); });
-  function show(w, kind) {
-    tiles.forEach((t, i) => t.setAttribute("aria-pressed", String(s.worlds[i] === w))); const x = w.kinds[kind], same = x.on;
+  function show(w, kind, move = true) {
+    looking = { id, world: w.id, kind }; tiles.forEach((t, i) => t.setAttribute("aria-pressed", String(s.worlds[i] === w))); const x = w.kinds.find((k) => k.kind === kind), same = x.on;
     more.replaceChildren(h("p", null, `${w.line}.`), h("div", { className: "worlds" }, w.kinds.map((k) => h("button", { type: "button", className: "world", ariaPressed: String(k.kind === kind), disabled: !!k.by, onclick: () => show(w, k.kind) }, pic(w, k.kind), h("b", null, k.name), k.by || k.on ? h("span", { className: "soft small" }, k.on ? "Yours now" : `Used by ${k.by}`) : null))),
       same ? "" : h("div", { className: "row" }, h("button", { className: "btn main", disabled: busy || !!x.by, onclick: act(async () => { await call(`/api/profiles/${id}/world`, { id: w.id, kind }); await c.refresh(true); toast(s.cast ? "Your characters are being made again in the new world." : "Saved. The next video is made in this world."); }) }, `Use ${w.name}, ${x.name}`)), same ? "" : h("p", { className: "soft small" }, "New videos are made in it. Videos you already have stay as they are."));
-    more.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (move) more.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
+  const last = looking.id === id && s.worlds.find((w) => w.id === looking.world && w.kinds.some((k) => k.kind === looking.kind)); if (last) show(last, looking.kind, false);
   return h("section", { className: "card" }, h("h2", null, `The world of ${s.profile.name}`), h("p", { className: "soft" }, "Characters, sets, letters, movement and tune all come from it. No two brands share one."), working(c, `cast:${id}`), h("div", { className: "worlds" }, tiles), more);
 }
 
