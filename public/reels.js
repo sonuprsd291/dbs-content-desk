@@ -21,7 +21,7 @@ export const wayPick = (name, on, set, off = false) => h("div", { className: "se
 /** The same choice with a question above it, for the windows where something new is planned. */
 export const wayField = (name, on, set) => h("fieldset", { className: "field" }, h("legend", null, "How will you make it?"), wayPick(name, on, set));
 /** Sign and short words, for lists. */
-const waySign = (r, more) => { const x = WAY[r.way]; return [icon(x?.sign ?? "unsure"), h("span", null, x?.short ?? "AI or shoot?", more ? icon("down") : null)]; };
+const waySign = (r, more) => { const x = WAY[r.way]; return [icon(x?.sign ?? "unsure"), h("span", null, x?.short ?? "AI or shoot?"), more ? icon("down") : null]; };
 const OPEN = "Open the folder", PLAN = "Plan the shots", openFolder = (c, r) => async () => { await call(`/api/reels/${r.id}/shoot`, { open: true }); await c.refresh(true); };
 /** Changes how a video is made, from a list. Once its voice or video is there, this is done on its own page. */
 export const wayMark = (c, r) => (r.fixed || r.stage === "posted" ? (r.way ? h("span", { className: "how" }, waySign(r)) : null) : h("button", { className: `how${r.way ? "" : " none"}`, title: "Change how it is made", ariaLabel: `${WAY[r.way]?.t ?? "Not chosen yet"}. Change how to make ${plain(r.topic)}`, onclick: () => c.openDialog(h("h2", null, "How will you make it?"), h("p", { className: "soft" }, plain(r.topic)),
