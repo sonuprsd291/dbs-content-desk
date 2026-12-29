@@ -6,7 +6,7 @@ import path from "node:path";
 import { parseEnv } from "node:util";
 import { z } from "zod";
 import { aiOn, ask } from "./ai.ts";
-import { insert, setSetting, setting } from "./db.ts";
+import { setSetting, setting, used } from "./db.ts";
 import { ff, sh } from "./media.ts";
 
 type Voice = [id: string, label: string];
@@ -122,7 +122,7 @@ export async function speak(p: any, id: string, lines: string[], voice: string, 
     if (!parts.length) throw new Error(`${x.name} sent no voice back. Try again, or change the words a little.`);
     await ff(...parts.flatMap((f) => ["-i", f]), "-filter_complex", `${parts.map((_, i) => `[${i}:a]aresample=48000,aformat=channel_layouts=mono[a${i}]`).join(";")};${parts.map((_, i) => `[a${i}]`).join("")}concat=n=${parts.length}:v=0:a=1[o]`, "-map", "[o]", "-c:a", "pcm_s16le", "-f", "wav", out);
   } finally { for (const f of parts) rmSync(f, { force: true }); }
-  insert("ai_usage", { profile_id: p.id, purpose: "voice", model: x.name, input: lines.join("\n").length, output: 0, usd: 0 });
+  used({ profile_id: p.id, purpose: "voice", model: x.name, input: lines.join("\n").length, output: 0, usd: 0 });
 }
 
 /** Speaks a scene with more than one person: one sound file for each turn, in that person's voice. */
@@ -137,7 +137,7 @@ export async function speakTurns(p: any, id: string, turns: Turn[], cast: Record
     } finally { for (const f of parts) rmSync(f, { force: true }); } } };
   const ended = await Promise.allSettled([one(), one(), one()]), bad = ended.find((e) => e.status === "rejected");
   if (bad) { for (const f of files) rmSync(f, { force: true }); throw (bad as PromiseRejectedResult).reason; }
-  insert("ai_usage", { profile_id: p.id, purpose: "voice", model: x.name, input: lines.join("\n").length, output: 0, usd: 0 });
+  used({ profile_id: p.id, purpose: "voice", model: x.name, input: lines.join("\n").length, output: 0, usd: 0 });
   return files;
 }
 

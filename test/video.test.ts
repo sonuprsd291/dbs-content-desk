@@ -188,3 +188,13 @@ test("no client starts with, or learns, words in capitals", async () => {
   const { startLook, fixLook } = await import("../src/look.ts");
   for (let i = 1; i < 13; i++) assert.equal(startLook(i).upper, false); assert.equal(fixLook({ ...startLook(1), upper: true }, 1).upper, false);
 });
+
+test("cards kit: no scene begins empty, a short value is big, labels stay readable and a number stays after it is said", () => {
+  const lines = [{ id: "1-0", text: "Only a few of them paid ₹25", key: "", zoom: "none", s: 0, e: 2.4, words: [0, 0.3, 0.6, 0.9, 1.2, 1.5, 2.1] }];
+  const draw = (kind: any, rows: any[], act = "none") => K.studioScene(startLook(1), brand as any, K.floors(brand as any).blue, "s1", { from: "1-0", to: "1-0", kind, act, title: "", rows, art: "", turn: false, full: true }, lines, { x: 80, y: 270, w: 920, h: 1130 }, 0, 2.5);
+  const row = (word: string, text: string, value: string, mark = "none", icon = "wallet") => ({ line: `1-0:${word}`, text, value, mark, icon }), when = (p: any, sel: string) => Number(/,([\d.]+)\);$/.exec(p.js.find((j: string) => j.includes(`"#${sel}"`))!)![1]);
+  const card = draw("cards", [row("paid", "Customers", "?")]); assert.ok(when(card, "s1-c0") < 0.1); assert.ok(Number(/font-size:(\d+)px[^>]*>\?</.exec(card.html)![1]) > 150);
+  assert.ok(when(draw("phrase", [row("paid", "They paid", "")]), "s1-w0-0") < 0.1);
+  const crowd = draw("act", [row("Only", "leads", "100"), row("a", "customers", "20", "good")], "crowd"); assert.ok(when(crowd, "s1-l1") - when(crowd, "s1-l0") >= 0.75);
+  const count = draw("count", [row("₹25", "each", "₹25", "key")]), lands = count.hits.filter((h) => h.kind === "thud").at(-1)!.t; assert.ok(2.5 - lands >= 1.1, String(lands));
+});

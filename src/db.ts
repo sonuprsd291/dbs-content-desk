@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -60,3 +61,9 @@ export const patch = (table: string, id: number, o: Record<string, V>) => {
 };
 export const setting = (k: string, d = "") => one<{ v: string }>("SELECT v FROM settings WHERE k=?", k)?.v ?? d;
 export const setSetting = (k: string, v: string) => run("INSERT INTO settings (k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", k, v);
+/** What is being made right now, such as "reel:3", so each use of Claude or a voice is counted for the right video. */
+export const making = new AsyncLocalStorage<string>();
+if (!all("PRAGMA table_info(ai_usage)").some((x) => x.name === "made_for")) db.exec("ALTER TABLE ai_usage ADD COLUMN made_for TEXT NOT NULL DEFAULT ''");
+export const used = (o: Record<string, V>) => insert("ai_usage", { ...o, made_for: making.getStore() ?? "" });
+/** What one Reel used so far, by kind of work. */
+export const spentOn = (reel: number) => all("SELECT purpose, COUNT(*) n, SUM(usd) usd FROM ai_usage WHERE made_for=? GROUP BY purpose ORDER BY usd DESC", `reel:${reel}`);

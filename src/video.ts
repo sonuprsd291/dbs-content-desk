@@ -144,13 +144,13 @@ const KIT = (photos: string[], talk: boolean) => `scenes: what is seen while the
 from, to: ids of the first and last line of the scene, following each other in the video. Scenes are in order and never overlap. The cut is fast: a scene lasts 1 to 3 seconds, only a joke or an example that needs it up to 4, and something new arrives in it about every second. The first change of scene comes within the first 2 seconds after the hook. A new thought gets a new scene, also in the middle of a turn, and two scenes in a row never have the same kind.
 kind:
 - phrase: words set big, built up while they are said. rows are the lines on screen from top to bottom, 2 to 5 rows of 1 to 3 words each, taken from what is said. Quiet words get mark none. The strong word gets key, a loss or a mistake bad, a gain good: it then stands in a coloured box. A row can have an icon, which shows as a card above it. At most one in three scenes.
-- cards: 1 to 4 white cards with an icon that fly in at their word. text is the label on the card, 1 or 2 words. value is a tiny line inside the card, or empty. mark bad crosses the card out. title can be a short headline over them.
+- cards: 1 to 4 white cards with an icon that fly in at their word. text is the label on the card, 1 or 2 words. value is a tiny line inside the card, or empty; up to 4 signs, like "?" or "₹25", are shown very big instead. mark bad crosses the card out. title can be a short headline over them.
 - flow: 2 to 4 icon steps joined by arrows, for how one thing leads to the next. text is 1 or 2 words.
 - search: something being typed and what comes back. Row 1 text is what is typed. The other 1 to 3 rows are results: text, and value for a short detail. mark key on the one that matters.
 - list: 2 to 5 rows that arrive one by one, with a green tick for good and a red cross for bad.
 - compare: exactly 2 cards side by side, one bad and one good. text is the label, value the short result, with an icon each.
 - act: a small scene that acts the sentence out. The best kind: use it for the 2 to 4 most important lines, whenever one of these is what the line says. act names it, and each row is a label at its word:
-  crowd: every person is drawn, and people drop away. value of each row is how many are still there, the first row the full number, for example 100, then 50, then 2.
+  crowd: every person is drawn, and people drop away. value of each row is how many are still there, the first row the full number, for example 100, then 50, then 2. On the label the value stands before the text, so it reads like "100 leads".
   bin: money falls into a bin. The last row is the stamp on it, like "Wasted".
   target: an arrow flies for each row, mark bad misses, mark good hits the middle. 1 or 2 rows.
   ring: a phone rings. When the last row is bad, nobody answers.
@@ -161,7 +161,7 @@ kind:
 - count: 1 row, a number that rolls up. value is the number as it is written, text what it is, with an icon.
 - chat: messages, like on WhatsApp. value is "me" for our side or "them".
 ${photos.length ? `- photo: a real picture or screenshot of the client. photo is its exact name from the list, rows can have one label. Real proof beats an icon, so use it where the name clearly fits the line. You only see the names: do not claim what is in it.\n` : ""}- brand: the client's logo. Only for the line that says the client's name.
-rows: line is where the row appears: "line id:word", with the word at which it is said. Never show a thing before it is said, and never give an answer or a joke away early. icon: the picture for exactly this thing, or none. Never the same icon for two different things.
+rows: line is where the row appears: "line id:word", with the word at which it is said. Never show a thing before it is said, and never give an answer or a joke away early. icon: the picture for exactly this thing, or none. leave is a person who walks away; miss is only for an ad that does not reach its target. Never the same icon for two different things.
 Everything on screen is written like a normal sentence, never in capitals; only short forms like SEO or ROAS keep them.
 The eye must know where to look first: in each scene one thing is the strongest. In a phrase only one row has a mark other than none, or two when they answer each other.
 title: up to 5 words, or empty. Leave it empty when the rows already say it. For numbers or people that are an example, the title starts with "Example".

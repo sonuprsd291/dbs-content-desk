@@ -1,4 +1,4 @@
-import { all, insert, one, patch, run } from "./db.ts";
+import { all, insert, one, patch, run, spentOn } from "./db.ts";
 import { BLANK } from "./cut.ts";
 import { aiOn } from "./ai.ts";
 import { learned, playbookOf, refFull, skillsOf } from "./learn.ts";
@@ -10,7 +10,7 @@ export const STAGES = ["idea", "scripted", "approved", "shot", "edited", "schedu
 const J = (v: string, d: any) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
 const day = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 export type Reel = { id: number; profile_id: number; topic: string; script: string; notes: string; stage: string; way: string; page: string; date: string; skill_id: number | null; ref_id: number | null; edit: string; at_time: string; sent: any; buffer: number; url: string; posted_at: string | null; views: number | null; saves: number | null; leads: number | null; viral: Viral | null; shots: Shots | null; video: ReturnType<typeof forScreen>; voiceStart: ReturnType<typeof voiceStart> };
-export const reelFull = (r: any): Reel => ({ ...r, sent: J(r.hub_sent, null), viral: J(r.viral, null) as Viral | null, shots: fullPlan(J(r.shots, null)), video: forScreen(videoOf(r)), voiceStart: voiceStart(r) });
+export const reelFull = (r: any): Reel => ({ ...r, sent: J(r.hub_sent, null), viral: J(r.viral, null) as Viral | null, shots: fullPlan(J(r.shots, null)), video: forScreen(videoOf(r)), voiceStart: voiceStart(r), spent: spentOn(r.id) });
 
 /** Where a Reel stands after its voice, clips or video changed. A finished video is ready to post; a changed one has to be made again. */
 export function settled(stage: string, x: { voice: boolean; clips: number; made: boolean }): string {
@@ -135,7 +135,8 @@ export async function weekPicks(p: any, n: number, focus: string): Promise<Pick[
   const got = await write.weekTopics(p, learned(p, focus || p.pains || ""), n, focus, skills, refs, topics);
   return got.map((x) => ({ ...x, skill_id: skills.some((s) => s.id === x.skill_id) ? x.skill_id : null, ref_id: refs.some((r) => r.id === x.ref_id) ? x.ref_id : null }));
 }
-export const removeReel = (id: number) => run("DELETE FROM reels WHERE id=?", id);
+/** What it used stays in the total, but no later Reel with the same number may get it. */
+export const removeReel = (id: number) => { run("UPDATE ai_usage SET made_for='deleted' WHERE made_for=?", `reel:${id}`); return run("DELETE FROM reels WHERE id=?", id); };
 
 // ---------- filming several Reels in one sitting ----------
 /** Older plans can leave a shot out of every setup. It gets a setup of its own, so it is not forgotten on the day. */

@@ -1,7 +1,7 @@
 import { mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { DATA, all, db, insert, one, patch, run } from "./db.ts";
+import { DATA, all, db, insert, making, one, patch, run } from "./db.ts";
 import { ff, kit, kitReady, locales, sh, transcribe } from "./media.ts";
 import { measure, type Facts } from "./measure.ts";
 import { aiOn, explain } from "./ai.ts";
@@ -55,7 +55,7 @@ export function job(key: string, label: string, fn: () => Promise<unknown>) {
   if (busy(key)) return;
   const j: Job = { label, error: "", busy: true, at: Date.now() };
   jobs.set(key, j);
-  void fn().then(() => jobs.delete(key), (e) => { j.busy = false; j.error = explain(e); console.error(key, j.error); });
+  void making.run(key, fn).then(() => jobs.delete(key), (e) => { j.busy = false; j.error = explain(e); console.error(key, j.error); });
 }
 /** Longer work says which part it is on. */
 export const step = (key: string) => (text: string) => { const j = jobs.get(key); if (j) j.label = text; };

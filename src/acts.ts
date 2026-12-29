@@ -90,7 +90,7 @@ export function act(name: string, c: Ctx): string {
 }
 
 /** Small lives for icons, so nothing on screen only stands there. */
-const LIFE: Record<string, string> = { phone: "shake", ring: "shake", missed: "shake", warning: "shake", megaphone: "shake", clock: "shake", gear: "spin", coin: "flip", rupee: "beat", heart: "beat", star: "spin", bulb: "beat", fire: "beat", yes: "beat", no: "shake", question: "rock", eye: "beat", truck: "drive", cart: "drive", up: "hop", down: "sink", target: "beat", search: "orbit", wallet: "shake", bin: "shake", customer: "hop", person: "hop", people: "hop" };
+const LIFE: Record<string, string> = { phone: "shake", ring: "shake", missed: "shake", warning: "shake", megaphone: "shake", clock: "shake", gear: "spin", coin: "flip", rupee: "beat", heart: "beat", star: "spin", bulb: "beat", fire: "beat", yes: "beat", no: "shake", question: "rock", eye: "beat", truck: "drive", leave: "drive", cart: "drive", up: "hop", down: "sink", target: "beat", search: "orbit", wallet: "shake", bin: "shake", customer: "hop", person: "hop", people: "hop" };
 export function alive(js: string[], sel: string, name: string, t: number, len: number) {
   const left = len - t; if (left < 0.5) return; const rep = (d: number) => Math.max(0, Math.floor(left / d) - 1), k = LIFE[name] ?? "rock", at = n3(t);
   const loop = (from: string, to: string, d: number, ease = "sine.inOut") => js.push(`tl.fromTo("${sel}",{${from}},{${to},duration:${d},repeat:${rep(d)},yoyo:true,ease:"${ease}",immediateRender:false},${at});`);

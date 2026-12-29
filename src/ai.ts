@@ -5,7 +5,7 @@ import { parseEnv } from "node:util";
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { insert, setting } from "./db.ts";
+import { setting, used } from "./db.ts";
 import type { Line } from "./cut.ts";
 import { costOf, modelFor, models, updateModels } from "./models.ts";
 
@@ -56,7 +56,7 @@ export async function ask<S extends z.ZodType>(purpose: string, profileId: numbe
     messages: [{ role: "user", content: [...pics.flatMap((x) => [{ type: "text" as const, text: x.name }, { type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data: x.data } }]), { type: "text" as const, text: user }] }],
     output_config: { effort: "medium", format: betaZodOutputFormat(schema) },
   });
-  insert("ai_usage", { profile_id: profileId, purpose, model: r.model, input: r.usage.input_tokens, output: r.usage.output_tokens, usd: costOf(models().find((x) => x.id === r.model) ?? m, r.usage.input_tokens, r.usage.output_tokens) });
+  used({ profile_id: profileId, purpose, model: r.model, input: r.usage.input_tokens, output: r.usage.output_tokens, usd: costOf(models().find((x) => x.id === r.model) ?? m, r.usage.input_tokens, r.usage.output_tokens) });
   if (r.stop_reason !== "end_turn" || !r.parsed_output) throw new Error(`Claude gave no usable answer (${r.stop_reason}).`);
   return r.parsed_output as z.infer<S>;
 }

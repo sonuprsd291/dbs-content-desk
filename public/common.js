@@ -151,3 +151,7 @@ export function recorder({ uploadUrl, done, main = "main" }) {
   idle();
   return { el: box, busy: () => !!(stream || pending), stop: () => { dead = true; if (rec && rec.state !== "inactive") rec.stop(); stopAll(); } };
 }
+/** What each kind of AI work is called, and what it cost. */
+export const WORK = { think: "Thinking about your ideas", study: "Studying references", playbook: "Updating the playbook", week: "Choosing topics", hooks: "Writing hooks", script: "Writing scripts", revise: "Changing scripts", check: "Scoring scripts", shots: "Planning shots", edit: "Planning edits", video: "Editing videos", voice: "Making AI voices", voicetext: "Hindi letters for AI voices", voicecheck: "Listening to AI voices", posts: "Making posts from answers", questions: "Writing questions", day: "Making festival posts", post: "Writing posts", mix: "Planning the calendar" };
+export const usd = (n) => (n && n < 0.01 ? "under $0.01" : `$${n.toFixed(2)}`), uses = (n) => `${n} ${n === 1 ? "use" : "uses"}`;
+export const useLine = (t, x, sub) => h("div", { className: "use" }, h("span", { className: "grow" }, t, h("span", { className: "soft small block" }, sub ?? uses(x.n))), h("b", null, x.purpose === "voice" ? h("span", { className: "soft small" }, "See its account") : usd(x.usd)));

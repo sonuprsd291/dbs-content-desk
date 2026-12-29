@@ -393,6 +393,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
         month: one(`SELECT ${sum} FROM ai_usage u WHERE ${now}`), work: all(`SELECT u.purpose, ${sum} FROM ai_usage u WHERE ${now} GROUP BY u.purpose ORDER BY usd DESC`),
         profiles: all(`SELECT COALESCE(p.name,'Deleted profile') name, ${sum} FROM ai_usage u LEFT JOIN profiles p ON p.id=u.profile_id WHERE ${now} GROUP BY u.profile_id ORDER BY usd DESC`),
         months: all(`SELECT ${month} month, ${sum} FROM ai_usage u GROUP BY 1 ORDER BY 1 DESC LIMIT 12`),
+        videos: all(`SELECT r.id, r.topic, json_extract(NULLIF(r.video,''),'$.hook') hook, p.name, ${sum} FROM ai_usage u JOIN reels r ON u.made_for='reel:' || r.id LEFT JOIN profiles p ON p.id=r.profile_id GROUP BY r.id ORDER BY r.id DESC LIMIT 100`),
         last: all("SELECT u.purpose, u.input, u.output, u.usd, u.created_at || 'Z' at, COALESCE(p.name,'Deleted profile') name FROM ai_usage u LEFT JOIN profiles p ON p.id=u.profile_id ORDER BY u.id DESC LIMIT 50"),
       };
       return json(res, { locales: l, ai: aiOn(), models: aiOn() ? M.forSettings() : null, key: keyEnd(), voice: { use: currentService(), list: servicesFor("hinglish").map(({ id, name, key }) => ({ id, name, key })) }, usage, share: setting("share") === "on" });

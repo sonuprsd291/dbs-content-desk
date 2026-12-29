@@ -4,7 +4,7 @@ import { TYPE, calendarView, hubCard, newItem, schedule, sentLine } from "./cale
 import { BAR, MENU, SETUP, contentHead, counts, follow, ideasView, isKey, isList, land, listPage, pages, partFor, sectionOf, things, homeView } from "./desk.js";
 import { learnView } from "./learn.js";
 import { NOTE, newReel, next, setPart, toNext } from "./reels.js";
-import { act, call, calm, h, icon, mark, mmss, recorder, send, tabline, toast, working as working1 } from "./common.js";
+import { act, call, calm, h, icon, mark, mmss, recorder, send, tabline, toast, working as working1, WORK, usd, uses, useLine } from "./common.js";
 const app = document.getElementById("app");
 const enc = encodeURIComponent;
 const read = () => { const r = location.hash.slice(1).split("/"); return r[0] ? r : ["today"]; };
@@ -246,8 +246,6 @@ function profileForm(p, done) {
     h("label", { className: "row" }, h("input", { type: "checkbox", checked: !!v.is_client, onchange: (e) => { v.is_client = e.target.checked; }, style: { width: "22px", height: "22px" } }), h("span", { className: "grow" }, "This is a client who answers or approves on their phone")),
     err, h("button", { className: "btn main" }, "Save profile"));
 }
-const WORK = { think: "Thinking about your ideas", study: "Studying references", playbook: "Updating the playbook", week: "Choosing topics", hooks: "Writing hooks", script: "Writing scripts", revise: "Changing scripts", check: "Scoring scripts", shots: "Planning shots", edit: "Planning edits", video: "Editing videos", voice: "Making AI voices", voicetext: "Hindi letters for AI voices", voicecheck: "Listening to AI voices", posts: "Making posts from answers", questions: "Writing questions", day: "Making festival posts", post: "Writing posts", mix: "Planning the calendar" };
-const usd = (n) => (n && n < 0.01 ? "under $0.01" : `$${n.toFixed(2)}`), uses = (n) => `${n} ${n === 1 ? "use" : "uses"}`;
 function claudeCard(c, redo) {
   const key = h("input", { type: "password", autocomplete: "off", spellcheck: false, placeholder: "sk-ant-...", ariaLabel: "API key" });
   const save = h("button", { className: "btn main" }, "Save and turn on"), bad = h("p", { className: "err", role: "alert", hidden: true });
@@ -299,14 +297,14 @@ function voiceCard(c, redo) {
   return h("section", { className: "card" }, h("h2", null, "AI voice"), h("label", { className: "field" }, h("span", null, "Voice service"), api), body);
 }
 function usageCard(u) {
-  const line = (t, x, sub) => h("div", { className: "use" }, h("span", { className: "grow" }, t, h("span", { className: "soft small block" }, sub ?? uses(x.n))), h("b", null, x.purpose === "voice" ? h("span", { className: "soft small" }, "See its account") : usd(x.usd)));
   const when = (d) => new Date(d.replace(" ", "T")).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   if (!u.last.length) return h("section", { className: "card" }, h("h2", null, "Usage"), h("p", { className: "soft" }, "Nothing used yet. Every use will be listed here with its cost."));
   return h("section", { className: "card" }, h("h2", null, "Usage this month"), h("p", null, h("span", { className: "big" }, usd(u.month.usd)), h("span", { className: "soft" }, ` for ${uses(u.month.n)}`)),
-    u.work.map((x) => line(WORK[x.purpose] ?? x.purpose, x)),
-    u.profiles.length > 1 ? h("details", null, h("summary", null, "By profile"), u.profiles.map((x) => line(x.name, x))) : null,
-    h("details", null, h("summary", null, u.last.length === 50 ? "Last 50 uses" : "Every use"), u.last.map((x) => line(WORK[x.purpose] ?? x.purpose, x, `${x.name}, ${when(x.at)}, ${(x.input + x.output).toLocaleString("en-IN")} ${x.purpose === "voice" ? "letters" : "tokens"}`))),
-    u.months.length > 1 ? h("details", null, h("summary", null, "By month"), u.months.map((x) => line(new Date(x.month + "-15").toLocaleDateString("en-IN", { month: "long", year: "numeric" }), x))) : null,
+    u.work.map((x) => useLine(WORK[x.purpose] ?? x.purpose, x)),
+    u.videos.length ? h("details", { open: true }, h("summary", null, "By video"), u.videos.map((x) => useLine(x.hook || x.topic, x, u.profiles.length > 1 ? `${x.name}, ${uses(x.n)}` : null))) : null,
+    u.profiles.length > 1 ? h("details", null, h("summary", null, "By profile"), u.profiles.map((x) => useLine(x.name, x))) : null,
+    h("details", null, h("summary", null, u.last.length === 50 ? "Last 50 uses" : "Every use"), u.last.map((x) => useLine(WORK[x.purpose] ?? x.purpose, x, `${x.name}, ${when(x.at)}, ${(x.input + x.output).toLocaleString("en-IN")} ${x.purpose === "voice" ? "letters" : "tokens"}`))),
+    u.months.length > 1 ? h("details", null, h("summary", null, "By month"), u.months.map((x) => useLine(new Date(x.month + "-15").toLocaleDateString("en-IN", { month: "long", year: "numeric" }), x))) : null,
     h("p", { className: "soft small" }, "Worked out from list prices. The exact bill is in your Claude Console."));
 }
 async function settings() {
