@@ -3,9 +3,10 @@ import { ACTS, STAGE, act, alive } from "./acts.ts";
 import { ICONS } from "./icons.ts";
 import { contrast, darkOf, mix, type Brand } from "./design.ts";
 import type { Look } from "./look.ts";
+import { person, whoIs, type Face } from "./people.ts";
 import { bigPart, esc, moment, n3, type Hit, type Part, type Said, type Scene } from "./scenes.ts";
 
-export const STUDIO_KINDS = ["phrase", "cards", "flow", "search", "list", "compare", "count", "chat", "photo", "brand", "act"] as const;
+export const STUDIO_KINDS = ["phrase", "cards", "flow", "search", "list", "compare", "count", "chat", "photo", "brand", "act", "people", "keep"] as const;
 type Box = { x: number; y: number; w: number; h: number };
 /** One background with the colours that can be read on it. */
 export type Floor = { name: string; bg: string; ink: string; soft: string; box: string; onBox: string; line: string; dark: boolean };
@@ -65,7 +66,7 @@ export const studioCss = (l: Look, f: Floor) => `.box{position:absolute;display:
 .row>span{flex:1}.row>b{font-weight:800;white-space:nowrap}`;
 
 /** One scene in this kit. Everything comes in at the word that names it. */
-export function studioScene(l: Look, b: Brand, f: Floor, id: string, x: Scene, lines: Said[], q: Box, start: number, end: number, extra: { logo?: string; photo?: string } = {}): Part {
+export function studioScene(l: Look, b: Brand, f: Floor, id: string, x: Scene, lines: Said[], q: Box, start: number, end: number, extra: { logo?: string; photo?: string; cast?: Record<string, number> } = {}): Part {
   const heard = lines.map((y) => y.text).join(" "), calmly = (t: string) => calm(t, heard); x = { ...x, title: calmly(x.title), rows: x.rows.map((y) => ({ ...y, text: calmly(y.text), value: calmly(y.value) })) };
   const js: string[] = [], hits: Hit[] = [], len = end - start, tall = q.h > 600, T = tall ? TYPE : LOW, css = `${studioCss(l, f)}\n.box{left:${q.x}px;top:${q.y}px;width:${q.w}px;height:${q.h}px}`;
   const at = (ref: string, i: number) => n3(Math.min(Math.max(0, len - 0.8), (moment(lines, ref, start) ?? 0) + (ref.includes(":") ? 0 : i * 0.12)));
@@ -116,6 +117,32 @@ export function studioScene(l: Look, b: Brand, f: Floor, id: string, x: Scene, l
   if (x.kind === "brand") {
     js.push(`tl.fromTo("#${id}-l",{scale:0,rotation:-14},{scale:1,rotation:0,duration:.5,ease:"back.out(1.7)"},.12);`); hits.push({ t: 0.15, kind: "thud" });
     return done(`<div class="card" id="${id}-l" style="padding:${tall ? 74 : 40}px 56px;border-radius:${RAD.round}px;margin-bottom:${tall ? 60 : 20}px">${extra.logo ? `<img src="${extra.logo}" alt="" style="display:block;max-width:${Math.min(680, q.w - 160)}px;max-height:200px">` : `<p style="font-size:84px;font-weight:800">${esc(b.name)}</p>`}</div>${headline()}`);
+  }
+  if (x.kind === "people") {
+    // One or two people, each in a frame. The face changes at the word, the one who speaks is larger, and the words stand in a bubble.
+    const all = x.rows.flatMap((y, i) => { const w = whoIs(y.value); return w ? [{ ...y, ...w, i, t: i ? at(y.line, i) : 0 }] : []; }), names = [...new Set(all.map((y) => y.name))].slice(0, 2), rows = all.filter((y) => names.includes(y.name)), two = names.length > 1;
+    const top = x.title ? titled.length * (tall ? 100 : 50) + (tall ? 80 : 20) + (example ? (tall ? 90 : 50) : 0) : 0, talks = rows.some((y) => y.text), say = talks && tall ? 250 : 0, w = Math.min(two ? (q.w - 50) / 2 : 660, (q.h - top - say - 30) / 1.16), h = w * 1.16, back = x.mood === "problem" ? "#FFE1DC" : x.mood === "answer" ? "#DDF5E9" : mix(b.main, W, 0.84);
+    const tiles = names.map((name, k) => {
+      const mine = rows.filter((y) => y.name === name), faces = [...new Set(mine.map((y) => y.face))] as Face[], g = `${id}-p${k}`, first = mine[0].t, tilt = two ? (k ? 2 : -2) : [-2, 2, -1.5, 1.5][way];
+      js.push(`tl.fromTo("#${g}",{x:${k ? 500 : -500},rotation:${tilt * 5},opacity:0},{x:0,rotation:${tilt},opacity:1,duration:.32,ease:"back.out(1.3)"},${n3(first)});`); hits.push({ t: first, kind: "pop" });
+      mine.forEach((y, j) => {
+        const until = n3(Math.min(len, rows.find((z) => z.t > y.t)?.t ?? len)), f = faces.indexOf(y.face), strong = y.face === "shocked" || y.face === "angry";
+        if (j && mine[j - 1].face !== y.face) { faces.forEach((_, n) => js.push(`tl.set("#${g}-f${n}",{opacity:${n === f ? 1 : 0}},${y.t});`)); hits.push({ t: y.t, kind: strong ? "thud" : "tick" }); }
+        // A small move of the head for every feeling, so a drawn person is never a still.
+        js.push(strong ? `tl.fromTo("#${g}-head",{y:-34},{y:0,duration:.34,ease:"bounce.out",immediateRender:false},${n3(y.t + 0.05)});` : y.face === "sad" || y.face === "tired" ? `tl.fromTo("#${g}-head",{y:0,rotation:0,transformOrigin:"50% 90%"},{y:14,rotation:${k ? -5 : 5},duration:.5,ease:"power2.out",immediateRender:false},${n3(y.t + 0.05)});` : `tl.fromTo("#${g}-head",{rotation:${k ? 5 : -5},transformOrigin:"50% 90%"},{rotation:${k ? -2 : 2},duration:.4,ease:"back.out(2)",immediateRender:false},${n3(y.t + 0.05)});`);
+        if (strong) jolt(y.t + 0.05, 14);
+        if (y.text) for (let t = y.t + 0.05, open = true; t < Math.min(until, y.t + Math.max(0.7, y.text.length * 0.055)) - 0.08; t += 0.11, open = !open) js.push(`tl.set("#${g}-talk",{opacity:${open ? 1 : 0}},${n3(t)});`, `tl.set("#${g}-m${f}",{opacity:${open ? 0 : 1}},${n3(t)});`);
+        if (y.text) js.push(`tl.set("#${g}-talk",{opacity:0},${n3(Math.min(until, y.t + Math.max(0.7, y.text.length * 0.055)))});`, `tl.set("#${g}-m${f}",{opacity:1},${n3(Math.min(until, y.t + Math.max(0.7, y.text.length * 0.055)))});`);
+        if (two && y.t > first) js.push(`tl.to("#${g}-z",{scale:1.06,duration:.16,ease:"power3.out"},${y.t});`);
+        if (two && until < len) js.push(`tl.to("#${g}-z",{scale:.93,duration:.16,ease:"power3.out"},${until});`);
+      });
+      const held = mine.filter((y) => has(y.icon)).slice(0, 2).map((y, j, l2) => { const o = `${g}-o${j}`, s = Math.round(w * 0.34), next = l2[j + 1]; js.push(`tl.fromTo("#${o}",{scale:0,rotation:-40},{scale:1,rotation:${k ? -8 : 8},duration:.3,ease:"back.out(2)"},${n3(Math.min(len - 0.3, y.t + 0.22))});`); if (next) js.push(`tl.to("#${o}",{scale:0,duration:.12},${n3(Math.max(y.t + 0.5, next.t))});`); return `<div class="card" id="${o}" style="position:absolute;${k || !two ? "right" : "left"}:${-Math.round(w * 0.06)}px;bottom:${Math.round(w * 0.04)}px;width:${s}px;height:${s}px;z-index:3">${live(o, y.icon, Math.round(s * 0.68), y.t)}</div>`; }).join("");
+      return `<div id="${g}-z" style="width:${n3(w)}px;height:${n3(h)}px;flex:none"><div id="${g}" style="position:relative;width:100%;height:100%"><div style="position:absolute;inset:0;overflow:hidden;border-radius:${RAD[l.shape] * 1.6}px;background:${back};box-shadow:0 34px 60px -22px rgba(3,8,30,.5);padding-top:${n3(h * 0.04)}px"><div style="width:${n3(w)}px;height:${n3(w * 1.2)}px">${person(b, extra.cast?.[name] ?? k, g, faces)}</div></div>${held}</div></div>`;
+    }).join("");
+    const bubbles = say ? rows.map((y, n) => { if (!y.text) return ""; const g = `${id}-b${n}`, next = rows[n + 1], side = names.indexOf(y.name), t = Math.min(y.t + 0.06, len - 0.4), lines = even(y.text, 21), fs = size(longest(lines), q.w - 110, lines.length > 2 ? 54 : 68), bg = y.mark === "bad" ? RED : y.mark === "good" ? GREEN : W, tail = !two ? "50%" : side ? "76%" : "24%";
+      js.push(`tl.fromTo("#${g}",{scale:0,opacity:0,transformOrigin:"${tail} 110%"},{scale:1,opacity:1,duration:.24,ease:"back.out(1.8)"},${n3(t)});`); if (next) js.push(`tl.set("#${g}",{opacity:0},${n3(Math.max(t + 0.3, next.t))});`);
+      return `<div id="${g}" style="position:absolute;left:0;right:0;bottom:34px"><div class="say" style="position:relative;display:inline-block;background:${bg};color:${bg === W ? NIGHT : W};font-size:${fs}px;font-weight:700;padding:.34em .55em .42em;border-radius:${Math.max(18, RAD[l.shape])}px;box-shadow:0 22px 40px -18px rgba(3,8,30,.45)">${lines.map((r) => `<div>${big(r)}</div>`).join("")}</div><svg width="60" height="40" viewBox="0 0 60 40" style="position:absolute;left:calc(${tail} - 30px);bottom:-30px"><path d="M4 0h52L30 38z" fill="${bg}"/></svg></div>`; }).join("") : "";
+    return done(`${headline()}${say ? `<div style="position:relative;width:100%;height:${say}px;z-index:4">${bubbles}</div>` : ""}<div style="display:flex;justify-content:center;gap:50px;width:100%">${tiles}</div>`);
   }
   if (x.kind === "phrase" || !x.rows.length) {
     // Without rows the spoken line itself is set: quiet words, then the strong ones in a box.
@@ -169,6 +196,12 @@ export function studioScene(l: Look, b: Brand, f: Floor, id: string, x: Scene, l
       return `<div class="row" id="${g}" style="padding:30px 38px;font-size:${T.label}px;margin-bottom:22px;${k ? `box-shadow:0 0 0 7px ${y.mark === "good" ? GREEN : b.main},0 22px 40px -20px rgba(3,8,30,.45)` : ""}"><span>${esc(y.text)}</span>${y.value ? `<b style="font-size:${T.note + 4}px;color:${y.mark === "bad" ? RED : y.mark === "good" ? GREEN : "#4A5468"}">${esc(y.value)}</b>` : ""}</div>`;
     }).join("")}`);
   }
+  if (x.kind === "keep") {
+    // The part worth saving: the whole note at once, so one screenshot has everything.
+    const list = x.rows.slice(0, 5), fs = tall ? Math.min(64, (q.h - 330) / list.length / 2.75) : 34, turnFor = Math.max(0.5, (len - 0.9) / list.length); fly(`#${id}-n`, 0.02, -1.2); js.push(`tl.fromTo("#${id}-tg",{scale:0,rotation:-20},{scale:1,rotation:4,duration:.3,ease:"back.out(2)"},.5);`);
+    return done(`<div class="card" id="${id}-n" style="width:${q.w}px;align-items:stretch;padding:${tall ? "70px 50px 46px" : "26px 30px"}"><div class="tag" id="${id}-tg" style="left:auto;right:36px;top:-34px;font-size:${T.note + 6}px;background:${AMBER};color:${NIGHT}">Save this</div><div class="say" style="font-size:${size(longest(titled), q.w - 120, T.head * 0.86)}px;margin-bottom:${tall ? 36 : 12}px">${titled.map((r) => `<div>${big(r)}</div>`).join("")}</div>${list.map((y, i) => { const t = n3(0.18 + i * 0.12), g = `${id}-k${i}`; const on_ = n3(0.8 + i * turnFor), off = n3(Math.min(len, on_ + turnFor)); js.push(`tl.fromTo("#${g}",{x:-60,opacity:0},{x:0,opacity:1,duration:.2,ease:"power3.out"},${t});`, `tl.to("#${g}-h",{opacity:1,duration:.12},${on_});`, `tl.fromTo("#${g}-m",{scale:1},{scale:1.35,duration:.16,repeat:1,yoyo:true,immediateRender:false},${on_});`); if (i < list.length - 1) js.push(`tl.to("#${g}-h",{opacity:0,duration:.12},${off});`); if (on_ < len - 0.2) hits.push({ t: on_, kind: "tick" }); hits.push({ t, kind: "tick" });
+      return `<div id="${g}" style="position:relative;display:flex;align-items:center;gap:30px;padding:${tall ? 26 : 8}px 10px;border-top:2px solid #E3E7F0;text-align:left;font-size:${n3(fs)}px;font-weight:600;line-height:1.18"><b id="${g}-h" style="position:absolute;inset:0 -22px;border-radius:18px;background:${mix(b.main, W, 0.86)};opacity:0"></b><i id="${g}-m" style="position:relative;display:flex;flex:none">${icon(y.mark === "bad" ? "no" : has(y.icon) ? y.icon : "yes", b, Math.round(fs * 1.35))}</i><span style="position:relative">${esc(y.text)}${y.value ? `<span style="display:block;font-size:${n3(fs * 0.7)}px;font-weight:500;color:#4A5468">${esc(y.value)}</span>` : ""}</span></div>`; }).join("")}</div>`);
+  }
   if (x.kind === "list") {
     const fs = tall ? 52 : Math.min(38, (q.h / rows.length) * 0.4), pad = tall ? 30 : 12;
     return done(`${headline()}${rows.map((y) => {
@@ -209,12 +242,13 @@ export function even(t: string, max: number) { const n = wrap(t, max).length; le
 export function wrap(t: string, max: number) { const out: string[] = []; for (const w of t.split(/\s+/).filter(Boolean)) if (out.length && (out.at(-1) + " " + w).length <= max) out[out.length - 1] += " " + w; else out.push(w); return out; }
 
 /** The first frame: a white line, then the strong words in a box. Complete from the start, because it is also the cover. */
-export function studioHook(l: Look, b: Brand, f: Floor, text: string, icons: string[], length: number, full: boolean): Part {
+export function studioHook(l: Look, b: Brand, f: Floor, text: string, icons: string[], length: number, full: boolean, face = ""): Part {
   const t = calm(text.trim()), js: string[] = [], cut = /^(.{4,40}?[,:.?!])\s+(.{3,})$/.exec(t), w = t.split(/\s+/), k = Math.max(1, Math.ceil(w.length / 2)), a = cut ? cut[1] : w.slice(0, w.length - k).join(" "), z = cut ? cut[2] : w.slice(w.length - k).join(" ");
   const up = even(a, full ? 16 : 24), down = even(z, full ? 13 : 18), fs = (r: string[], width: number, most: number) => Math.round(Math.max(40, Math.min(most, width / (Math.max(4, longest(r).length) * FONT[l.type].wide * 1.06)))), big = full ? 170 : 92, box = full ? { bg: f.box, fg: f.onBox } : { bg: b.main, fg: on(b.main) };
   const s1 = fs(up, full ? 740 : 780, full ? 80 : 50), s2 = fs(down, full ? 760 : 800, big), rows = [...up.map((r) => ({ r, s: s1, bg: full ? "" : W, fg: full ? f.ink : NIGHT })), ...down.map((r) => ({ r, s: s2, bg: box.bg, fg: box.fg }))].filter((x) => x.r);
   rows.forEach((_, i) => js.push(`tl.fromTo("#hook-l${i}",{scale:.92},{scale:1,duration:.32,ease:"back.out(1.6)"},${n3(i * 0.05)});`));
-  const pics = full ? icons.filter(has).slice(0, 2) : [], beat = n3(Math.min(length * 0.45, 1.1));
+  if (face && full) js.push(`tl.fromTo("#hook-fc",{rotation:-3,y:0},{rotation:2,y:-18,duration:.5,repeat:${Math.max(1, Math.floor(length / 0.5) - 1)},yoyo:true,ease:"sine.inOut"},0);`);
+  const pics = full && !face ? icons.filter(has).slice(0, 2) : [], beat = n3(Math.min(length * 0.45, 1.1));
   // The first frame is whole, for the cover, and moves from the very first moment.
   pics.forEach((x, i) => { js.push(`tl.fromTo("#hook-i${i}",{rotation:${i ? 9 : -9},y:0},{rotation:${i ? -4 : 4},y:-26,duration:.42,repeat:${Math.max(1, Math.floor(length / 0.42) - 1)},yoyo:true,ease:"sine.inOut"},0);`); alive(js, `#hook-i${i}-m`, x, 0, length); });
   const rain = pics.length ? Array.from({ length: 9 }, (_, i) => { const z = 70 + ((i * 37) % 80), x = (i * 397) % 1000, y = ((i * 613) % 1900) - 100; js.push(`tl.fromTo("#hook-r${i}",{y:0,rotation:${(i * 71) % 90}},{y:${n3(length * (240 + ((i * 53) % 260)))},rotation:${((i * 71) % 90) + (i % 2 ? 160 : -160)},duration:${n3(length)},ease:"none"},0);`); return `<div id="hook-r${i}" style="position:absolute;left:${x}px;top:${y}px;opacity:${z > 110 ? 0.95 : 0.55};filter:blur(${z > 110 ? 0 : 3}px)">${icon(pics[0], b, z)}</div>`; }).join("") : "";
@@ -223,7 +257,7 @@ export function studioHook(l: Look, b: Brand, f: Floor, text: string, icons: str
   if (full && /\b(no|not|never|stop|wrong|waste|losing|lost|zero|nahi|nahin|band)\b|नहीं/i.test(z)) rows.forEach((x, i) => { if (x.bg) js.push(`tl.to("#hook-l${i}",{backgroundColor:"${RED}",color:"#fff",duration:.08},${beat});`); });
   if (!full) js.push(`tl.fromTo("#hook-in",{scale:1},{scale:1.06,duration:${n3(Math.max(0.1, length - 0.2))},ease:"none"},0);`, `tl.to("#hook-in",{y:-70,opacity:0,filter:"blur(12px)",duration:.18,ease:"power3.in"},${n3(length - 0.2)});`);
   return { css: `${studioCss(l, f)}\n.hk{position:absolute;left:80px;width:920px;top:${full ? 280 : 230}px;${full ? "height:1160px;" : ""}display:flex;flex-direction:column;align-items:center;justify-content:${full ? "center" : "flex-start"};color:${f.ink}}`,
-    html: `${rain}<div class="hk" id="hook-in">${pics.length ? `<div style="display:flex;gap:70px;margin-bottom:80px">${pics.map((x, i) => `<div class="card" id="hook-i${i}" style="width:320px;height:320px"><div id="hook-i${i}-m" style="display:flex">${icon(x, b, 215)}</div></div>`).join("")}</div>` : ""}${rows.map((x, i) => `<div class="say${x.bg ? " b" : ""}" id="hook-l${i}" style="font-size:${x.s}px;font-weight:${x.bg === box.bg ? 800 : 600};margin:${x.bg === box.bg && i && rows[i - 1].bg !== x.bg ? ".16em" : ".06em"} 0 .06em;color:${x.fg};${x.bg ? `background:${x.bg}` : ""}">${esc(x.r)}</div>`).join("")}</div>`, js, hits: [{ t: 0.02, kind: "whoosh" }, ...(full ? [{ t: beat, kind: "thud" as const }] : [])] };
+    html: `${rain}<div class="hk" id="hook-in">${face && full ? `<div id="hook-fc" style="width:480px;height:540px;flex:none;margin-bottom:56px;border-radius:${RAD[l.shape] * 1.6}px;overflow:hidden;background:#FFE1DC;box-shadow:0 34px 60px -22px rgba(3,8,30,.5);padding-top:14px">${face}</div>` : ""}${pics.length ? `<div style="display:flex;gap:70px;margin-bottom:80px">${pics.map((x, i) => `<div class="card" id="hook-i${i}" style="width:320px;height:320px"><div id="hook-i${i}-m" style="display:flex">${icon(x, b, 215)}</div></div>`).join("")}</div>` : ""}${rows.map((x, i) => `<div class="say${x.bg ? " b" : ""}" id="hook-l${i}" style="font-size:${x.s}px;font-weight:${x.bg === box.bg ? 800 : 600};margin:${x.bg === box.bg && i && rows[i - 1].bg !== x.bg ? ".16em" : ".06em"} 0 .06em;color:${x.fg};${x.bg ? `background:${x.bg}` : ""}">${esc(x.r)}</div>`).join("")}</div>`, js, hits: [{ t: 0.02, kind: "whoosh" }, ...(full ? [{ t: beat, kind: "thud" as const }] : [])] };
 }
 /** The closing card: dark, the logo, and one button. */
 export function studioEnd(l: Look, b: Brand, ask: string, logo: string, name: string, site: string): Part {

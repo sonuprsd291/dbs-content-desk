@@ -5,10 +5,12 @@ import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { ROOT } from "./db.ts";
+import { BROWSER } from "./toolpath.ts";
 import { mapTime, toSegments, total, type Line, type Word } from "./cut.ts";
 import { bright, endCard, keyWord, type Brand } from "./design.ts";
 
 const exec = promisify(execFile);
+if (BROWSER) process.env.HYPERFRAMES_BROWSER_PATH ||= BROWSER;
 const KIT = path.join(ROOT, "bin", "mediakit");
 const FONT = path.join(ROOT, "public", "fonts", "PlusJakartaSans.ttf");
 const W = 1080, H = 1920;

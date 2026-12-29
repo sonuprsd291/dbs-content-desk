@@ -156,7 +156,7 @@ export function applyGrowth(book: Playbook, g: Grown, ok: Set<number>): Playbook
 // ---------- create ----------
 const Topics = z.object({ reels: z.array(z.object({ topic: z.string(), skill_id: z.number().nullable(), ref_id: z.number().nullable(), why: z.string() })) });
 export async function weekTopics(p: any, l: Learned, n: number, focus: string, skills: any[], refs: any[], already: string[]) {
-  const system = `You choose topics for ${n} Reels. Start from the profile: a worry its audience has, a question customers really ask, or a service it sells. Turn that into one situation or one claim this audience knows from their own week. Only then match it to one of the listed formats and one of the listed references.
+  const system = `You choose topics for ${n} Reels. Start from the profile: a worry its audience has, a question customers really ask, or a service it sells. Turn that into one situation or one claim this audience knows from their own week. The topic is a person in trouble or a thing found out too late, never the name of a subject: a reader must feel the loss and want to know how it ends. Only then match it to one of the listed formats and one of the listed references.
 The references show how a Reel can be built. Never take a topic, a claim, a story or words from their titles. A topic that would fit any other business in this field is too general; make it one only this profile would post. Spread the topics over different worries and services.
 topic: one line in the profile's language that already contains the hook idea. why: which worry, question or service of the profile it answers, in one short sentence. Mix formats. Do not repeat or reword a topic that exists. Use only ids from the lists.
 ${HONEST}\n${DATA_NOTE}`;
@@ -185,13 +185,32 @@ ${HONEST}\n${DATA_NOTE}`;
   return (await ask("hooks", p.id, system, `${about(p)}\n${lessonText(l, ["voice", "viral"])}\n<reference_openings>\n${ids}\n</reference_openings>\n<topic>${topic}</topic>\n${pattern ? `Use this kind of opening for all ten: ${pattern}` : "Use at least five kinds of openings."}`, HooksOut)).hooks.slice(0, 10);
 }
 
-const LAYOUT = `Lay the script out in plain text with these headings, each on its own line: HOOK (the picture in frame one, the words on screen, the first line), SCRIPT (who says what, line by line, with short stage directions in brackets on their own lines. Every spoken line stands on its own line as the speaker, a colon and the words in double quotes, like You: "words". Words on screen are written as On screen: "words"), SOUND (voice, music, effects and silence, with the moment each one changes), SHOT NOTES, CAPTION, CTA, HASHTAGS (at most 3, specific).`;
+/** What keeps a person until the end, and what makes them keep the video. It comes before the wording of any single line. */
+const STORY = `A Reel is a story about one person, not an explanation. Someone like the viewer wants something, it goes wrong in a way the viewer fears or has lived, and we stay to see how it ends.
+- Begin in the middle of the trouble. The first line is the moment it hurts: what the person sees, hears or finds out. No greeting, no topic, no "did you know".
+- The pain is one the audience in the profile really has, shown as a moment and not as a word: "The customer said, I already bought it yesterday", not "many owners lose sales". Say what it costs: money, a customer, time, sleep, face.
+- One question opens in the first 3 seconds and stays open. The answer comes in the last third. Never give it away early, and never put the lesson before it.
+- Every line makes the next one necessary. Join them with but, so and then, never with "also". Each beat makes it worse or changes what we believed. Cut every line that could be left out without a gap.
+- The person decides something or finds something out. The turn is a surprise that was fair: the viewer could have seen it.
+- After the turn comes the part worth saving: 3 to 5 checks, steps or sentences the viewer can use on the same day, short enough for one screen, and useful to someone who did not see the rest. Give one spoken reason to save it, tied to a moment when it will be needed, like "Save this before you sign with anyone". Never a bare "save this video". A Reel that only makes people laugh can leave this out.
+- The last line goes back to the person from the opening and closes the question, so the end can run into the beginning.
+- One ask at the end, short.
+The person is an example unless the profile gives a real case. Then the script says so in passing, with words like "Let's say", and no number is presented as a real result.
+25 to 40 seconds when it teaches, 15 to 25 when it only makes people laugh. That is 60 to 100 spoken words at most.`;
+/** Asked of every script, also when the playbook has its own checks. */
+export const STAY: Gate[] = [
+  { name: "Pain in the first line", max: 10, test: "The first line is a moment that hurts, which this audience has lived or fears. A topic, a greeting or a general statement scores 0." },
+  { name: "Reason to finish", max: 15, test: "One question opens in the first 3 seconds and is only answered in the last third. Name the second at which it is answered. Every beat makes it worse or turns it." },
+  { name: "Reason to save", max: 10, test: "3 to 5 checks, steps or sentences that work without the video, on one screen, with a reason to save them for a certain moment. Nothing useful to look up again scores 0." },
+];
+const LAYOUT = `Lay the script out in plain text with these headings, each on its own line: STORY (six short lines, decided before anything else is written: Who: the person and what they want. Pain: the moment it hurts. Could lose: what is at stake. Open question: what the viewer stays to find out. Turn: what the person finds out, and at which second. Worth saving: the checks or steps, and when the viewer will need them), HOOK (the picture in frame one, the words on screen, the first line), SCRIPT (who says what, line by line, with short stage directions in brackets on their own lines. Every spoken line stands on its own line as the speaker, a colon and the words in double quotes, like You: "words". Words on screen are written as On screen: "words"), SOUND (voice, music, effects and silence, with the moment each one changes), SHOT NOTES, CAPTION, CTA, HASHTAGS (at most 3, specific).`;
 const ScriptOut = z.object({ script: z.string() }), ChangeOut = z.object({ changes: z.array(z.object({ from: z.number(), to: z.number(), text: z.string() })) });
 export async function writeScript(p: any, l: Learned, reel: any, how = "") {
   if (reel.script && how) return changeScript(p, l, reel, how);
   const system = `You write the script for one Reel that this person will film with a phone.
 ${LAYOUT}
-Work in the order of the viral formula. Use what the playbook says about opening, storytelling, visuals, sound and editing. Copy how the main reference is built, never what it says.
+${STORY}
+Where the format, the main reference or the playbook would break this story, the story wins. Work in the order of the viral formula. Use what the playbook says about opening, storytelling, visuals, sound and editing. Copy how the main reference is built, never what it says.
 ${HONEST}\n${DATA_NOTE}`;
   const user = `${about(p)}\n${lessonText(l)}\n<reel page="${reel.page || p.name}">\nTopic: ${reel.topic}\nNotes from the person: ${reel.notes || "none"}\n</reel>`;
   return (await ask("script", p.id, system, user, ScriptOut)).script.trim();
@@ -203,6 +222,7 @@ async function changeScript(p: any, l: Learned, reel: any, how: string) {
 changes: only the lines that must be different. from and to: the first and the last line that text takes the place of; the same number for one line. text: the new line or lines, without numbers; empty takes the lines out. To add lines, replace the line before them with itself and the new ones. Two changes never touch the same line.
 Change only what the request asks for. When a change moves something else, such as the times of the parts, a word on screen, a sound, a note or the caption, change that line too, so the whole script still fits together.
 The script keeps this layout. ${LAYOUT}
+${STORY}
 Follow what the playbook says about opening, storytelling, visuals, sound and editing. Copy how the main reference is built, never what it says.
 ${HONEST}\n${DATA_NOTE}`;
   const user = `${about(p)}\n${lessonText(l)}\n<reel page="${reel.page || p.name}">\nTopic: ${reel.topic}\nNotes from the person: ${reel.notes || "none"}\n<script>\n${lines.map((x: string, i: number) => `${i + 1}| ${x}`).join("\n")}\n</script>\n</reel>\n<request>${how}</request>`;
@@ -218,10 +238,10 @@ export function changeLines(script: string, changes: { from: number; to: number;
 }
 const ViralOut = z.object({ gates: z.array(z.object({ name: z.string(), score: z.number(), fix: z.string() })) });
 export async function viralCheck(p: any, l: Learned, reel: any): Promise<Viral> {
-  const gates = l.book?.viral.gates ?? GATES;
+  const own = l.book?.viral.gates ?? GATES, gates = [...own, ...STAY.filter((x) => !own.some((y) => y.name === x.name))];
   const system = `You check a Reel script strictly, before anyone spends time filming it. Score each check from 0 to its maximum. Most first drafts lose points. fix: the exact change that would win the lost points, naming the line and giving the new words; empty when the score is full. It is a judgement, not a promise of views.\n${DATA_NOTE}`;
   const r = await ask("check", p.id, system, `${about(p)}\n${lessonText(l)}\n<checks>\n${gates.map((g) => `${g.name} (0 to ${g.max}): ${g.test}`).join("\n")}\n</checks>\n<script topic="${reel.topic}">\n${reel.script}\n</script>`, ViralOut);
-  return { by: "Claude", at: new Date().toISOString(), gates: gates.map((g) => { const x = r.gates.find((y) => y.name.toLowerCase().startsWith(g.name.toLowerCase().slice(0, 8))); if (!x) throw new Error("Claude left out a check. Try again."); return { name: g.name, max: g.max, score: Math.min(g.max, Math.max(0, Math.round(x.score))), fix: x.fix }; }) };
+  return { by: "Claude", at: new Date().toISOString(), gates: gates.map((g) => { const low = g.name.toLowerCase(), x = r.gates.find((y) => y.name.trim().toLowerCase() === low) ?? r.gates.find((y) => y.name.toLowerCase().startsWith(low.slice(0, 14))); if (!x) throw new Error("Claude left out a check. Try again."); return { name: g.name, max: g.max, score: Math.min(g.max, Math.max(0, Math.round(x.score))), fix: x.fix }; }) };
 }
 const ShotsOut = z.object({
   summary: z.string(), props: S, wardrobe: S, kit: S,

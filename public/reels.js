@@ -182,7 +182,7 @@ function shotsPart(c, r, save, busy) {
 }
 /** What each voice service costs, in one line. */
 export const NOTE = { google: "Free within Google's limits, no card needed.", sarvam: "Made for Indian languages. ₹100 free credit, then ₹20 for 10,000 letters.", eleven: "Needs a paid plan. The free plan does not work here." };
-const SCENE = { words: "Big words", draw: "Drawing", chat: "Messages", list: "List", compare: "Two things compared", dots: "Dots", count: "Number", phrase: "Big words", cards: "Cards", flow: "Steps", search: "Search", photo: "Your picture", brand: "Your logo", act: "Little scene" };
+const SCENE = { people: "People in the story", keep: "Note to save", words: "Big words", draw: "Drawing", chat: "Messages", list: "List", compare: "Two things compared", dots: "Dots", count: "Number", phrase: "Big words", cards: "Cards", flow: "Steps", search: "Search", photo: "Your picture", brand: "Your logo", act: "Little scene" };
 const sender = (c, r) => (b) => async () => { await call(`/api/reels/${r.id}/video`, b); await c.refresh(true); };
 /** The people in a scene, written as "OWNER: words". */
 const rolesOf = (t) => { const first = t.split("\n").find((x) => /\p{L}/u.test(x)) ?? "", R = /^\s*(\p{Lu}[\p{Lu} ]{1,20}):\s*\S/u; return R.test(first) ? [...new Set(t.split("\n").flatMap((x) => R.exec(x)?.[1] ?? []))] : []; };
