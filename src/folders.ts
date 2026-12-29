@@ -1,11 +1,14 @@
-// Every business has its own named folder: photos and clips, references, and finished work ready to send.
-import { constants, existsSync, mkdirSync } from "node:fs";
-import { copyFile, mkdir, readdir, rename, rm, rmdir, stat } from "node:fs/promises";
+// Every business has its own named folder: photos and clips, references, videos to shoot, and finished work ready to send.
+import { createHash } from "node:crypto";
+import { type Stats, constants, existsSync, mkdirSync } from "node:fs";
+import { copyFile, mkdir, readdir, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { BLANK } from "./cut.ts";
 import { BASE, MEDIA, all, db, one, patch, run, setSetting, setting } from "./db.ts";
 import { busy } from "./learn.ts";
+import { fullPlan } from "./reels.ts";
 import { newestFile, videoOf } from "./video.ts";
+import { spoken } from "./voice.ts";
 import "./brand.ts";
 
 export const PARTS = { folder: "Photos and clips", refs_folder: "References" } as const, DONE = "Finished";
@@ -87,15 +90,122 @@ async function put(home: string, k: Kind, id: number) {
 export const fileFinished = () => line(async () => {
   makeHomes(); let bad: unknown = null;
   for (const p of all("SELECT id, home FROM profiles WHERE home!='' AND archived=''").filter((x) => mine(x.home))) for (const k of ["reel", "post"] as const)
-    for (const r of all(`SELECT id FROM ${k}s WHERE profile_id=? AND archived=''`, p.id)) await put(p.home, k, r.id).catch((e) => { bad = e; });
+    for (const r of all(`SELECT id FROM ${k}s WHERE profile_id=? AND archived=''`, p.id)) { await put(p.home, k, r.id).catch((e) => { bad = e; }); if (k === "reel") await shootFolder(r.id).catch((e) => { bad = e; }); }
   if (bad) failed(bad); else if (all("SELECT 1 FROM profiles WHERE home='' AND archived=''").length === 0) trouble = "";
 });
 let timer: NodeJS.Timeout | undefined;
 export const fileSoon = () => { clearTimeout(timer); timer = setTimeout(() => void fileFinished(), 1500); timer.unref(); };
 
-/** Deleted in the app: its copy goes too. Call it after the row is gone. */
-export const takeBack = (k: Kind, id: number) => line(async () => { await removeCopies(filed(k, id)); run("DELETE FROM settings WHERE k=?", key(k, id)); });
+/** Deleted in the app: its copy goes too, and its shoot folder when nothing of the person's is in it. Call it after the row is gone. */
+export const takeBack = (k: Kind, id: number) => line(async () => {
+  await removeCopies(filed(k, id)); run("DELETE FROM settings WHERE k=?", key(k, id)); if (k !== "reel") return;
+  const x = shootOf(id); if (x) await clearShoot(x); for (const s of [shootKey(id), takenKey(id)]) run("DELETE FROM settings WHERE k=?", s);
+});
 /** A deleted business: only folders with nothing in them are removed. */
-export const dropHome = (home: string) => line(async () => { if (home && mine(home)) for (const d of [...Object.values(PARTS), DONE].map((x) => path.join(home, x)).concat(home)) await dropEmpty(d); });
+export const dropHome = (home: string) => line(async () => { if (home && mine(home)) for (const d of [...Object.values(PARTS), DONE, SHOOT].map((x) => path.join(home, x)).concat(home)) await dropEmpty(d); });
 /** The folder to open in Finder. */
 export const placeOf = (p: any, what: string) => (what === "done" ? p.home && path.join(p.home, DONE) : what === "folder" ? p.folder : what === "refs" ? p.refs_folder : "") as string;
+
+// ---------- videos the person shoots ----------
+export const SHOOT = "Shoot", SHEET = "Script and shot list.txt";
+/** The folders of one video. Each of them is read when the app edits it. */
+export const BINS = { raw: "Raw clips", voice: "Voiceover", extra: "Extra shots", music: "Music" } as const;
+export type Bin = keyof typeof BINS;
+type Shoot = { dir: string; name: string; ino: number; own: boolean; sheet: { sig: string; size: number; at: number } | null };
+/** A file that is in the app already, so it is not taken twice. */
+export type Taken = { bin: Bin; f: string; ino: number; size: number; at: number; clip?: number };
+const shootKey = (id: number) => `shoot:reel:${id}`, takenKey = (id: number) => `taken:reel:${id}`;
+const shootOf = (id: number): Shoot | null => { const x = JSON.parse(setting(shootKey(id), "null")); return x && mine(x.dir) ? x : null; };
+export const takenOf = (id: number): Taken[] => JSON.parse(setting(takenKey(id), "[]"));
+export const keepTaken = (id: number, list: Taken[]) => setSetting(takenKey(id), JSON.stringify(list));
+
+const order = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+export type Seen = { f: string; s: Stats };
+/** The files in a folder and the folders below it, counted the way a person does: 2 comes before 10. Hidden files and half downloads are left out. */
+export async function filesIn(dir: string, deep = 5, out: Seen[] = []): Promise<Seen[]> {
+  for (const x of (await readdir(dir, { withFileTypes: true }).catch(() => [])).sort((a, b) => order.compare(a.name, b.name))) {
+    if (out.length >= 400 || /^\.|^Icon\r$|\.(part|crdownload|download|tmp)$/i.test(x.name)) continue;
+    const f = path.join(dir, x.name);
+    if (x.isDirectory()) { if (deep > 1) await filesIn(f, deep - 1, out); }
+    else if (x.isFile()) { const s = await stat(f).catch(() => null); if (s) out.push({ f, s }); }
+  }
+  return out;
+}
+/** Finder gives a file this birthday while it is still copying it. */
+const COPYING = 443779200000;
+/** Nobody is writing in it: no file was changed in these seconds. */
+export const still = (x: Seen, seconds: number, now = Date.now()) => x.s.birthtimeMs !== COPYING && !(x.s.ctimeMs > now - seconds * 1000 && x.s.ctimeMs <= now);
+
+/** Where the folder is now. One the person renamed is still found, and keeps their name. */
+async function whereNow(x: Shoot): Promise<Shoot | null> {
+  const s = await stat(x.dir).catch(() => null); if (s?.isDirectory()) return { ...x, ino: s.ino };
+  const root = path.dirname(x.dir);
+  for (const n of await readdir(root).catch(() => [])) { const f = path.join(root, n), d = await stat(f).catch(() => null); if (d?.isDirectory() && d.ino === x.ino) return { ...x, dir: f, own: n !== x.name }; }
+  return null;
+}
+/** The folder of this video, or nothing when there is none. */
+export const shootDir = async (id: number) => { const x = shootOf(id); return (x && (await whereNow(x))?.dir) || ""; };
+export const hasShoot = (id: number) => !!shootOf(id);
+
+const SIZE: Record<string, string> = { ECU: "Detail", CU: "Close", MCU: "Medium close", MS: "Medium", MWS: "Medium wide", MLS: "Medium wide", WS: "Wide", FS: "Full", LS: "Wide", EWS: "Very wide" };
+/** What the person needs on the day, in a file that opens everywhere. */
+export function sheetOf(r: any) {
+  let plan: ReturnType<typeof fullPlan> = null; try { plan = fullPlan(JSON.parse(r.shots || "null")); } catch { /* a plan that cannot be read is left out */ }
+  const part = (title: string, text: string) => (text.trim() ? `${title}\n${"-".repeat(title.length)}\n${text.trim()}\n` : ""), list = (x: string[] = []) => x.filter(Boolean).map((t) => `- ${t}`).join("\n");
+  const shot = (n: number) => { const s = plan!.shots.find((x) => x.n === n); return s ? [`${s.n}. ${[SIZE[s.size] ?? s.size, s.angle, s.move].filter(Boolean).map((t, i) => (i ? t.charAt(0).toLowerCase() + t.slice(1) : t)).join(", ")}`, s.scene, s.action, s.line && `Say: ${s.line}`, s.text && `On screen: ${s.text}`, s.props && `Have ready: ${s.props}`].filter(Boolean).join("\n   ") : ""; };
+  const day = r.date ? new Date(`${r.date}T12:00:00`) : null;
+  return [`${r.topic}\n${day && !Number.isNaN(day.getTime()) ? `Goes out on ${day.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}\n` : ""}`,
+    part("Where your files go", `${BINS.raw}: everything you film for this video.\n${BINS.voice}: your voice, if you record it on its own. Leave it empty if you talk in the clips.\n${BINS.extra}: hands, products, the place. They are shown while you talk.\n${BINS.music}: one song, if you want one.\n\nThen open this video in Content Desk and press Edit what I shot.`),
+    part("What to say", spoken(r.script).split("\n").filter((x) => x !== "...").join("\n")),
+    part("What to film", (plan?.setups ?? []).map((u) => [[u.name, u.location, u.look].filter(Boolean).join(". "), u.notes, ...u.shots.map(shot)].filter(Boolean).join("\n")).join("\n\n")),
+    part("What to bring", list([...(plan?.props ?? []), ...(plan?.wardrobe ?? []), ...(plan?.kit ?? [])])),
+    part("The whole script", r.script)].filter(Boolean).join("\n");
+}
+/** The text file follows the approved script. One the person changed or threw away is theirs. */
+async function keepSheet(x: Shoot, r: any) {
+  const text = `\uFEFF${sheetOf(r)}`, sig = createHash("sha1").update(text).digest("hex"); if (x.sheet?.sig === sig) return;
+  const f = path.join(x.dir, SHEET), s = await stat(f).catch(() => null);
+  if (x.sheet ? !s || s.size !== x.sheet.size || s.mtimeMs !== x.sheet.at : s) return;
+  await writeFile(f, text); const n = await stat(f); x.sheet = { sig, size: n.size, at: n.mtimeMs };
+}
+/** Removes the folder when nothing of the person's is in it. With one file of theirs inside, nothing is touched. */
+async function clearShoot(old: Shoot) {
+  const x = await whereNow(old); if (!x) return true;
+  const s = await stat(path.join(x.dir, SHEET)).catch(() => null), bins = Object.values(BINS) as string[];
+  if (s && !(x.sheet && s.size === x.sheet.size && s.mtimeMs === x.sheet.at)) return false;
+  for (const e of await readdir(x.dir, { withFileTypes: true })) {
+    if (e.name === ".DS_Store" || e.name === SHEET) continue;
+    if (!e.isDirectory() || !bins.includes(e.name) || (await readdir(path.join(x.dir, e.name))).some((n) => n !== ".DS_Store")) return false;
+  }
+  await rm(path.join(x.dir, SHEET), { force: true });
+  for (const d of [...bins.map((b) => path.join(x.dir, b)), x.dir, path.dirname(x.dir)]) await dropEmpty(d);
+  return true;
+}
+const makeBins = async (dir: string) => { for (const b of Object.values(BINS)) await mkdir(path.join(dir, b), { recursive: true }); };
+/** Made when a script the person shoots is approved. It follows a new date or title, and never comes back by itself after they threw it away. */
+async function shootFolder(id: number, again = false) {
+  const r = one("SELECT * FROM reels WHERE id=? AND archived=''", id), old = shootOf(id); if (!r) return "";
+  if (r.way !== "film") { if (old && await clearShoot(old)) run("DELETE FROM settings WHERE k=?", shootKey(id)); return ""; }
+  const name = [r.date, safeName(r.topic.replace(/\[[^\]]*\]/g, "")) || "Reel"].filter(Boolean).join(" ");
+  let x = old && await whereNow(old);
+  if (!x) {
+    const home = one("SELECT home FROM profiles WHERE id=?", r.profile_id)!.home as string, root = path.join(home, SHOOT);
+    if (!home || !mine(home) || !(again || (!old && ["approved", "shot"].includes(r.stage) && !videoOf(r)?.at))) return "";
+    await mkdir(root, { recursive: true }); const dir = free(root, name); await makeBins(dir);
+    x = { dir, name, ino: (await stat(dir)).ino, own: false, sheet: null };
+  } else {
+    if (again) await makeBins(x.dir);
+    // It keeps its old name while files are coming in or a video is being made from it.
+    if (x.name !== name && !x.own && !busy(`reel:${id}`) && (await filesIn(x.dir)).every((e) => path.basename(e.f) === SHEET || still(e, 10))) {
+      const root = path.dirname(x.dir), to = path.join(root, name), dir = to.toLowerCase() === x.dir.toLowerCase() ? to : free(root, name);
+      await rename(x.dir, dir); x = { ...x, dir, name };
+    }
+  }
+  if (["approved", "shot", "edited", "scheduled"].includes(r.stage)) await keepSheet(x, r);
+  const now = JSON.stringify(x); if (now !== JSON.stringify(old)) setSetting(shootKey(id), now);
+  return x.dir;
+}
+/** Called after the choice, the date, the title or the approval changed. A folder that cannot be made never stops the work. */
+export const keepShoot = (id: number) => line(async () => { makeHomes(); await shootFolder(id).catch(failed); });
+/** The person asked for it, so it is made again if it is gone. */
+export const openShoot = (id: number) => line(async () => { makeHomes(); return shootFolder(id, true); });

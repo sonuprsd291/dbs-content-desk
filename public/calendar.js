@@ -1,6 +1,6 @@
 import { act, call, h, tabline, toast, working, plain } from "./common.js";
 import { planView } from "./plan.js";
-import { nameOf, newReel, today } from "./reels.js";
+import { canEdit, newReel, stateOf, sums, today, wayField, wayMark, wayPick } from "./reels.js";
 
 export const TYPE = { reel: "Reel", carousel: "Carousel", picture: "Picture", story: "Story", text: "Text post", video: "Long video" };
 const WHAT = { reel: "Script, voice or filming, video", carousel: "Slides to swipe, in your design", picture: "One picture in your design", story: "3 to 5 frames for one day", text: "Words only: LinkedIn, Facebook, Threads", video: "YouTube title, script and description" };
@@ -54,7 +54,7 @@ function clientsView(c) {
 function items(c) {
   const { s } = c;
   return [
-    ...s.reels.filter((r) => !r.buffer || r.stage === "posted").map((r) => ({ type: "reel", title: plain(r.topic), date: r.stage === "posted" ? r.posted_at : r.date, state: nameOf(r), done: r.stage === "posted", ready: ["edited", "scheduled"].includes(r.stage), sent: r.sent, open: () => c.go(`open/r${r.id}`), move: (date) => call(`/api/reels/${r.id}`, { date }) })),
+    ...s.reels.filter((r) => !r.buffer || r.stage === "posted").map((r) => ({ type: "reel", reel: r, title: plain(r.topic), date: r.stage === "posted" ? r.posted_at : r.date, state: stateOf(r), done: r.stage === "posted", ready: ["edited", "scheduled"].includes(r.stage), sent: r.sent, open: () => c.go(`open/r${r.id}`), move: (date) => call(`/api/reels/${r.id}`, { date }) })),
     ...s.posts.map((p) => ({ type: p.type, title: p.title, date: p.status === "posted" ? p.posted_at : p.due, state: { plan: s.jobs[`post:${p.id}`]?.busy ? "Being written" : "Planned", check: p.render === "ready" ? "Check it" : p.render === "failed" ? "Could not be made" : "Being made", kept: "Ready", posted: "Posted" }[p.status], done: p.status === "posted", ready: p.status === "kept", sent: p.sent, open: () => c.go(`open/p${p.id}`), move: (due) => call(`/api/posts/${p.id}`, { due }) })),
     ...s.hub.posts.map((x) => ({ type: "hub", title: x.text || "Post in Marketing Hub", date: x.date, state: `Marketing Hub${x.status ? `, ${x.status.replace(/_/g, " ")}` : ""}`, done: x.status === "published", open: () => c.openDialog(h("h2", null, long(x.date)), h("p", { className: "caption" }, x.text), h("p", { className: "soft" }, "This post lives in Marketing Hub. Change it there."), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.dlg().close() }, "Close"))) })),
   ];
@@ -69,19 +69,21 @@ export function calendarView(c) {
   const late = (x) => x.date && x.date < now && !x.done && x.type !== "hub";
   const mark = (x) => (x.done ? "done" : late(x) ? "late" : x.sent || x.ready ? "ready" : "");
   const start = month + "-01", first = plus(start, -((new Date(start + "T12:00").getDay() + 6) % 7)), cells = Array.from({ length: 42 }, (_, i) => plus(first, i)).filter((d, i, a) => i < 35 || a[35].slice(0, 7) === month);
-  const chip = (x) => h("button", { className: `chip k-${x.type} ${mark(x)}`, title: `${TYPE[x.type] ?? "Marketing Hub"}: ${x.title}. ${late(x) ? "Late. " : ""}${x.state}`, draggable: !!x.move && !x.done && !x.sent, ondragstart: (e) => { held = x; e.dataTransfer.effectAllowed = "move"; }, onclick: act(x.open) }, h("b", null, TYPE[x.type] ?? "Hub"), h("span", null, x.title));
+  const boxed = (cls, x, open) => (x.reel ? h("div", { className: cls }, open("open"), wayMark(c, x.reel)) : open(cls)); // a video also says how it is made
+  const chip = (x) => boxed(`chip k-${x.type} ${mark(x)}`, x, (cls) => h("button", { className: cls, title: `${TYPE[x.type] ?? "Marketing Hub"}: ${x.title}. ${late(x) ? "Late. " : ""}${x.state}`, draggable: !!x.move && !x.done && !x.sent, ondragstart: (e) => { held = x; e.dataTransfer.effectAllowed = "move"; }, onclick: act(x.open) }, h("b", null, TYPE[x.type] ?? "Hub"), h("span", null, x.title)));
   const cell = (d) => {
     const el = h("div", { className: `cell${d.slice(0, 7) !== month ? " out" : ""}${d === now ? " today" : ""}`, ondragover: (e) => { if (held && d >= now) { e.preventDefault(); el.classList.add("drop"); } }, ondragleave: () => el.classList.remove("drop"), ondrop: act(async (e) => { e.preventDefault(); const x = held; held = null; if (!x || x.date === d) return c.draw(); await x.move(d); await c.refresh(true); toast(`Moved to ${long(d)}.`, "Undo", act(async () => { await x.move(x.date); await c.refresh(true); })); }) },
       h("button", { className: "num", ariaLabel: `Add something on ${long(d)}`, disabled: d < now, onclick: () => newItem(c, d) }, Number(d.slice(8))), fest.get(d)?.map((x) => h("button", { className: "fest", onclick: () => c.go("plan/days") }, x.name)), (by.get(d) ?? []).map(chip));
     return el;
   };
-  const line = (x) => h("button", { className: `agenda k-${x.type}`, onclick: act(x.open) }, h("span", { className: "tag" }, TYPE[x.type] ?? "Hub"), h("span", { className: "grow" }, h("b", null, x.title), h("span", { className: `small block ${late(x) ? "err" : x.done || x.sent || x.ready ? "ok" : "soft"}` }, late(x) ? `Late. ${x.state}` : x.sent && !x.done ? "In Marketing Hub" : x.state)));
+  const line = (x) => boxed(`agenda k-${x.type}`, x, (cls) => h("button", { className: cls, onclick: act(x.open) }, h("span", { className: "tag" }, TYPE[x.type] ?? "Hub"), h("span", { className: "grow" }, h("b", null, x.title), h("span", { className: `small block ${late(x) ? "err" : x.done || x.sent || x.ready || (x.reel && canEdit(x.reel)) ? "ok" : "soft"}` }, late(x) ? `Late. ${x.state}` : x.sent && !x.done ? "In Marketing Hub" : x.state))));
   const list = [...new Set([...by.keys(), ...fest.keys()])].filter((d) => d.slice(0, 7) === month).sort();
-  const jobs = s.posts.filter((p) => s.jobs[`post:${p.id}`]);
+  const jobs = s.posts.filter((p) => s.jobs[`post:${p.id}`]), made = sums(all.filter((x) => x.reel && !x.done && x.date?.slice(0, 7) === month).map((x) => x.reel));
   return [...head,
     !s.hub.on ? h("section", { className: "card row" }, h("span", { className: "grow" }, h("b", null, "Schedule and post by itself"), h("span", { className: "soft small block" }, "Connect Marketing Hub once. It posts to Facebook and Instagram.")), h("button", { className: "btn", onclick: act(connect) }, "Connect")) : !s.hub.linked ? h("section", { className: "card row" }, h("span", { className: "grow" }, `${s.profile.name} is not linked to a Marketing Hub client.`), h("button", { className: "btn", onclick: () => c.go("plan/clients") }, "Choose the client")) : s.hub.look ? h("section", { className: "card row" }, h("span", { className: "grow" }, h("b", null, LOOK), h("span", { className: "soft small block" }, TICK)), h("button", { className: "btn", onclick: act(connect) }, "Connect again")) : s.hub.error ? h("p", { className: "warn" }, s.hub.error) : null,
     ...jobs.map((p) => h("section", { className: "card" }, h("b", null, p.title), working(c, `post:${p.id}`))),
     h("section", { className: "card cal" }, h("div", { className: "row" }, h("h2", { className: "grow" }, new Date(start + "T00:00").toLocaleDateString("en-IN", { month: "long", year: "numeric" })), month !== now.slice(0, 7) ? h("button", { className: "btn link", onclick: () => { month = now.slice(0, 7); c.draw(); } }, "Today") : null, h("button", { className: "btn", ariaLabel: "Month before", onclick: () => { move(-1); c.draw(); } }, "‹"), h("button", { className: "btn", ariaLabel: "Next month", onclick: () => { move(1); c.draw(); } }, "›")),
+      made.length ? h("p", { className: "sums" }, made) : null,
       h("div", { className: "month" }, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => h("span", { className: "wd" }, d)), cells.map(cell)),
       h("div", { className: "days" }, list.length ? list.map((d) => h("div", { className: "field" }, h("h3", { className: d === now ? "accent" : "" }, d === now ? `Today, ${long(d)}` : long(d)), fest.get(d)?.map((x) => h("button", { className: "fest", onclick: () => c.go("plan/days") }, x.name)), (by.get(d) ?? []).map(line))) : h("p", { className: "soft" }, "Nothing planned this month."))),
     loose.length ? h("section", { className: "card" }, h("h2", null, `No date yet (${loose.length})`), loose.slice(0, 12).map(line), loose.length > 12 ? h("p", { className: "soft small" }, `And ${loose.length - 12} more.`) : null) : null];
@@ -90,18 +92,20 @@ let held = null;
 
 /** Pick the kind, say what it is about, give it a day. */
 export function newItem(c, date = "", from = {}) {
-  let type = from.type ?? (from.topic ? "reel" : "carousel"); const topic = h("textarea", { rows: 2, value: from.topic ?? "", maxLength: 300, placeholder: "One situation or one question your customer has" }), d = h("input", { type: "date", min: today(), value: date });
+  let type = from.type ?? (from.topic ? "reel" : "carousel"), way = from.way ?? c.s.profile.way; const how = wayField("newitem", way, (k) => { way = k; }), topic = h("textarea", { rows: 2, value: from.topic ?? "", maxLength: 300, placeholder: "One situation or one question your customer has" }), d = h("input", { type: "date", min: today(), value: date });
   const save = (write) => act(async () => {
     if (!topic.value.trim()) return topic.focus();
-    if (type === "reel") { c.dlg().close(); return newReel(c, { ...from, topic: topic.value, date: d.value }); }
+    if (type === "reel" && write) { c.dlg().close(); return newReel(c, { ...from, topic: topic.value, date: d.value, way }); }
+    if (type === "reel") { await call(`/api/profiles/${c.s.profile.id}/reels`, { ...from, topic: topic.value, date: d.value, way }); if (d.value) month = d.value.slice(0, 7); c.dlg().close(); await c.refresh(true); return toast(d.value ? "Added to your calendar." : "Saved in Write. It has no date yet."); }
     const { items: [x] } = await call(`/api/profiles/${c.s.profile.id}/items`, { list: [{ type, topic: topic.value, date: d.value }] });
     if (d.value) month = d.value.slice(0, 7);
     try { if (write) await call(`/api/posts/${x.id}/write`, {}); } finally { c.dlg().close(); if (write) await c.go(`open/p${x.id}`); else await c.refresh(true); }
     if (!write) toast("Added to your calendar.");
   });
-  c.openDialog(h("h2", null, "New content"), h("fieldset", { className: "field" }, h("legend", null, "What kind?"), h("div", { className: "kinds" }, Object.entries(TYPE).map(([k, t]) => h("label", null, h("input", { type: "radio", name: "kind", checked: k === type, onchange: () => { type = k; } }), h("span", null, h("b", null, t), h("span", { className: "soft small block" }, WHAT[k])))))),
+  c.openDialog(h("h2", null, "New content"), h("fieldset", { className: "field" }, h("legend", null, "What kind?"), h("div", { className: "kinds" }, Object.entries(TYPE).map(([k, t]) => h("label", null, h("input", { type: "radio", name: "kind", checked: k === type, onchange: () => { type = k; how.hidden = k !== "reel"; } }), h("span", null, h("b", null, t), h("span", { className: "soft small block" }, WHAT[k])))))), how,
     h("label", { className: "field" }, h("span", null, "What is it about?"), topic), h("label", { className: "field" }, h("span", null, "Post it on"), d),
     h("div", { className: "row" }, h("button", { className: "btn main", onclick: save(true) }, c.s.ai ? "Write it" : "Start it"), h("button", { className: "btn", onclick: save(false) }, "Only plan it")));
+  how.hidden = type !== "reel";
 }
 /** A planned item that is not written yet. */
 export function planForm(c, p) {
@@ -118,10 +122,10 @@ export function fill(c) {
     try {
       const k = Math.min(7, Math.max(1, +week.value || 3)), { items: got } = await call(`/api/profiles/${s.profile.id}/mix`, { n: k * Math.min(4, Math.max(1, +weeks.value || 1)), types: [...on], focus: focus.value });
       if (!got.length) return out.replaceChildren(h("p", { className: "soft" }, "No unused ideas are left. Study a new reference first."));
-      const taken = new Set(items(c).map((x) => x.date)), rows = got.map((x, i) => { let d = plus(from.value || today(), Math.floor((i * 7) / k)); while (taken.has(d)) d = plus(d, 1); taken.add(d); return { ...x, date: d, on: true }; });
+      const taken = new Set(items(c).map((x) => x.date)), rows = got.map((x, i) => { let d = plus(from.value || today(), Math.floor((i * 7) / k)); while (taken.has(d)) d = plus(d, 1); taken.add(d); return { ...x, date: d, on: true, ...(x.type === "reel" ? { way: s.profile.way } : {}) }; });
       const add = h("button", { className: "btn main", onclick: act(async () => { const list = rows.filter((x) => x.on); if (!list.length) return toast("Tick at least one."); await call(`/api/profiles/${s.profile.id}/items`, { list }); c.dlg().close(); month = list[0].date.slice(0, 7); await c.refresh(true); await c.go("plan"); toast(`${list.length} added to your calendar.`); }) }, "Add these");
-      out.replaceChildren(...rows.map((x) => h("div", { className: "pickrow" }, h("input", { type: "checkbox", checked: true, ariaLabel: `Use: ${x.topic}`, onchange: (e) => { x.on = e.target.checked; } }), h("div", { className: "field" }, h("span", { className: "tag" }, TYPE[x.type]), h("textarea", { rows: 2, value: x.topic, ariaLabel: "Topic", onchange: (e) => { x.topic = e.target.value; } }), h("span", { className: "soft small" }, x.why), h("input", { type: "date", value: x.date, ariaLabel: "Date", onchange: (e) => { x.date = e.target.value; } })))), h("div", { className: "row" }, add));
-    } finally { find.textContent = "Find topics"; }
+      out.replaceChildren(...rows.map((x, i) => h("div", { className: "pickrow" }, h("input", { type: "checkbox", checked: true, ariaLabel: `Use: ${x.topic}`, onchange: (e) => { x.on = e.target.checked; } }), h("div", { className: "field" }, h("span", { className: "tag" }, TYPE[x.type]), h("textarea", { rows: 2, value: x.topic, ariaLabel: "Topic", onchange: (e) => { x.topic = e.target.value; } }), h("span", { className: "soft small" }, x.why), x.type === "reel" ? wayPick(`plan${i}`, x.way, (k) => { x.way = k; }) : null, h("input", { type: "date", value: x.date, ariaLabel: "Date", onchange: (e) => { x.date = e.target.value; } })))), h("div", { className: "row" }, add));
+    } finally { const there = !!out.querySelector(".pickrow"); find.textContent = there ? "Find topics again" : "Find topics"; find.classList.toggle("main", !there); } // then the button below is the main one
   }) }, "Find topics");
   c.openDialog(h("h2", null, "Plan ahead"), h("fieldset", { className: "field" }, h("legend", null, "Mix these"), h("div", { className: "ticks" }, Object.entries(TYPE).map(([k, t]) => h("label", { className: "row tick" }, h("input", { type: "checkbox", checked: on.has(k), onchange: (e) => { e.target.checked ? on.add(k) : on.delete(k); } }), h("span", null, t))))),
     h("div", { className: "plan-nums" }, h("label", { className: "field" }, h("span", null, "Each week"), week), h("label", { className: "field" }, h("span", null, "Weeks"), weeks), h("label", { className: "field" }, h("span", null, "Starting"), from)), s.ai ? h("label", { className: "field" }, h("span", null, "Anything special?"), focus) : h("p", { className: "soft" }, "Claude is off, so this uses the best unused ideas from your references."), h("div", { className: "row" }, find), out);

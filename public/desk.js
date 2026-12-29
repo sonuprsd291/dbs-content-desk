@@ -2,7 +2,7 @@
 import { act, call, h, icon, plain, tabline, toast, working } from "./common.js";
 import { awayRow, erase, hideIdea, putAway } from "./archive.js";
 import { TYPE, fill, newItem, planForm } from "./calendar.js";
-import { day, editor, filmView, guide, hooksView, ideaRow, nameOf, next, plus, today, total } from "./reels.js";
+import { canEdit, day, editor, filmView, guide, hooksView, ideaRow, nameOf, next, plus, stateOf, today, total } from "./reels.js";
 
 export const MENU = [["today", "Home"], ["ideas", "Ideas"], ["content", "Content"], ["plan", "Calendar"], ["results", "Results"]];
 export const SETUP = [["learn", "Learn"], ["brand", "Brand"], ["settings", "Settings"]];
@@ -20,23 +20,24 @@ export const wide = () => matchMedia("(min-width: 900px)").matches;
 
 // ---------- one list for everything ----------
 /** The page where the next step happens. */
-/** A shot plan costs credit, so it is offered only when the script is approved and the person chose to film. */
-const toFilm = (r) => r.stage === "approved" && r.way === "film";
-const reelStage = (r) => (["idea", "scripted"].includes(r.stage) || (r.stage === "approved" && !r.way) ? "write" : r.stage === "approved" ? (r.way === "voice" ? "edit" : "shots") : r.stage === "shot" ? "edit" : "publish");
+/** A shot plan costs credit, so it is offered only when the script is approved and the person chose to film. When their clips are in the folder, it goes on to Edit. */
+const toFilm = (r) => r.stage === "approved" && r.way === "film" && !canEdit(r);
+const reelStage = (r) => (["idea", "scripted"].includes(r.stage) || (r.stage === "approved" && !r.way) ? "write" : r.stage === "approved" ? (toFilm(r) ? "shots" : "edit") : r.stage === "shot" ? "edit" : "publish");
 const postStage = (p) => ({ plan: "write", check: "check" })[p.status] ?? "publish";
 const reelState = (r, page) => {
   const left = r.shots - r.done, t = total(r.viral);
+  if (r.found?.copying || canEdit(r)) return [stateOf(r), r.found.copying ? "ok" : "todo"];
   if (page === "shots") return !r.shots ? ["No shot plan", "todo"] : !left ? ["All shots filmed", "ok"] : r.done ? [`${left} of ${r.shots} shots left`, "ok"] : [`${r.shots} shots planned`, "ok"];
   if (r.stage === "posted") return [r.views == null ? "Add the views" : "Posted", r.views == null ? "todo" : "ok"];
   if (page === "publish") return r.sent ? ["In Marketing Hub", "ok"] : r.stale ? ["Make the video again", "todo"] : ["Video ready", "ok"];
-  if (page === "edit") return r.stage === "approved" ? ["Needs the voice", "todo"] : !r.clips ? ["Needs your clips", "todo"] : r.unclear ? ["Listen to the voice", "todo"] : ["Needs the video", "todo"];
-  return !r.script ? ["Idea", ""] : r.blank ? ["Has blanks to fill", "todo"] : r.stage === "approved" ? ["Film or voice?", "todo"] : t && !r.viral.stale ? [`Score ${t.score} of ${t.max}`, t.score / t.max >= 0.8 ? "ok" : "todo"] : [nameOf(r), "ok"];
+  if (page === "edit") return r.stage === "approved" ? ["Needs the voice", "todo"] : !r.clips ? [stateOf(r), "todo"] : r.unclear ? ["Listen to the voice", "todo"] : ["Needs the video", "todo"];
+  return !r.script ? ["Idea", ""] : r.blank ? ["Has blanks to fill", "todo"] : r.stage === "approved" ? ["AI or shoot?", "todo"] : t && !r.viral.stale ? [`Score ${t.score} of ${t.max}`, t.score / t.max >= 0.8 ? "ok" : "todo"] : [nameOf(r), "ok"];
 };
 const postState = (p) => (p.status === "plan" ? ["Planned", ""] : p.render === "failed" ? ["Could not be made", "bad"] : p.render !== "ready" ? ["Being made", ""] : p.status === "check" ? (p.warn.length ? ["Look closely", "todo"] : ["Check it", "ok"]) : p.status === "posted" ? ["Posted", "ok"] : p.sent ? ["In Marketing Hub", "ok"] : p.client_state === "change" ? ["Client asked for a change", "todo"] : ["Ready", "ok"]);
 export function things(s) {
   return [
     ...s.reels.map((r) => ({ key: `r${r.id}`, type: "reel", title: plain(r.topic), date: r.stage === "posted" ? "" : r.date, spare: !!r.buffer && r.stage !== "posted", page: r.page, stage: reelStage(r), done: r.stage === "posted", raw: r, state: (at) => reelState(r, at), job: `reel:${r.id}`,
-      on: (at) => (at === "shots" ? r.script && r.way !== "voice" && ["scripted", "approved"].includes(r.stage) && (r.shots || toFilm(r)) : at === reelStage(r) && !(r.stage === "posted" && r.views != null)) })),
+      on: (at) => (at === "shots" ? r.script && r.way !== "voice" && !canEdit(r) && ["scripted", "approved"].includes(r.stage) && (r.shots || toFilm(r)) : at === reelStage(r) && !(r.stage === "posted" && r.views != null)) })),
     ...s.posts.map((p) => ({ key: `p${p.id}`, type: p.type, title: plain(p.title), date: p.status === "posted" ? "" : p.due, spare: false, stage: postStage(p), done: p.status === "posted", raw: p, state: () => postState(p), job: `post:${p.id}`, on: (at) => at === postStage(p) && p.status !== "posted" })),
   ];
 }
@@ -126,7 +127,7 @@ export function listPage(c, one, top) {
   const all = listOf(s, at), types = [...new Set(all.map((x) => x.type))], only = types.includes(kind[at]) ? kind[at] : "", list = only ? all.filter((x) => x.type === only) : all;
   const x = isKey(c.route[1]) && things(s).find((y) => y.key === c.route[1]), rows = list.flatMap((y, i) => [y.spare && !list[i - 1]?.spare ? h("h3", { className: "soft" }, "Spare Reels") : null, item(c, y)]);
   const film = at === "shots" && list.filter((y) => y.raw.shots > y.raw.done).length > 1;
-  const none = { write: ["Nothing to write", "Start something new, or pick one of your ideas.", "Show ideas", "ideas"], shots: ["Nothing to film", "A Reel comes here when its script is approved and you choose to film it.", "Open Write", "write"], edit: ["Nothing to edit", "Approved scripts with an AI voice, and filmed Reels, come here.", "Open Write", "write"], check: ["Nothing to check", "New posts come here as soon as they are made.", "Open Write", "write"], publish: ["Nothing is ready yet", "What you keep in Check, and finished videos, come here.", "Open Check", "check"] }[at];
+  const none = { write: ["Nothing to write", "Start something new, or pick one of your ideas.", "Show ideas", "ideas"], shots: ["Nothing to film", "A Reel you shoot yourself comes here when its script is approved.", "Open Write", "write"], edit: ["Nothing to edit", "Reels made with AI, and the ones you have shot, come here.", "Open Write", "write"], check: ["Nothing to check", "New posts come here as soon as they are made.", "Open Write", "write"], publish: ["Nothing is ready yet", "What you keep in Check, and finished videos, come here.", "Open Check", "check"] }[at];
   return [h("div", { className: "desk" + (x ? " open" : "") }, contentHead(c), top,
     all.length ? h("div", { className: "desk-list" }, film ? h("button", { className: "btn", onclick: () => c.go("shots/together") }, "Film several together") : null, types.length > 1 ? h("select", { ariaLabel: "Show", onchange: (e) => { kind[at] = e.target.value; c.draw(); } }, h("option", { value: "" }, `Everything (${all.length})`), types.map((t) => h("option", { value: t, selected: t === only }, `${TYPE[t]} (${all.filter((y) => y.type === t).length})`))) : null, chooseBar(c, list), rows)
       : !x ? h("section", { className: "card empty" }, h("span", { className: "glyph" }, icon("content")), h("h2", null, none[0]), h("p", { className: "soft" }, none[1]), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.go(none[3]) }, none[2]))) : null,
@@ -136,7 +137,7 @@ export function listPage(c, one, top) {
 // ---------- home ----------
 /** The one thing to do for an item: what it says, what it does, and why. */
 function step(c, x) {
-  if (x.key[0] === "r") { const n = next(c, x.raw); return n && { text: n.text, hint: n.hint, run: n.choose ? () => c.go("open/" + x.key) : n.run }; }
+  if (x.key[0] === "r") { const n = next(c, x.raw); return n && { text: n.text, hint: n.wait || n.title ? `${n.wait ?? n.title}.` : n.hint, run: n.choose ? () => c.go("open/" + x.key) : n.run }; }
   const p = x.raw, open = () => c.go("open/" + x.key);
   return p.status === "plan" ? { text: c.s.ai ? "Write it" : "Start it", hint: "It is planned. Next, the words.", run: async () => { await call(`/api/posts/${p.id}/write`, {}); await c.refresh(true); } }
     : p.status === "check" ? { text: "Check it", hint: "Read it once. Keep it if it is right.", run: open } : p.status === "posted" ? { text: "Add the views", hint: "The next ideas learn from them.", run: open } : { text: p.sent ? "Open it" : "Schedule and post", hint: "It is ready to go out.", run: open };
@@ -147,6 +148,7 @@ export function homeView(c) {
   const open = all.filter((x) => !x.done && !x.spare).sort((a, b) => sent(a) - sent(b) || due(a) - due(b) || AHEAD.indexOf(a.stage) - AHEAD.indexOf(b.stage) || (a.date || "9").localeCompare(b.date || "9"));
   const [top, ...rest] = open, n = top && step(c, top), busy = top && s.jobs[top.job], spare = all.filter((x) => x.spare).length, views = all.filter((x) => x.done && x.raw.views == null), late = open.filter((x) => x.key[0] === "r" && x.date && x.date < now).length;
   const film = all.filter((x) => x.on("shots") && x.raw.stage === "approved" && x.raw.shots > x.raw.done), left = film.reduce((a, x) => a + x.raw.shots - x.raw.done, 0), fest = s.plan.items.filter((x) => x.on && x.date >= now && x.date <= plus(now, 21)).slice(0, 3), posted = s.weeks.at(-1).count;
+  const mine = rest.filter((x) => x.raw.way === "film"), cut = mine.filter((x) => canEdit(x.raw) && !rest.slice(0, 5).includes(x)), shoot = film.length > 1 ? [] : mine.filter((x) => x.stage === "shots"), first = (a) => (a.length > 1 ? "" : a[0].title);
   const note = (b, text, label, run) => h("div", { className: "note" }, h("span", null, h("b", null, b), text ? h("span", { className: "soft small block" }, text) : null), label ? h("button", { className: "btn", onclick: act(run) }, label) : null);
   const line = (x) => { const m = step(c, x), j = s.jobs[x.job]; return h("article", { className: "line" }, thumb(x), h("div", { className: "field" }, h("button", { className: "name", onclick: () => c.go("open/" + x.key) }, x.title), status(c, x, x.stage)), !j?.busy && m ? h("button", { className: "btn", onclick: act(m.run) }, m.text) : null, j ? h("div", { className: "full" }, working(c, x.job)) : null); };
   const slot = (d, i) => {
@@ -161,8 +163,10 @@ export function homeView(c) {
       h("section", { className: "week" }, h("div", { className: "head" }, h("h2", { className: "grow" }, "Next 7 days"), h("button", { className: "btn link", onclick: () => c.go("plan") }, "Open calendar")), h("div", { className: "strip" }, Array.from({ length: 7 }, (_, i) => slot(plus(now, i), i)))),
       rest.length ? h("section", { className: "rows" }, h("h2", null, "After that"), rest.slice(0, 5).map(line), rest.length > 5 ? h("div", { className: "row" }, h("button", { className: "btn link", onclick: () => c.go("content") }, `See all ${open.length}`)) : null) : null),
     h("div", null, quickIdea(c), h("section", { className: "card" }, h("h2", null, `${posted} of ${s.profile.weekly} posted this week`), c.goalBar(posted, s.profile.weekly)),
-      !s.brand.ready || film.length > 1 || late > 1 || views.length ? h("section", { className: "card" }, h("h2", null, "Also waiting"),
+      !s.brand.ready || cut.length || shoot.length || film.length > 1 || late > 1 || views.length ? h("section", { className: "card" }, h("h2", null, "Also waiting"),
         s.brand.ready ? null : note("Finish the brand", `Still needed: ${s.brand.steps.filter((x) => !x.ok).map((x) => x.need.toLowerCase()).join(", ")}.`, "Open", () => c.go("brand")),
+        cut.length ? note(cut.length > 1 ? `${cut.length} videos have clips ready to edit` : "Clips are ready to edit", first(cut), "Open", () => c.go(cut.length > 1 ? "edit" : "open/" + cut[0].key)) : null,
+        shoot.length ? note(shoot.length > 1 ? `${shoot.length} videos wait for you to shoot` : "One video waits for you to shoot", first(shoot), "Open", () => c.go(shoot.length > 1 ? "shots" : "open/" + shoot[0].key)) : null,
         film.length > 1 ? note("Film these together", `${left} shots left in ${film.length} Reels.`, "Open", () => c.go("shots/together")) : null,
         late > 1 ? note(`${late} Reels are late`, "Give them one free day each, from tomorrow.", "Move", async () => { const x = await call(`/api/profiles/${s.profile.id}/late`, {}); await c.refresh(true); toast(`${x.moved} Reels have new dates.`); }) : null,
         views.length ? note("Add the views", `${views.length} posted ${views.length === 1 ? "item has" : "items have"} no numbers yet.`, "Add", () => c.go("open/" + views[0].key)) : null) : null,

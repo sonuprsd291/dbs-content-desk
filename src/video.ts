@@ -16,6 +16,7 @@ import { ff, keepParts, normalise, probe, sh, transcribe } from "./media.ts";
 import { askOf, pickLocale } from "./pipeline.ts";
 import { FONTS, KINDS, art, baseCss, captionCss, ending, esc, ground as floor, hook as opening, n3, scene as drawScene, type Hit, type Part, type Said, type Scene } from "./scenes.ts";
 import { ACTS } from "./acts.ts";
+import { likeScript } from "./spell.ts";
 import { FACES, PLACES, castOf, person, whoIs } from "./people.ts";
 import { castOfBrand, type Cast } from "./cast.ts";
 import { PER_SECOND, canFilm, faceFor, filmShots, levelsOf, makeCast, movesOf, playersOf, shotsOf, speechIn } from "./film.ts";
@@ -681,3 +682,81 @@ export async function removeAll(id: number) {
   await rm(dirOf(id), { recursive: true, force: true });
 }
 export const newestFile = (id: number, what: string) => path.join(dirOf(id), what === "voice" ? voiceOf(load(id))?.file ?? "none" : what === "cover" ? "cover.jpg" : "reel.mp4");
+
+// ---------- what the person shot themselves ----------
+const toSay = (script: string) => unnamed(spoken(script)).split("\n").filter((x) => x !== "...").join("\n");
+/** For the spelling: the words to speak and then the ask, which many people say too. */
+const toSpell = (script: string) => { const all = script.split("\n"), i = all.findIndex((x) => /^\W*CTA\b/.test(x)), ask = i < 0 ? [] : all.slice(i), z = ask.findIndex((x, n) => n > 0 && /^\W*[A-Z][A-Z ]+(\W*$|:)/.test(x)); return `${toSay(script)}\n${ask.slice(0, z < 0 ? undefined : z).join(" ").replace(/^\W*CTA\b[\s:]*|\[[^\]]*\]|["“”]/g, " ")}`; };
+/** Caption lines from what was heard, spelled like the script. Each line keeps the times of its own words. */
+const linesFrom = (heard: Word[], script: string): Src[] => { const ws = likeScript(heard, toSpell(script)).words; return toLines(ws, 42).map((l) => ({ s: l.s, e: l.e, text: l.text, words: ws.filter((w) => w.s >= l.s - 0.001 && w.e <= l.e + 0.001) })); };
+/** Hears the words in a clip and takes small mistakes out. The whole clip is kept to go back to. */
+async function hearClip(c: Clip, dir: string, locale: string, script: string, tidy: string) {
+  const f = path.join(dir, c.file), got = locale && (await hasSound(f)) ? await transcribe(f, locale) : [], heard = got.every((w) => /^(m+h*m*|u+[hm]+|h+m+)[,.]?$/i.test(w.t.trim())) ? [] : got;
+  c.lines = linesFrom(heard, script); const cuts = heard.length > 3 ? slips(heard, await pauses(f, 0.05), c.length) : [], left = without(heard, cuts, c.length);
+  if (cuts.length && left.words.length) { await keepParts(f, path.join(dir, tidy), left.keep); c.tidy = { file: c.file, length: c.length, lines: c.lines, cuts }; Object.assign(c, { file: tidy, lines: linesFrom(left.words, script), length: total(left.keep) }); }
+  return heard;
+}
+const reelAnd = (id: number) => { const r = one("SELECT * FROM reels WHERE id=?", id)!; return { r, p: one("SELECT * FROM profiles WHERE id=?", r.profile_id)! }; };
+/** A close shot or a place. Nobody listens to it: it is shown while somebody talks. */
+export async function addExtra(id: number, file: string, name: string) {
+  const dir = dirOf(id), v = load(id), n = v.next++, clean = `clip-${n}.mp4`, m = await normalise(path.join(dir, file), path.join(dir, clean));
+  if (!m.video) throw new Error(`"${name}" has no picture.`);
+  v.clips.push({ id: n, name, file: clean, ready: true, length: m.duration, lines: [] }); v.stale = !!v.at; store(id, v); await rm(path.join(dir, file), { force: true }); return n;
+}
+/** The voice stays first. Clips that are not named here keep their place behind the others. */
+export function orderClips(id: number, ids: number[]) {
+  const v = load(id), at = (c: Clip) => { const i = ids.indexOf(c.id); return c.voice ? -1 : i < 0 ? ids.length : i; };
+  v.clips = v.clips.toSorted((a, b) => at(a) - at(b)); store(id, v);
+}
+/** The person's own voiceover becomes the one voice of the video, and the clips its pictures. Several recordings follow each other. */
+export async function ownVoice(id: number, files: string[], say: Say) {
+  const { r, p } = reelAnd(id), dir = dirOf(id), raw = path.join(dir, "own.wav"), name = `voice-${Date.now()}`, file = `${name}.mp4`, full = path.join(dir, file); await mkdir(dir, { recursive: true });
+  say("Listening to your voiceover");
+  try {
+    for (const f of files) if (!(await probe(f)).audio) throw new Error(`"${path.basename(f)}" has no sound. Take it out of the folder, or record it again.`);
+    // One voice in the middle, also when a microphone was only on one side.
+    await ff(...files.flatMap((f) => ["-i", f]), "-filter_complex", `${files.map((_, i) => `[${i}:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=mono,pan=stereo|c0=c0|c1=c0${i < files.length - 1 ? ",apad=pad_dur=0.4" : ""}[a${i}]`).join(";")};${files.map((_, i) => `[a${i}]`).join("")}concat=n=${files.length}:v=0:a=1[o]`, "-map", "[o]", "-c:a", "pcm_s16le", raw);
+    const length = (await probe(raw)).duration; if (length < 0.5 || !(await hasSound(raw))) throw new Error("Nobody can be heard in your voiceover. Check the microphone and record it again.");
+    await overPicture(p, raw, length, full);
+  } finally { await rm(raw, { force: true }); }
+  const loc = await pickLocale(p.language), written = voiceLines(toSay(r.script)), c: Clip = { id: 0, name: "Your voiceover", file, ready: true, length: (await probe(full)).duration, lines: [] }; let warn = loc.warn;
+  const heard = await hearClip(c, dir, loc.id, r.script, `${name}-tidy.mp4`), fit = likeScript(heard, toSpell(r.script)).fit;
+  // No speech reader for this language: what was heard is no help, so the captions are the lines of the script, at the pauses of the voice.
+  if (written.length && (!heard.length || (loc.warn && fit < 0.5))) {
+    if (c.tidy) { await rm(path.join(dir, c.file), { force: true }); Object.assign(c, { file: c.tidy.file, length: c.tidy.length, tidy: undefined }); }
+    c.lines = align(written, await pauses(full), c.length).map((x) => ({ ...x, words: [] })); warn = "The captions are the words of your script. Check that you said the same.";
+  } else if (!heard.length) throw new Error("No words could be heard in your voiceover. Check it, and try again.");
+  else if (written.length && fit < 0.3) warn = "You said something else than the script. Check the captions.";
+  const v = load(id), old = voiceOf(v); c.id = v.next++; c.voice = { api: "own", name: "Your voice", text: c.lines.map((l) => l.text).join("\n") };
+  v.clips = [c, ...v.clips.filter((x) => x !== old)]; v.items = []; v.scenes = []; v.warn = warn; v.stale = !!v.at; store(id, v);
+  for (const f of [old?.file, old?.tidy?.file, old?.voice?.from?.file]) if (f) await rm(path.join(dir, f), { force: true });
+  return c.id;
+}
+/** Reads the clips that are new: a steady copy, the words in it, small mistakes out. `make` starts with the same work and then finds them ready. */
+export async function readClips(id: number, say: Say) {
+  const { r, p } = reelAnd(id), v = load(id), dir = dirOf(id), loc = await pickLocale(p.language);
+  for (const [i, c] of v.clips.entries()) if (!c.ready) {
+    say(`Reading clip ${i + 1} of ${v.clips.length}`); const old = c.file, clean = `clip-${c.id}.mp4`;
+    const m = await normalise(path.join(dir, old), path.join(dir, clean)).catch((e) => { throw new Error(`"${c.name}": ${e.message}`); }); if (!m.video) throw new Error(`"${c.name}" has no picture. Remove it and add a video.`);
+    Object.assign(c, { file: clean, ready: true, length: m.duration }); await hearClip(c, dir, m.audio ? loc.id : "", r.script, `clip-${c.id}-tidy.mp4`);
+    store(id, v); if (old !== clean) await rm(path.join(dir, old), { force: true });
+  }
+}
+/** Without Claude: extra shots are shown while the person talks, spread over the video and never over the first line. One without a place waits in the list, switched off. */
+export function layExtra(v: Video, extra: number[]) {
+  const talk = v.items.filter((x) => x.text).slice(1); if (voiceOf(v) || !talk.length) return 0;
+  const used = extra.filter((n) => v.clips.some((c) => c.id === n)).slice(0, Math.ceil(talk.length / 2)), clip = (x: Item) => Number(x.id.split("-")[0]);
+  used.forEach((n, i) => Object.assign(talk[Math.floor(((i + 0.5) * talk.length) / used.length)], { cover: n, zoom: "none" }));
+  v.items = v.items.filter((x) => !used.includes(clip(x))).map((x) => (extra.includes(clip(x)) ? { ...x, off: true } : x)); return used.length;
+}
+/** The whole edit of what the person shot: with Claude as the editor, or by simple rules without it. */
+export async function makeShot(id: number, extra: number[], say: Say) {
+  await readClips(id, say); const own = voiceOf(load(id))?.voice?.api === "own", warn = own ? load(id).warn : "";
+  if (aiOn()) {
+    await make(id, "", say); const v = load(id); if (own) { Object.assign(v, { warn, note: v.note.replace(/\b(?:the|an|your) AI voice\b/gi, "your voice") }); store(id, v); } return;
+  }
+  const { r, p } = reelAnd(id), v = load(id); if (!v.clips.length) throw new Error("Add your clips first.");
+  plainPlan(v, p, r); const n = layExtra(v, extra);
+  if (own) v.note = v.clips.length > 1 ? "Your clips are shown over your voice, in the order of their names." : "Your voice with big words on screen. Add clips to show more."; else if (n) v.note += " Your extra shots are shown while you talk.";
+  v.warn = own ? warn : (await pickLocale(p.language)).warn; store(id, v); await finish(id, v, p, say);
+}
