@@ -1,4 +1,4 @@
-import { all, insert, one, patch, run, spentOn } from "./db.ts";
+import { all, db, insert, one, patch, run, spentOn } from "./db.ts";
 import { BLANK } from "./cut.ts";
 import { aiOn } from "./ai.ts";
 import { learned, playbookOf, refFull, skillsOf, performOf } from "./learn.ts";
@@ -8,6 +8,15 @@ import { forScreen, videoOf, voiceStart } from "./video.ts";
 import type { Shots, Viral } from "./write.ts";
 
 export const STAGES = ["idea", "scripted", "approved", "shot", "edited", "scheduled", "posted"] as const;
+/** How a video is made: "voice" is made with AI, "film" is shot by the person, and empty means nobody chose yet. */
+export const WAYS = ["voice", "film"] as const;
+// The last choice of a business is where its next video starts. An older app starts with its newest Reel.
+if (!all("PRAGMA table_info(profiles)").some((x) => x.name === "way")) {
+  db.exec("ALTER TABLE profiles ADD COLUMN way TEXT NOT NULL DEFAULT ''");
+  run("UPDATE profiles SET way=COALESCE((SELECT way FROM reels WHERE profile_id=profiles.id AND way!='' ORDER BY id DESC LIMIT 1),'')");
+}
+/** The person chose it, so the next video of this business starts there. */
+export const choseWay = (profileId: number, way: string) => { if (WAYS.includes(way as any)) patch("profiles", profileId, { way }); };
 const J = (v: string, d: any) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
 const day = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 export type Reel = { id: number; profile_id: number; topic: string; script: string; notes: string; stage: string; way: string; page: string; date: string; skill_id: number | null; ref_id: number | null; edit: string; at_time: string; sent: any; buffer: number; url: string; posted_at: string | null; views: number | null; saves: number | null; leads: number | null; viral: Viral | null; shots: Shots | null; video: ReturnType<typeof forScreen>; voiceStart: ReturnType<typeof voiceStart> };
@@ -19,10 +28,12 @@ export function settled(stage: string, x: { voice: boolean; clips: number; made:
   if (x.made) return STAGES[Math.max(i, 4)];
   return x.voice ? "shot" : i < 3 ? stage : x.clips ? "shot" : "approved";
 }
+/** The voice a service made. A voiceover the person recorded belongs to filming, not to AI. */
+export const aiVoice = (v: { clips: { id: number; voice?: { api?: string } }[] } | null | undefined) => v?.clips.find((c) => c.voice && c.voice.api !== "own");
 /** Called after every change to the voice, the clips or the video, so the next step is always the real one. */
 export function settle(id: number) {
   const r = one("SELECT * FROM reels WHERE id=?", id), v = r && videoOf(r); if (!v) return;
-  const voice = v.clips.some((c: { voice?: unknown }) => c.voice), way = voice ? "voice" : r.way || (v.clips.length ? "film" : "");
+  const voice = !!aiVoice(v), way = voice ? "voice" : r.way || (v.clips.length ? "film" : "");
   // A script with an open blank is never approved by itself.
   const stage = !r.script || BLANK.test(r.script) ? r.stage : settled(r.stage, { voice, clips: v.clips.length, made: !!v.at && !v.stale });
   if (way !== r.way || stage !== r.stage) patch("reels", id, { way, stage });
@@ -34,13 +45,13 @@ export function settleOld() {
 export function reelCards(profileId: number) {
   return all("SELECT * FROM reels WHERE profile_id=? AND archived='' ORDER BY date='', date, id", profileId).map((r) => {
     const f = reelFull(r), n = f.shots?.shots ?? [];
-    return { id: r.id, topic: r.topic, page: r.page, date: r.date, stage: r.stage, way: r.way, sent: J(r.hub_sent, null), at_time: r.at_time, buffer: r.buffer, skill_id: r.skill_id, ref_id: r.ref_id, script: !!r.script, blank: BLANK.test(r.script), edit: !!r.edit, clips: f.video?.clips.length ?? 0, made: !!f.video?.at, stale: !!f.video?.stale, unclear: f.video?.clips.find((c) => c.voice)?.voice?.check?.unclear.length ?? 0, viral: f.viral, shots: n.length, done: n.filter((x) => x.done).length, url: r.url, posted_at: r.posted_at, views: r.views, saves: r.saves, leads: r.leads };
+    return { id: r.id, topic: r.topic, page: r.page, date: r.date, stage: r.stage, way: r.way, sent: J(r.hub_sent, null), at_time: r.at_time, buffer: r.buffer, skill_id: r.skill_id, ref_id: r.ref_id, script: !!r.script, blank: BLANK.test(r.script), edit: !!r.edit, clips: f.video?.clips.length ?? 0, made: !!f.video?.at, stale: !!f.video?.stale, fixed: !!f.video?.at || !!aiVoice(f.video), unclear: f.video?.clips.find((c) => c.voice)?.voice?.check?.unclear.length ?? 0, viral: f.viral, shots: n.length, done: n.filter((x) => x.done).length, url: r.url, posted_at: r.posted_at, views: r.views, saves: r.saves, leads: r.leads };
   });
 }
-export function addReel(p: any, b: { topic: string; skill_id?: number | null; ref_id?: number | null; page?: string; date?: string; notes?: string; script?: string; stage?: string }) {
+export function addReel(p: any, b: { topic: string; skill_id?: number | null; ref_id?: number | null; page?: string; date?: string; notes?: string; way?: string }) {
   const s = b.skill_id ? skillsOf(p.id).find((x) => x.id === b.skill_id) : null;
   const ref = b.ref_id ? one("SELECT id FROM refs WHERE id=? AND profile_id=?", b.ref_id, p.id) : s?.refs[0] ? one("SELECT id FROM refs WHERE id=? AND profile_id=?", s.refs[0], p.id) : null;
-  return insert("reels", { profile_id: p.id, topic: b.topic, skill_id: s?.id ?? null, ref_id: ref?.id ?? null, page: b.page || s?.page || "", date: b.date ?? "", notes: b.notes ?? "" });
+  return insert("reels", { profile_id: p.id, topic: b.topic, skill_id: s?.id ?? null, ref_id: ref?.id ?? null, page: b.page || s?.page || "", date: b.date ?? "", notes: b.notes ?? "", way: b.way ?? one("SELECT way FROM profiles WHERE id=?", p.id)?.way ?? "" });
 }
 /** Late Reels get the next free days, one a day, in their old order. */
 export function moveLate(profileId: number) {
