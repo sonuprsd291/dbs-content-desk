@@ -440,10 +440,13 @@ def act(o,t,st,shot):
         prop(st,kind,M@at,(rot[0],rot[1],rot[2]+o["turn"]),s_*pop*c.size/SC*SC*.72,A,dt if not first and held!=had else dt+.6)
 # ---------- rooms ----------
 def slab_(c,at,r,m,rot=None): return c.blob(at,r,m,(.06,.06),rot=rot,seg=(32,18))
+def rich(c,s,v):
+    """The same colour, fuller: s for more colour, v for a little less light."""
+    import colorsys; h,a,b=colorsys.rgb_to_hsv(*(int(c[i:i+2],16)/255 for i in(1,3,5))); return "#%02X%02X%02X"%tuple(round(255*x) for x in colorsys.hsv_to_rgb(h,min(1,a*s),b*v))
 def tone(shot):
     """Wall, floor and light of the three studios: a bright one in colour, a warm one by the window, an evening one with lamps."""
     w=shot.get("wall") or "#8FB0FF"; m=shot["pal"][0] if shot.get("pal") else shot["accent"]
-    return [(mixh(w,"#C9CFDC",.34),mixh(mixh(w,"#C9CFDC",.34),m,.30),"#FFFFFF"),(mixh(mixh(w,"#EFE4D2",.70),"#D8C7AE",.22),mixh(w,"#C9A67E",.55),"#FFF6E6"),(mixh(mixh(w,"#1B2140",.70),m,.12),mixh(mixh(w,"#1B2140",.55),m,.35),"#FFD9A0")][KIND]
+    v=rich(w,1.12,1); return [(v,mixh(v,m,.28),"#FFFFFF"),(rich(mixh(w,"#FFE7C2",.22),1.2,1.04 if max(int(w[i:i+2],16) for i in(1,3,5))<245 else 1),rich(w,1.5,.88),"#FFF6E6"),(mixh(mixh(w,"#1B2140",.70),m,.12),mixh(mixh(w,"#1B2140",.55),m,.35),"#FFD9A0")][KIND]
 def place(shot):
     """Calm rooms with clear shapes: a wall with one shape in a second colour, a few real pieces and the things of the trade."""
     s=Ch("set"); k=shot["place"]; A=shot["accent"]; W1,W2=shot["wood"]; wall,shape_,_l=tone(shot); f1=cloth("w1",W1); f2=cloth("w2",W2); wh=hard("rw","#F7F5F0"); dk=hard("rd","#23262F"); sh=mat("shape",shape_,.9); lit=glow("glowlamp","#FFE2B0",5 if KIND==2 else 1.6)
@@ -455,7 +458,7 @@ def place(shot):
     def lamp(x,y,z,floor_=False):
         if floor_: s.tube([(x,y,0),(x,y,z)],.018,dk); s.blob((x,y,z+.10),(.24,.24,.17),lit,(.45,1))
         else: s.tube([(x,y,5),(x,y,z)],.010,dk); s.blob((x,y,z),(.20,.20,.15),lit,(.7,1))
-    def frame(x,z,w,h,i): slab_(s,(x,2.95,z),(w,.03,h),wh); slab_(s,(x,2.915,z),(w-.05,.01,h-.05),mat("art%d"%i,mixh(A,("#FFFFFF","#FFC83D","#FF8A66")[i%3],.55),.8)); s.blob((x-.08,2.90,z-.05),(w*.45,.008,w*.45),mat("artb%d"%i,(A,"#FFFFFF","#2B303B")[i%3],.8),(1,1))
+    def frame(x,z,w,h,i): slab_(s,(x,2.95,z),(w,.03,h),wh); slab_(s,(x,2.915,z),(w-.05,.01,h-.05),mat("art%d"%i,mixh(A,("#FFFFFF","#FFC83D","#FF8A66")[i%3],(.35,.8,.75)[i%3]),.8)); s.blob((x-.08,2.90,z-.05),(w*.45,.008,w*.45),mat("artb%d"%i,(A,"#FFFFFF","#2B303B")[i%3],.8),(1,1))
     if k in("shop","workshop"):
         slab_(s,(0,-.95,.90),(2.4,.40,.05),f1); slab_(s,(0,-.95,.42),(2.25,.34,.44),f2)
     if k=="shop":
@@ -468,21 +471,24 @@ def place(shot):
     if k=="office":
         slab_(s,(0,1.75,1.18),(1.9,.42,.035),wh if KIND!=1 else f1); [s.tube([(x,1.75,0),(x,1.75,1.16)],.03,dk) for x in(-1.7,1.7)]; goods(s,"screens",[(-1.0,1.8,1.21)],A); goods(s,"laptops",[(.95,1.7,1.21)],A); slab_(s,(1.15,2.6,2.62),(.75,.22,.03),f1); goods(s,"books",[(.75,2.55,2.65),(1.18,2.55,2.65)],A); plant(s,1.62,2.5,2.82,A); frame(-.95,3.05,.34,.44,0); frame(-.18,3.18,.26,.31,1); lamp(-1.25,1.5,3.85) if KIND else lamp(1.35,1.2,4.0)
     if k=="studio": # where pictures are taken: a paper roll, a soft box, prints on the wall
-        pa=mat("roll",mixh(A,"#FFFFFF",.55),.9); slab_(s,(.10,2.85,2.1),(.92,.012,1.75),pa); s.tube([(-.95,2.8,3.86),(1.15,2.8,3.86)],.06,dk); s.tube([(-.72,1.7,0),(-.80,1.7,3.0)],.018,dk); slab_(s,(-.86,1.5,3.12),(.36,.10,.40),dk,(12,0,24)); slab_(s,(-.83,1.40,3.10),(.32,.03,.36),lit,(12,0,24)); s.tube([(.92,1.9,0),(.92,1.9,2.45)],.016,dk); s.blob((.92,1.75,2.55),(.16,.20,.16),dk,(.5,1)); s.blob((.90,1.56,2.54),(.13,.03,.13),lit,(1,1)); slab_(s,(-1.5,2.2,.55),(.35,.3,.5),f1)
+        pa=mat("roll",mixh(A,"#FFFFFF",.30),.9); slab_(s,(.10,2.85,2.1),(.92,.012,1.75),pa); s.tube([(-.95,2.8,3.86),(1.15,2.8,3.86)],.06,dk); s.tube([(-.72,1.7,0),(-.80,1.7,3.0)],.018,dk); slab_(s,(-.86,1.5,3.12),(.36,.10,.40),dk,(12,0,24)); slab_(s,(-.83,1.40,3.10),(.32,.03,.36),lit,(12,0,24)); s.tube([(.92,1.9,0),(.92,1.9,2.45)],.016,dk); s.blob((.92,1.75,2.55),(.16,.20,.16),dk,(.5,1)); s.blob((.90,1.56,2.54),(.13,.03,.13),lit,(1,1)); slab_(s,(-1.5,2.2,.55),(.35,.3,.5),f1)
     if k=="home":
-        so=cloth("sofa",mixh(A,"#FFFFFF",.18) if KIND!=1 else mixh(A,"#E9D8BE",.45)); s.blob((0,1.9,1.05),(1.75,.26,.62),so,(.4,.4)); s.blob((0,1.45,.62),(1.75,.55,.30),so,(.35,.35)); [s.blob((x,1.55,1.18),(.30,.13,.27),mat("cush%d"%i,("#FFC83D","#F7F5F0")[i],.9),(.45,.55),rot=(-14,0,(12,-10)[i])) for i,x in enumerate((-1.15,1.1))]; window(s,.80,3.0,.62,.80); frame(-.95,3.05,.30,.38,2); lamp(-1.68,2.3,2.75,True); plant(s,1.72,2.3,1.5,"#E9E2D2")
+        so=cloth("sofa",A if KIND!=1 else rich(mixh(A,"#FFFFFF",.08),1.05,1)); s.blob((0,1.9,1.05),(1.75,.26,.62),so,(.4,.4)); s.blob((0,1.45,.62),(1.75,.55,.30),so,(.35,.35)); [s.blob((x,1.55,1.18),(.30,.13,.27),mat("cush%d"%i,("#FFC83D","#F7F5F0")[i],.9),(.45,.55),rot=(-14,0,(12,-10)[i])) for i,x in enumerate((-1.15,1.1))]; window(s,.80,3.0,.62,.80); frame(-.95,3.05,.30,.38,2); lamp(-1.68,2.3,2.75,True); plant(s,1.72,2.3,1.5,"#E9E2D2")
     return s
 def glow(n,col,power):
     m=mat(n,col,.6); p=next(x for x in m.node_tree.nodes if x.type=="BSDF_PRINCIPLED"); p.inputs["Emission Color"].default_value=lin(col); p.inputs["Emission Strength"].default_value=power; return m
+def curve(v):
+    """Darker shadows and clear highlights, so the colours stay full."""
+    v.use_curve_mapping=True; m=v.curve_mapping; c=m.curves[3]; c.points.new(.05,.036); c.points.new(.25,.245); c.points.new(.6,.635); m.update()
 def light(shot,w,h):
-    sc=bpy.context.scene; R=sc.render; R.engine="BLENDER_EEVEE"; e=sc.eevee; e.taa_render_samples=48 if "still" in shot else 16; e.use_raytracing=True; R.resolution_x=w; R.resolution_y=h; R.fps=FPS; R.use_persistent_data=True; sc.view_settings.view_transform="Standard"; sc.view_settings.look="None"; R.image_settings.file_format="PNG"; R.image_settings.compression=5
-    wall,_s,warm=tone(shot); wd=bpy.data.worlds.new("w"); sc.world=wd; wd.use_nodes=True; bg=next(x for x in wd.node_tree.nodes if x.type=="BACKGROUND").inputs; cut=not shot.get("wall"); bg[0].default_value=lin(mixh(wall,"#FFFFFF",(.6,.6,.25)[KIND])); bg[1].default_value=.55 if KIND<2 or cut else .42
+    sc=bpy.context.scene; R=sc.render; R.engine="BLENDER_EEVEE"; e=sc.eevee; e.taa_render_samples=48 if "still" in shot else 16; e.use_raytracing=True; R.resolution_x=w; R.resolution_y=h; R.fps=FPS; R.use_persistent_data=True; sc.view_settings.view_transform="Standard"; sc.view_settings.look="None"; curve(sc.view_settings); R.image_settings.file_format="PNG"; R.image_settings.compression=5
+    wall,_s,warm=tone(shot); wd=bpy.data.worlds.new("w"); sc.world=wd; wd.use_nodes=True; bg=next(x for x in wd.node_tree.nodes if x.type=="BACKGROUND").inputs; cut=not shot.get("wall"); bg[0].default_value=lin(mixh(wall,"#FFFFFF",(.6,.6,.25)[KIND])); bg[1].default_value=.42
     if cut: R.film_transparent=True; R.image_settings.color_mode="RGBA"
     else:
         far=2.4 if shot.get("place")=="street" else 0; U=[(-9,0),(1.9+far,0)]+[(1.9+far+1.15*math.sin(a),1.15-1.15*math.cos(a)) for a in[i*math.pi/24 for i in range(13)]]+[(3.05+far,9)]; vs=[(x,y,z) for x in(-12,12) for y,z in U]; n=len(U); put(mesh(vs,[(i,n+i,n+i+1,i+1) for i in range(n-1)]),mat("own-wall",wall,.95))
-    key,fill,rim,rim2=((210,68,124,52),(230,56,120,44),(150,34,210,120))[KIND]; area((-3.0,-4.6,4.4),3.1,key,(1,.965,.92) if KIND!=1 else (1,.93,.82),(0,0,1.8)); area((4.2,-2.6,2.4),3.6,fill,(.80,.88,1),(0,0,1.8),shadow=False); area((2.4,1.7,3.9),1.3,rim,(1,.96,.90) if KIND!=2 else (.74,.84,1),(0,0,2.1)); area((-2.3,1.6,3.2),1.1,rim2,(1,.95,.92) if KIND!=2 else (1,.78,.52),(0,0,2.0),shadow=False)
+    key,fill,rim,rim2=((204,42,124,52),(212,36,120,44),(150,34,210,120))[KIND]; area((-3.0,-4.6,4.4),3.1,key,(1,.965,.92) if KIND!=1 else (1,.93,.82),(0,0,1.8)); area((4.2,-2.6,2.4),3.6,fill,(.80,.88,1),(0,0,1.8),shadow=False); area((2.4,1.7,3.9),1.3,rim,(1,.96,.90) if KIND!=2 else (.74,.84,1),(0,0,2.1)); area((-2.3,1.6,3.2),1.1,rim2,(1,.95,.92) if KIND!=2 else (1,.78,.52),(0,0,2.0),shadow=False)
     if not cut:
-        area((0,-.6,4.8),4.5,(95,110,38)[KIND],(1,.98,.95),(0,3,2.4),shadow=False)
+        area((0,-.6,4.8),4.5,(66,72,38)[KIND],(1,.98,.95),(0,3,2.4),shadow=False)
         if KIND==1 and shot.get("place") not in("street",): # the sun through a window falls on the wall
             for i in range(2):
                 for j in range(3): d=(-.95+i*.62,2.8+j*.52); o=mesh([(d[0]+x+.32*z,3.035,d[1]+z) for x,z in((0,0),(.54,0),(.54,.44),(0,.44))],[(0,1,2,3)]); put(o,mat("own-sun",mixh(wall,"#FFF9EC",.62),.95))
