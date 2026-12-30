@@ -51,3 +51,18 @@ test("the ads playbook has the parts of marketing", () => {
   assert.deepEqual(b.parts.slice(0, 7).map((x) => x.name), ["Concept", "Hook", "Presentation", "Product placement", "Offer", "Proof", "Doubts"]); assert.equal(b.parts[3].rules.length, 1); assert.ok(!W.applyGrowth({ parts: [] } as any, { ...g, changes: [] }, new Set()).parts.some((x) => x.name === "Offer"));
   assert.equal(cleanAd({ ref: 7 }).ref, 7); assert.equal(cleanAd({ ref: "x" }).ref, null);
 });
+test("what one client saves never touches another client", async () => {
+  const [a, b] = [add({ name: "Client A" }), add({ name: "Client B" })], first = { look: L.lookOf(b), ad: L.lookOf(b, true) }, seen = () => JSON.stringify([false, true].map((ad) => [W.lessonText(L.learned(b, "free visit", null, null, ad)), L.withBook(b, ad).playbook, B.closeRefs(b.id, "free visit", 9, ad)]).concat([L.refCards(b.id), R.storedIdeas(b), L.adPace(b.id), L.lookOf(b), L.lookOf(b, true)] as any));
+  const empty = seen(), mine = [ref(a, "free visit A", false), ref(a, "free visit A", true, { facts: JSON.stringify({ length: 9, cuts: [], firstCut: 1, shot: 1, longest: 2 }) })];
+  book(a, 0, "RULE A", { ...L.lookOf(b) }); book(a, 1, "AD RULE A", { ...L.lookOf(b), change: 1.2 }); insert("skills", { profile_id: a.id, name: "Format A", refs: JSON.stringify(mine) }); insert("lessons", { profile_id: a.id, text: "LESSON A" });
+  assert.equal(seen(), empty, "nothing of client A reaches client B, not even its look"); assert.deepEqual({ look: L.lookOf(b), ad: L.lookOf(b, true) }, first);
+  for (const id of mine) { const r = one("SELECT * FROM reels WHERE id=?", R.addReel(b, { topic: "x", ref_id: id, skill_id: one("SELECT id FROM skills WHERE profile_id=?", a.id)!.id }))!; assert.deepEqual([r.ref_id, r.skill_id], [null, null]); assert.equal(L.learned(b, "x", null, id).ref, null); }
+});
+test("a folder of one client cannot be given to another, and is skipped when it lies inside", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "refs-")), of = (n: string) => { const d = path.join(dir, n); mkdirSync(d, { recursive: true }); return d; }, reels = of("a/reels"), ads = of("a/ads"), deep = of("a/ads/summer"), home = of("home-a"), inHome = of("home-a/x"), free = of("b");
+  add({ name: "Client A", refs_folder: reels, ad_refs_folder: ads, home }); const b = add({ name: "Client B" });
+  for (const [d, ad] of [[reels, false], [reels, true], [ads, false], [ads, true], [deep, true], [deep, false], [inHome, true], [path.join(dir, "a"), true], [dir, true]] as const) await assert.rejects(L.setRefsFolder(b, d, ad), /belongs to Client A/, `${d} ${ad}`);
+  await L.setRefsFolder(b, free, true); assert.equal(row(b.id).ad_refs_folder, free); while (await L.pickUp());
+  patch("profiles", b.id, { ad_refs_folder: path.join(dir, "a") }); await ff("-f", "lavfi", "-i", "color=red:s=90x90:d=1", "-frames:v", "1", path.join(deep, "p.jpg")); old(path.join(deep, "p.jpg")); await L.pickUp();
+  assert.equal(L.refCards(b.id).length, 0);
+});

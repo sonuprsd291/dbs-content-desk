@@ -136,6 +136,7 @@ The loop: a reference is studied, the studies become the playbook, every script,
 - **The old Content Desk:** `npm run import:desk -- "<exported file>.json" "<folder with the videos>"`. It can be run again without doubling anything.
 
 ## How it keeps learning
+- **Each profile learns only from its own references.** A folder that belongs to one profile cannot be given to another, and what one profile learns never changes another one's scripts, edits or look.
 - **Ad references** have their own folder (videos and pictures, also in folders inside it) and their own playbook with parts for concept, hook, presentation, product placement, offer, proof, doubts and the ask. Only ads use it: scripts, shot plans, edit plans, the edit of the video, picture ads and carousels. Before 3 ads are studied, an ad follows the built-in ad rules, the measured pace of the saved ads and the closest one of them.
 - **References come in** from the folder chosen on the Brand page (checked every minute), from a pasted link (needs `yt-dlp`, never uses a login), or as a video or screenshots.
 - **Each one is studied once** (`study` in `src/write.ts`): cuts, sound, words, and 20 frames, including captions, movement and what makes people react.

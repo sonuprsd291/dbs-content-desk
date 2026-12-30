@@ -188,9 +188,10 @@ export async function pickUp() {
   if (looking) return 0;
   looking = true; let added = 0;
   try {
+    const everyone = all("SELECT id, home, refs_folder, ad_refs_folder FROM profiles");
     for (const p of all("SELECT * FROM profiles WHERE (refs_folder!='' OR ad_refs_folder!='') AND archived=''")) for (const ad of [0, 1]) {
       const dir: string = ad ? p.ad_refs_folder : p.refs_folder, sign = ad ? "ad/" : ""; if (!dir) continue;
-      const names = await filesIn(dir, ad ? /\.(mp4|mov|m4v|jpe?g|png|webp)$/i : /\.(mp4|mov|m4v)$/i, ad ? 4 : 0, [p.refs_folder, p.folder]); if (!names.length) continue;
+      const names = await filesIn(dir, ad ? /\.(mp4|mov|m4v|jpe?g|png|webp)$/i : /\.(mp4|mov|m4v)$/i, ad ? 4 : 0, [p.refs_folder, p.folder, ...everyone.filter((o) => o.id !== p.id).flatMap((o) => [o.home, o.refs_folder, o.ad_refs_folder])]); if (!names.length) continue;
       const known = all("SELECT key, link, video, ad FROM refs WHERE profile_id=?", p.id), gone = new Set(all("SELECT k FROM settings WHERE k LIKE ?", `noref:${p.id}:%`).map((x) => x.k.slice(`noref:${p.id}:`.length)).filter((k) => k.startsWith("ad/") === !!ad).map((k) => k.slice(sign.length)));
       const sizes = new Set<number>(), sizeOf = async (f: string) => (await stat(f).catch(() => null))?.size ?? -1;
       for (const k of known) if (k.ad === ad) sizes.add(await sizeOf(k.video || (k.key ? path.join(dir, k.key.slice(sign.length)) : "")));
@@ -210,6 +211,11 @@ export async function pickUp() {
   } finally { looking = false; }
   return added;
 }
+const within = (f: string, dir: string) => !!f && !!dir && (f === dir || f.startsWith(dir === path.sep ? dir : dir + path.sep));
+/** The other business this folder belongs to, if any. What one client saves must never teach another client's videos. */
+function ownerOf(p: any, dir: string, ad: boolean) {
+  return all("SELECT name, home, refs_folder, ad_refs_folder FROM profiles WHERE id!=?", p.id).find((o) => [o.home, o.ad_refs_folder].some((x) => within(dir, x)) || o.refs_folder === dir || (ad && [o.home, o.refs_folder, o.ad_refs_folder].some((x) => within(x, dir))))?.name as string | undefined;
+}
 /** One folder for Reels to learn organic content from, and a separate one for ads. */
 export async function setRefsFolder(p: any, dir: string, ad = false) {
   const ask = ad ? "Choose the folder where you save ads you like" : "Choose the folder where you save Reels you like";
@@ -218,8 +224,9 @@ export async function setRefsFolder(p: any, dir: string, ad = false) {
   if (!(await stat(dir).catch(() => null))?.isDirectory()) throw new Error("That folder was not found.");
   if (dir === (ad ? p.refs_folder : p.ad_refs_folder)) throw new Error(ad ? "This folder is already used for organic Reels. Choose another one for ads." : "This folder is already used for ads. Choose another one for organic Reels.");
   // Folders inside it are read as well, so a folder that holds everything would bring in files that are no ads.
-  const has = (x: string) => !!x && (x === dir || x.startsWith(dir === "/" ? dir : dir + path.sep)), home = os.homedir();
+  const has = (x: string) => within(x, dir), home = os.homedir();
   if (ad && (["Desktop", "Documents", "Downloads"].map((x) => path.join(home, x)).some(has) || has(p.home) || dir === p.folder)) throw new Error("This folder holds more than ads. Choose a folder that has only ads in it.");
+  const owner = ownerOf(p, dir, ad); if (owner) throw new Error(`This folder belongs to ${owner}. Each business learns only from its own references, so choose another one.`);
   patch("profiles", p.id, { [ad ? "ad_refs_folder" : "refs_folder"]: dir });
   void pickUp().catch((e) => console.error("references", e));
   return { ok: true };
@@ -245,13 +252,13 @@ export function playbookOf(id: number, ad = false): (Playbook & { id: number; ba
 /** What an ad may do differently from the brand's other videos: pace, captions, movement and sound. Colours, letters and shapes stay the brand's. */
 const AD_LOOK = ["words", "place", "box", "hook", "enter", "join", "change", "punch", "mark", "sound"] as const;
 const adLook = (id: number) => { const l = learnedLook(id, true); return l ? Object.fromEntries(AD_LOOK.map((k) => [k, l[k]])) : {}; };
-/** How this client's videos look: learned from their references, then changed by their own choices, and never the same as another client's. */
+/** How this client's videos look: learned from their references, then changed by their own choices, and never the same as another client's.
+ *  That difference is settled when this client's own style is learned, so what another client saves later changes nothing here. */
 export function lookOf(p: any, ad = false): Look {
-  const others = all("SELECT id FROM profiles WHERE workspace_id=? AND id<? ORDER BY id", p.workspace_id ?? 1, p.id).slice(-8).map((x) => baseLook(x.id));
-  const w = worldOf(p); return { ...fixLook({ ...apart(baseLook(p.id), others), ...(ad ? adLook(p.id) : {}), ...J(one("SELECT video_look v FROM profiles WHERE id=?", p.id)?.v ?? "", {}) }, p.id), world: w.id, kind: w.kind };
+  const others = all("SELECT id FROM profiles WHERE workspace_id=? AND id<? ORDER BY id", p.workspace_id ?? 1, p.id).slice(-8).map((x) => startLook(x.id));
+  const w = worldOf(p); return { ...fixLook({ ...(learnedLook(p.id) ?? apart(startLook(p.id), others)), ...(ad ? adLook(p.id) : {}), ...J(one("SELECT video_look v FROM profiles WHERE id=?", p.id)?.v ?? "", {}) }, p.id), world: w.id, kind: w.kind };
 }
 const learnedLook = (id: number, ad = false): Look | null => { const b = one("SELECT data FROM playbooks WHERE profile_id=? AND ad=? ORDER BY id DESC LIMIT 1", id, bit(ad)), l = b && J(b.data, {}).look; return l ? fixLook(l, id) : null; };
-const baseLook = (id: number) => learnedLook(id) ?? startLook(id);
 /** Your own numbers, compared with your own usual. Needs four posts before it says anything. */
 export function results(id: number) {
   const rows = all("SELECT r.topic, r.views, r.saves, r.leads, r.script, s.name skill, s.id skill_id FROM reels r LEFT JOIN skills s ON s.id=r.skill_id WHERE r.profile_id=? AND r.ad='' AND r.stage='posted' AND r.views IS NOT NULL ORDER BY r.views DESC", id);
@@ -313,7 +320,7 @@ export async function grow(p: any, say: (t: string) => void = () => {}, ad = fal
   const how = performOf(p.id), top = (r: any) => (how.get(r.id)?.level === "strong" ? 3 : how.get(r.id)?.level === "weak" ? -3 : 0), best = [...refs].sort((a, b) => top(b) - top(a) + (b.study.scores?.visual ?? 0) - (a.study.scores?.visual ?? 0)).filter((r) => existsSync(refFile(r.id, "sheet"))).slice(0, 6), pics = await Promise.all(best.map(async (r) => ({ name: `Frames of reference ${r.id}`, data: await b64(refFile(r.id, "sheet")) })));
   const others = ad ? [] : all("SELECT id FROM profiles WHERE workspace_id=? AND id!=? ORDER BY id", p.workspace_id ?? 1, p.id).flatMap((x) => learnedLook(x.id) ?? []).slice(0, 8), b = brandOf(p);
   const g = await write.growPlaybook(p, book, { refs: withPerform(p.id, refs), proof: withPerform(p.id, taught(p.id, ad)).map((r) => `${r.id}: ${r.perform.split(". ")[0]}`), instructions: instructionsOf(p.id), lessons: lessonsOf(p.id).map((x) => x.text), asks: all("SELECT text FROM asks WHERE profile_id=? ORDER BY id DESC LIMIT 20", p.id).map((x) => x.text), results: ad ? adResults(p.id) : results(p.id).lines, skills: skillsOf(p.id, ad).map((s) => s.name), look: book.look ? fixLook(book.look, p.id) : ad ? lookOf(p) : null, others, colours: `main ${b.main}, accent ${b.accent || "none"}, dark ${b.dark || "none"}` }, pics, ad);
-  const ok = new Set(all("SELECT id FROM refs WHERE profile_id=? AND ad=?", p.id, bit(ad)).map((x) => x.id)), { id: _i, based_on: _b, by: _y, created_at: _c, fresh: _f, ...old } = book, next = write.applyGrowth(old, g, ok, ad), look = fixLook(g.look, p.id);
+  const ok = new Set(all("SELECT id FROM refs WHERE profile_id=? AND ad=?", p.id, bit(ad)).map((x) => x.id)), { id: _i, based_on: _b, by: _y, created_at: _c, fresh: _f, ...old } = book, next = write.applyGrowth(old, g, ok, ad), look = apart(fixLook(g.look, p.id), others);
   const lines = g.learned.map((x) => x.trim()).filter(Boolean).slice(0, 4);
   Object.assign(next, { look: { ...look, why: look.why.map((x) => ({ ...x, refs: x.refs.filter((y) => ok.has(y)) })) }, lately: [...(lines.length ? [{ at: new Date().toISOString(), lines }] : []), ...(old.lately ?? [])].slice(0, 12), results: postedOf(p.id, ad) });
   // Dated from before Claude started reading, so anything added meanwhile still counts as new.
