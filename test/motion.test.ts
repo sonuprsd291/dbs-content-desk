@@ -14,7 +14,7 @@ test("no two of the first forty brands start with the same look", () => {
 });
 test("a recipe from outside is always made whole", () => {
   const r = M.fixRecipe({ tone: "purple", words: "drop", change: 99 }, 4); assert.equal(r.words, "drop"); assert.equal(r.change, 4); assert.ok(Object.hasOwn(M.CHOICES.tone, r.tone)); assert.deepEqual(M.fixRecipe(null, 4), M.startRecipe(4));
-  assert.ok(M.RecipeOut.safeParse(r).success); for (const k of Object.keys(M.CHOICES)) assert.match(M.choiceText(), new RegExp(`${k}: `));
+  assert.ok(M.RecipeOut.safeParse(r).success); for (const k of Object.keys(M.CHOICES)) assert.equal(new RegExp(`${k}: `).test(M.choiceText()), !["letters", "icons"].includes(k)); assert.deepEqual([M.fixRecipe({ letters: "poster", icons: "full" }, 4).letters, M.fixRecipe({ icons: "full" }, 4).icons], [M.startRecipe(4).letters, "one"]); // the brand decides these
 });
 test("new looks from references are kept for this business alone, and differ from each other", () => {
   const p = add("Learner"), q = add("Neighbour"), same = M.startRecipe(3), ids = K.keepLooks(p.id, [1, 2, 3].map((n) => ({ name: `Look ${n}`, idea: "Big words", refs: [7, 8], recipe: same })), false), got = K.looksOf(p.id).filter((x) => ids.includes(x.id));
@@ -76,4 +76,15 @@ for (const [part, all] of [["the first half", 0], ["the second half", 1]] as [st
 });
 test("a look joins several references, never one alone", () => {
   assert.deepEqual(K.joined([{ refs: [1, 2, 2, 99] }, { refs: [3] }, { refs: [3, 3, 99] }], [1, 2, 3]), [{ refs: [1, 2] }]); assert.throws(() => K.keepLooks(add("Alone").id, [], false), /share/);
+});
+test("new looks are made by themselves with enough new references, once, and only when it is allowed", async () => {
+  const L = await import("../src/learn.ts"), fs = await import("node:fs"), p = add("Alone maker");
+  const teach = (n: number, ad = 0) => { for (let i = 0; i < n; i++) { const id = Number(insert("refs", { profile_id: p.id, title: "x", learn: "", ad, study: JSON.stringify({ edit: "fast", visuals: "bold" }) })), f = L.refFile(id, "sheet"); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, "x"); } };
+  teach(4); teach(4, 1); assert.equal(K.looksDue(p.id, false), false); teach(1); assert.equal(K.looksDue(p.id, false), true); assert.equal(K.looksDue(p.id, true), false);
+  K.setAlone(p.id, false); assert.equal(K.looksDue(p.id, false), false); K.setAlone(p.id, true);
+  K.looked(p.id, false); assert.equal(K.looksDue(p.id, false), false); teach(7); assert.equal(K.looksDue(p.id, false), false); teach(1); assert.equal(K.looksDue(p.id, false), true);
+});
+test("previews are made again when the brand changes, once", async () => {
+  const fs = await import("node:fs"), p = add("New colours"), read = () => one("SELECT * FROM profiles WHERE id=?", p.id); const x = K.startLookOf(p.id)!; assert.equal(K.oldPreviews(read()), false); // nothing is made that nobody has seen yet
+  fs.mkdirSync(K.LOOKS, { recursive: true }); fs.writeFileSync(K.lookFile(x.id, "mp4"), "x"); K.drawnNow(read()); assert.equal(K.oldPreviews(read()), false); patch("profiles", p.id, { color: "#AA1122" }); assert.equal(K.oldPreviews(read()), true); K.drawnNow(read()); assert.equal(K.oldPreviews(read()), false);
 });

@@ -58,6 +58,25 @@ function castCard(c) {
     cast ? h("label", { className: "row tick" }, h("input", { type: "checkbox", checked: !cast.off, onchange: act(async (e) => { await call(`/api/profiles/${p.id}/cast`, { off: !e.target.checked }); await c.refresh(true); }) }), h("span", { className: "grow" }, "Use them in videos", h("span", { className: "soft small block" }, "Filming takes some minutes for each video. Without them, people are drawn flat and it is quicker."))) : null);
 }
 
+/** Colours, letters and logo from the website. The person checks and corrects them, and only then they are saved. */
+let draft = null, typed = "";
+function siteCard(c) {
+  const { s } = c, p = s.profile, key = `site:${p.id}`, busy = !!s.jobs[key]?.busy, x = s.site, id = p.id;
+  const post = (b) => call(`/api/profiles/${id}/site`, b);
+  const at = h("input", { type: "text", value: (busy && typed) || p.website || "", placeholder: "example.com", inputMode: "url", autocapitalize: "off", spellcheck: false, disabled: busy, onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); read.click(); } } });
+  const read = h("button", { className: "btn", type: "button", disabled: busy, onclick: act(async () => { draft = null; typed = at.value; await post({ address: at.value }); await c.refresh(true); }) }, "Get branding");
+  const ask = [h("label", { className: "field" }, h("span", null, "Website"), h("div", { className: "row" }, h("span", { className: "grow" }, at), read)), h("p", { className: "soft small" }, "The app finds your colours, font and logo there. You check them before anything changes. Free, no Claude credit."), working(c, key)];
+  if (!x || busy) return h("div", { className: "field" }, ask);
+  if (!draft || draft.of !== id + x.address + (x.logo?.f ?? "") + x.main) draft = { of: id + x.address + (x.logo?.f ?? "") + x.main, color: x.main || p.color, dark: x.dark || p.dark, accent: x.accent || p.accent, logo: !!x.logo, font: !!x.font?.f };
+  const colour = (k, label) => { const box = h("input", { type: "color", ariaLabel: `${label} from your website`, value: (draft[k] || p.color).toLowerCase(), oninput: (e) => { draft[k] = e.target.value.toUpperCase(); press(); } }), all = x.colors.map((v) => h("button", { type: "button", title: v, ariaLabel: `${label}: use ${v}`, style: { background: v }, onclick: () => { draft[k] = v; box.value = v.toLowerCase(); press(); } })), press = () => all.forEach((b, i) => b.setAttribute("aria-pressed", String(draft[k] === x.colors[i]))); press(); return h("div", { className: "row swatches colour" }, h("b", null, label), box, all); };
+  const tick = (k, ...kids) => h("label", { className: "row tick" }, h("input", { type: "checkbox", checked: draft[k], onchange: (e) => { draft[k] = e.target.checked; } }), h("span", { className: "grow" }, kids));
+  return h("div", { className: "field", id: "b-site" }, h("h3", null, `Found on ${x.address}`), h("p", { className: "soft" }, "Correct what is wrong. Nothing is saved until you press Use this branding."),
+    x.logo ? tick("logo", "Use this logo", h("img", { className: "logo block", src: "/brandfile/" + x.logo.f, alt: "Logo from your website" })) : h("p", { className: "soft small" }, "No logo was found. Add it yourself below."),
+    colour("color", "Main colour"), colour("dark", "Dark colour"), colour("accent", "Highlight colour"),
+    x.font?.f ? tick("font", `Use the font ${x.font.name}`) : h("p", { className: "soft small" }, x.font ? `The website uses the font ${x.font.name}. It is not a free Google font, so add its file below if you have it.` : "The website uses no font of its own."),
+    h("div", { className: "row" }, h("button", { className: "btn main", type: "button", onclick: act(async () => { const { of, ...use } = draft; await post({ use }); draft = null; sample = null; toast("Saved. The previews of your looks follow in a minute."); await c.refresh(true); }) }, "Use this branding"), h("button", { className: "btn link", type: "button", onclick: act(async () => { await post({ forget: true }); draft = null; await c.refresh(true); }) }, "Not now")), h("hr"));
+}
+
 let sample = null, sampleFor = 0;
 export function brandView(c) {
   const { s } = c, p = s.profile, id = p.id, tab = PARTS9.some(([k]) => k === c.route[1]) ? c.route[1] : "", step = (k) => s.brand.steps.find((x) => x.key === k);
@@ -88,7 +107,7 @@ export function brandView(c) {
   const notes = { motion: `${s.looks.length} ${s.looks.length === 1 ? "look" : "looks"}`, cast: s.cast ? `${s.cast.people.length} ${s.cast.people.length === 1 ? "person" : "people"}` : "Not made yet", done: "Ready to send" };
   const items = PARTS9.map(([k, t, ic, st]) => [k, t, ic, st ? dots[st] = h("small") : notes[k]]);
   const body = [tip, go,
-    card("look", NAMES.look, "Used on every slide and reel.",
+    card("look", NAMES.look, "Used on every slide and reel.", siteCard(c),
       h("div", { className: "row" }, pic(p.logo), pickUp("logo", p.logo ? "Change logo" : "Add logo", ".png,.svg,.jpg,.jpeg,.webp,.pdf"), p.logo ? null : h("label", { className: "row" }, h("input", { type: "checkbox", checked: !!p.nologo, onchange: act(async (e) => { await save({ nologo: e.target.checked }, true); }), style: { width: "22px", height: "22px" } }), h("span", null, "No logo, use the name"))),
       p.logo ? h("div", { className: "row" }, pic(p.logo_dark, true), pickUp("logo_dark", p.logo_dark ? "Change light logo" : "Add light logo for dark backgrounds", ".png,.svg,.webp")) : null,
       h("div", { className: "row" }, pickUp("guide", p.guide_name ? "Change brand guide" : "Add brand guide", ".pdf,.docx,.doc,.rtf,.txt,.md", (x) => toast(x.empty ? "This file has no readable text, so write the main rules below." : x.found.length ? `Found ${x.found.length} colours in the guide.` : "Guide saved.")), p.guide_name ? h("span", { className: "soft small" }, `${p.guide_name}${p.guide ? "" : " (no readable text)"}`) : h("span", { className: "soft small" }, "PDF, Word or text")),

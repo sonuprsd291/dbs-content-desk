@@ -12,7 +12,8 @@ import { MEDIA, ROOT, all, insert, one, patch, run, setSetting, setting } from "
 import { PICS, castForScreen, castOfBrand, saveCast } from "./cast.ts";
 import { canFilm, makeCast, moveTo } from "./film.ts";
 import { WORLDS, ready as worldReady, worldsForScreen } from "./world.ts";
-import { BRAND, brandFile, brandOf, closeRefs, folder, folderFile, isBrandFile, makeSample, readiness, saveBrand, saveRef, setFolder, thumb } from "./brand.ts";
+import * as W from "./site.ts";
+import { BRAND, brandFile, brandOf, closeRefs, folder, folderFile, isBrandFile as isOwnFile, makeSample, readiness, saveBrand, saveRef, setFolder, thumb } from "./brand.ts";
 import * as media from "./media.ts";
 import { askDay, makeAhead, makeDay, planOf, productsOf, removeProduct, saveProduct, setDay } from "./plan.ts";
 import * as L from "./learn.ts";
@@ -127,7 +128,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
   });
   const questions = all("SELECT * FROM questions WHERE profile_id=? AND status='open' ORDER BY source!='day', id", p.id), refs = L.refCards(p.id), reel = open.reel ? one("SELECT * FROM reels WHERE id=? AND profile_id=?", open.reel, p.id) : null, ref = open.ref ? one("SELECT * FROM refs WHERE id=? AND profile_id=? AND archived=''", open.ref, p.id) : null;
   return {
-    profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), cast: castForScreen(p), worlds: worldsForScreen(p), canFilm: canFilm(), draw: K.usualDraw(p.id), looks: (K.startLookOf(p.id), K.lookForScreen(p.id)), teach: { organic: K.teachers(p.id, false).length, ads: K.teachers(p.id, true).length }, profile: { ...p, characters: "", guide_text: "", guide: p.guide_text.length, done: F.placeOf(p, "done"), trouble: F.folderTrouble() }, questions, refs, brand: await readiness(p), shoot: await photoList(p), products: productsOf(p.id), plan: await planOf(p),
+    profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), cast: castForScreen(p), worlds: worldsForScreen(p), canFilm: canFilm(), draw: K.usualDraw(p.id), site: W.siteOf(p.id), looksAlone: K.alone(p.id), looks: (K.startLookOf(p.id), K.lookForScreen(p.id)), teach: { organic: K.teachers(p.id, false).length, ads: K.teachers(p.id, true).length }, profile: { ...p, characters: "", guide_text: "", guide: p.guide_text.length, done: F.placeOf(p, "done"), trouble: F.folderTrouble() }, questions, refs, brand: await readiness(p), shoot: await photoList(p), products: productsOf(p.id), plan: await planOf(p),
     like: questions[0] ? closeRefs(p.id, questions[0].text, 1)[0] ?? null : null,
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
@@ -360,15 +361,31 @@ async function editShoot(r: any, b: any) {
 }
 const lookIn = (pid: number, id: any) => { const x = K.looksOf(pid).find((y) => y.id === Number(id)); if (!x) throw new Bad("That look is not there any more.", 404); return x; };
 /** The motion graphics looks of a business. Claude is asked once for new looks, the previews are made on this Mac. */
+/** Claude joins what the references share, and this Mac makes the previews. */
+const showLooks = (p: any) => async (ids: number[]) => { for (const [i, id] of ids.entries()) await V.lookPreview(p, id, (t) => L.step(`looks:${p.id}`)(ids.length > 1 ? `${t}, ${i + 1} of ${ids.length}` : t)); };
+const startLooks = (p: any, ad: boolean) => L.job(`looks:${p.id}`, "Claude looks for what your references share", async () => showLooks(p)(await K.makeLooks(p, ad)));
+/** When enough new references are studied, new looks are made without anybody asking. One business at a time, never while something else runs, and after a problem not again for a day. */
+const triedLooks = new Map<string, number>();
+async function keepLooking(now = Date.now()) {
+  if (Object.values(L.jobsOf()).some((j) => j.busy)) return;
+  const old = all("SELECT * FROM profiles WHERE archived='' ORDER BY id").find((p) => K.oldPreviews(p)); // free, on this Mac
+  if (old) { K.drawnNow(old); L.job(`looks:${old.id}`, "Your looks get your new branding", () => showLooks(old)(K.looksOf(old.id).map((x) => x.id))); return; }
+  if (!aiOn()) return;
+  for (const p of all("SELECT * FROM profiles WHERE archived='' ORDER BY id")) for (const ad of [false, true]) {
+    const key = `${p.id}:${ad}`; if (now - (triedLooks.get(key) ?? 0) < 24 * 3600_000 || !K.looksDue(p.id, ad)) continue;
+    if (!(await mustBeReady(p.id, true).then(() => true, () => false))) continue;
+    triedLooks.set(key, now); startLooks(p, ad); return;
+  }
+}
 async function editLooks(p: any, b: any) {
-  const key = `looks:${p.id}`; if (b.usual) { patch("profiles", p.id, { look_id: lookIn(p.id, b.usual).id }); return { ok: true }; }
+  const key = `looks:${p.id}`; if (typeof b.alone === "boolean") { K.setAlone(p.id, b.alone); return { ok: true }; } if (b.usual) { patch("profiles", p.id, { look_id: lookIn(p.id, b.usual).id }); return { ok: true }; }
   if (L.busy(key)) throw new Bad("Looks are being made. Wait a moment.");
   if (b.drop) { await plain(async () => K.dropLook(p.id, Number(b.drop))); return { ok: true }; }
-  const show = async (ids: number[]) => { for (const [i, id] of ids.entries()) await V.lookPreview(p, id, (t) => L.step(key)(ids.length > 1 ? `${t}, ${i + 1} of ${ids.length}` : t)); };
+  const show = showLooks(p);
   if (b.preview) { const ids = b.preview === "all" ? K.looksOf(p.id).map((x) => x.id) : [lookIn(p.id, b.preview).id]; L.job(key, "Making the preview", () => show(ids)); return { ok: true }; }
   if (!b.make) throw new Bad("Unknown step."); if (!aiOn()) throw new Bad("This needs Claude. Turn it on in Settings."); await mustBeReady(p.id, true);
   if (K.teachers(p.id, !!b.ad).length < K.SHARE) throw new Bad("Save and study at least two references first. A look is made from what they share.");
-  L.job(key, "Claude looks for what your references share", async () => show(await K.makeLooks(p, !!b.ad))); return { ok: true };
+  startLooks(p, !!b.ad); return { ok: true };
 }
 /** Cutting the filmed clips. It takes minutes, so it always runs in the background. */
 async function editVideo(r: any, b: any) {
@@ -494,6 +511,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (what === "profiles") {
     const p = need("profiles", id);
     if (action === "brand") { await plain(() => saveBrand(p, b)); void makeAhead(); return json(res, { ok: true }); }
+    if (action === "site") {
+      const key = `site:${id}`; if (L.busy(key)) throw new Bad("The website is being read. Wait a moment.");
+      if (b.forget) { await W.forget(id); return json(res, { ok: true }); } if (b.use) { await plain(() => W.useSite(p, b.use)); return json(res, { ok: true }); }
+      const at = str(b.address, 200); await plain(async () => W.address(at)); L.job(key, "Opening your website", () => W.readSite(p, at, L.step(key))); return json(res, { ok: true });
+    }
     if (action === "sample") return json(res, await makeSample(p));
     if (action === "folder") { const r = await plain(() => setFolder(p, typeof b.path === "string" ? b.path : undefined)); void makeAhead(); return json(res, r); }
     if (action === "donefolder") return json(res, await plain(() => F.setDone(p, typeof b.path === "string" ? b.path : undefined, b.usual === true)));
@@ -710,7 +732,7 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
       return await sendFile(req, res, path.join(PICS, name), "", "private, max-age=3600");
     }
     if (url.pathname.startsWith("/brandfile/")) {
-      const name = path.basename(url.pathname); if (!isBrandFile(name)) throw new Bad("Not found.", 404);
+      const name = path.basename(url.pathname); if (!isOwnFile(name) && !W.isSiteFile(name)) throw new Bad("Not found.", 404);
       return await sendFile(req, res, path.join(BRAND, name));
     }
     if (url.pathname.startsWith("/media/")) {
@@ -751,6 +773,6 @@ setInterval(() => void makeAhead(), 3600_000).unref();
 const look = () => { if (aiOn() && M.modelsAge() > 24 * 3600_000) refreshModels().catch((e) => console.error("Claude models:", e.message)); };
 setTimeout(look, 3000).unref();
 setInterval(look, 3600_000).unref();
-const pick = () => void L.pickUp().catch((e) => console.error("references", e)).then(() => void L.keepNumbers().catch((e) => console.error("numbers", e))).then(() => L.keepLearning()).then(() => F.fileFinished()).catch((e) => console.error("Finished work", e));
+const pick = () => void L.pickUp().catch((e) => console.error("references", e)).then(() => void L.keepNumbers().catch((e) => console.error("numbers", e))).then(() => L.keepLearning()).then(() => keepLooking()).then(() => F.fileFinished()).catch((e) => console.error("Finished work", e));
 setTimeout(pick, 5000).unref();
 setInterval(pick, 60_000).unref();

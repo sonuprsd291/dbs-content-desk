@@ -52,14 +52,17 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
       if mine { self.web.load(URLRequest(url: self.home)); self.updates.works(); return }
       if busy { self.say("Another program uses the place of Content Desk", "Close the program on port \(self.port), then open Content Desk again."); return }
       do { try self.start() } catch { self.say("Content Desk could not start", error.localizedDescription); return }
-      self.wait(360) // the first start of a new copy can take half a minute
+      self.wait(0)
     }
   }
-  func wait(_ left: Int) {
+  /// Keeps looking for as long as Content Desk is starting. The Mac may be waiting for the person to press Allow, and that can take any time.
+  func wait(_ n: Int) {
     look { mine, _ in
       if mine { self.web.load(URLRequest(url: self.home)); self.updates.works(); return }
-      if left == 0 || self.server?.isRunning != true { if self.updates.fails(self.lastLines()) { return }; self.say("Content Desk could not start", self.lastLines()); return }
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.wait(left - 1) }
+      if self.server?.isRunning != true { if self.updates.fails(self.lastLines()) { return }; self.say("Content Desk could not start", self.lastLines()); return }
+      if n == 60 { self.say("Waiting for your Mac", "If your Mac asks about the Desktop folder, press Allow.\nContent Desk then opens by itself.") }
+      if n == 1200, self.updates.fails("It did not answer for five minutes.") { return }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.wait(n + 1) }
     }
   }
   /// Is Content Desk there, or another program?

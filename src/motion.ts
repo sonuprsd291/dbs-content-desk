@@ -2,13 +2,15 @@
 import { z } from "zod";
 import { contrast, darkOf, mix, type Brand } from "./design.ts";
 import type { Look } from "./look.ts";
-import { GREEN, NIGHT, RED, W, capBox, floor, n3, on, rgba, small, step, sway, tween, vars, type Floor, type Skin } from "./skins.ts";
+import { NIGHT, W, capBox, floor, n3, on, rgba, small, step, sway, tween, vars, type Floor, type Skin } from "./skins.ts";
 
 /** Every choice of a look, in plain words. Claude reads them when it makes one, the person reads them on the screen. */
 export const CHOICES = {
   tone: { light: "light backgrounds, the brand colour only for the turn", dark: "dark backgrounds", brand: "the brand colour fills most scenes", mixed: "dark for the problem, light for the answer" },
   surface: { plain: "one flat colour", paper: "paper with a fine grid", dots: "fine dots", lines: "ruled lines", glow: "soft light from one side", split: "a second colour covers part of it" },
   letters: { brand: "the brand's own clean letters", wide: "wide and bold", round: "round and friendly", narrow: "tall and narrow", poster: "very tall poster letters", heavy: "extra heavy", serif: "elegant serif", mono: "typewriter" },
+  weight: { bold: "strong words are bold, the others normal", heavy: "all words are very heavy", fine: "thin words around one heavy word", even: "all words have the same medium weight" },
+  spacing: { tight: "letters stand close together", normal: "letters stand normally", open: "letters have air between them" },
   size: { big: "big words", huge: "one word nearly fills the width" },
   align: { centre: "in the middle", left: "from the left edge" },
   mark: { colour: "the strong word is larger and coloured", line: "a line is drawn under the strong word", box: "the strong word stands in a box", marker: "a marker runs behind the strong word" },
@@ -21,7 +23,7 @@ export const CHOICES = {
   corner: { sharp: "sharp", soft: "slightly round", round: "very round" },
   extra: { none: "nothing else", circles: "large thin circles", bars: "moving bars", frame: "a thin frame", corners: "small corner marks", shapes: "big flat shapes" },
   photo: { cut: "photos are cut out and stand free", mono: "photos are cut out, black and white, on a coloured shape", framed: "photos in a frame", stand: "large black and white cut-outs that stand on the bottom edge under the words" },
-  wrong: { red: "what is wrong turns red", strike: "what is wrong is struck through with a line in the brand colour" },
+  wrong: { plain: "what is wrong stands plain and dark, without the brand colour", strike: "what is wrong is struck through with a line in the brand colour" },
   top: { none: "no logo during the video", logo: "the logo stays small at the top of every scene" },
   icons: { one: "icons in the brand's colours only", full: "colourful icons" },
   sound: { none: "no effects", few: "effects on big moments", each: "effects on everything that moves" },
@@ -30,32 +32,34 @@ type C = typeof CHOICES;
 type Pick_ = { [K in keyof C]: keyof C[K] & string };
 export type Recipe = Pick_ & { change: number };
 const KEYS = Object.keys(CHOICES) as (keyof C)[];
+/** These belong to the brand, not to a look: every look of a business has the same letters, and icons in its colours. */
+const BRANDS: (keyof C)[] = ["letters", "icons"], FREE = KEYS.filter((k) => !BRANDS.includes(k));
 const opts = <K extends keyof C>(k: K) => Object.keys(CHOICES[k]) as Pick_[K][];
 /** The shape of one look, for Claude. */
-export const RecipeOut = z.object({ ...(Object.fromEntries(KEYS.map((k) => [k, z.enum(opts(k) as [string, ...string[]])])) as unknown as Record<keyof C, z.ZodType<string>>), change: z.number() });
-export const choiceText = () => KEYS.map((k) => `${k}: ${Object.entries(CHOICES[k]).map(([v, t]) => `${v} (${t})`).join(", ")}`).join("\n") + "\nchange: seconds until something new is seen, 1 to 4";
+export const RecipeOut = z.object({ ...(Object.fromEntries(FREE.map((k) => [k, z.enum(opts(k) as [string, ...string[]])])) as unknown as Record<keyof C, z.ZodType<string>>), change: z.number() });
+export const choiceText = () => FREE.map((k) => `${k}: ${Object.entries(CHOICES[k]).map(([v, t]) => `${v} (${t})`).join(", ")}`).join("\n") + "\nchange: seconds until something new is seen, 1 to 4";
 
 /** The mix a brand starts with. The number of the brand decides, and no two brands that follow each other share much. */
 export function startRecipe(n: number): Recipe {
   const at = <K extends keyof C>(k: K, stride: number, from = 0): Pick_[K] => { const o = opts(k); return o[(((n * stride + from) % o.length) + o.length) % o.length]; };
-  return { tone: at("tone", 1, -1), surface: at("surface", 1), letters: at("letters", 3, -3), size: at("size", 1), align: at("align", 1, 1), mark: at("mark", 1, -1), words: at("words", 1, -1), things: at("things", 2, -2), join: at("join", 3, -2), feel: at("feel", 1), cards: at("cards", 2, -2), layout: at("layout", 1, 2), corner: at("corner", 1), extra: at("extra", 1, 0), photo: at("photo", 1), wrong: at("wrong", 1), top: at("top", 1, 1), icons: "one", sound: "few", change: 2.2 };
+  return { tone: at("tone", 1, -1), surface: at("surface", 1), letters: at("letters", 3, -3), weight: at("weight", 1, -1), spacing: at("spacing", 1, -1), size: at("size", 1), align: at("align", 1, 1), mark: at("mark", 1, -1), words: at("words", 1, -1), things: at("things", 2, -2), join: at("join", 3, -2), feel: at("feel", 1), cards: at("cards", 2, -2), layout: at("layout", 1, 2), corner: at("corner", 1), extra: at("extra", 1, 0), photo: at("photo", 1), wrong: at("wrong", 1), top: at("top", 1, 1), icons: "one", sound: "few", change: 2.2 };
 }
 /** Fills holes and keeps everything inside what can be drawn. */
 export function fixRecipe(x: any, n = 1): Recipe {
-  const d = startRecipe(n), out: any = {}; for (const k of KEYS) out[k] = (opts(k) as string[]).includes(x?.[k]) ? x[k] : d[k];
+  const d = startRecipe(n), out: any = {}; for (const k of KEYS) out[k] = (opts(k) as string[]).includes(x?.[k]) && !BRANDS.includes(k) ? x[k] : d[k]; out.icons = "one";
   out.change = typeof x?.change === "number" && Number.isFinite(x.change) ? Math.min(4, Math.max(1, x.change)) : d.change; return out;
 }
 /** What the eye notices first. Two looks are the same look when most of these are the same. */
-const SEEN = ["tone", "surface", "letters", "mark", "words", "things", "join", "cards", "layout", "extra"] as const;
+const SEEN = ["tone", "surface", "letters", "weight", "mark", "words", "things", "join", "cards", "layout", "extra"] as const;
 export const alike = (a: Recipe, b: Recipe) => SEEN.filter((k) => a[k] === b[k]).length;
 /** Moves a look away from the ones that are there already, one choice at a time, until it is clearly another one. */
 export function apartFrom(r: Recipe, others: Recipe[], most = 5): Recipe {
-  const out: any = { ...r }; const turn = ["extra", "join", "things", "surface", "layout", "cards", "words", "mark", "tone", "letters"] as const;
+  const out: any = { ...r }; const turn = ["extra", "join", "things", "surface", "layout", "cards", "words", "mark", "tone"] as const;
   for (let i = 0; i < turn.length * 3 && others.some((o) => alike(out, o) > most); i++) { const k = turn[i % turn.length], o = opts(k) as string[], used = others.filter((x) => alike(out, x) > most).map((x) => x[k] as string); if (used.includes(out[k])) out[k] = o.find((v, j) => j > o.indexOf(out[k]) && !used.includes(v)) ?? o.find((v) => !used.includes(v)) ?? out[k]; }
   return out;
 }
 /** For Claude, and for the line under a look. */
-export const recipeText = (r: Recipe) => KEYS.map((k) => (CHOICES[k] as Record<string, string>)[r[k]]).join("; ") + `; something new about every ${r.change} seconds`;
+export const recipeText = (r: Recipe) => FREE.map((k) => (CHOICES[k] as Record<string, string>)[r[k]]).join("; ") + `; something new about every ${r.change} seconds`;
 
 const TYPE: Record<Recipe["letters"], Skin["type"]> = {
   brand: { css: '"Brand"', wide: 0.56, big: 1, strong: 800, quiet: 500, space: "-.035em" }, wide: { css: '"Montserrat","Brand"', wide: 0.66, big: 0.95, strong: 900, quiet: 700, space: "-.04em" }, round: { css: '"Outfit","Brand"', wide: 0.55, big: 1.04, strong: 900, quiet: 400, space: "-.03em" },
@@ -77,8 +81,13 @@ const beside = (b: Brand) => (/^#[0-9a-f]{6}$/i.test(b.accent) && contrast(b.acc
 /** The same colour, moved until it can be read on this ground. */
 const seen = (c: string, bg: string, least = 3.4) => { const to = contrast(bg, W) > contrast(bg, "#000000") ? W : "#000000"; let out = c; for (let i = 1; i <= 20 && contrast(out, bg) < least; i++) out = mix(c, to, i * 0.05); return out; };
 
+/** Right is the colour of the brand, wrong is a dark grey. No red and green, so a look has only colours of its brand. */
+const GREY = "#4B5468", good = (b: Brand) => (grey(main(b)) && b.accent ? beside(b) : main(b));
 export function motion(l: Look): Skin {
   const r = l.motion!, T = { ...TYPE[r.letters] }, rad = { sharp: 0, soft: 22, round: 52 }[r.corner], ease = { quick: "power4.out", smooth: "power2.out", bouncy: "back.out(1.7)" }[r.feel], d = { quick: 0.32, smooth: 0.62, bouncy: 0.44 }[r.feel], under = r.mark !== "box";
+  // How heavy and how close the letters are comes from the references. The font stays the brand's own. Fonts with one weight keep it.
+  if (T.strong > 400) { if (r.weight === "heavy") T.quiet = T.strong; if (r.weight === "fine") T.quiet = 300; if (r.weight === "even") T.strong = T.quiet = 600; }
+  const air = { tight: 0, normal: 0.02, open: 0.05 }[r.spacing]; T.space = `${n3(parseFloat(T.space) + air)}em`; T.wide += air;
   T.big *= r.size === "huge" ? 1.45 : 1.12;
   const come = (from: { x?: number; y?: number; scale?: number; fade?: boolean }) => (s: string, t: number, tilt: number, side: number) => { const turn = r.corner === "sharp" || r.cards === "glass" ? 0 : n3(tilt * 0.6); return [tween(s, `x:${(from.x ?? 0) * (side < 0 ? -1 : 1)},y:${from.y ?? 0},scale:${from.scale ?? 1},rotation:${turn},opacity:${from.fade ? 0 : 1}`, `x:0,y:0,scale:1,rotation:${turn},opacity:1`, d, ease, t)]; };
   const WAY: Record<Recipe["things"], Skin["ways"]> = {
@@ -97,14 +106,14 @@ export function motion(l: Look): Skin {
     wipe: [(a) => mask(a, "polygon(0% 0%,0% 0%,-40% 100%,-40% 100%)", "polygon(0% 0%,140% 0%,100% 100%,0% 100%)"), (a) => mask(a, "polygon(100% 0%,140% 0%,140% 100%,100% 100%)", "polygon(-40% 0%,140% 0%,140% 100%,0% 100%)")],
     zoom: [(a) => [tween(a, "scale:1.5,opacity:0", "scale:1,opacity:1", jd, "power3.out", 0)], (a) => [tween(a, "scale:.6,opacity:0", "scale:1,opacity:1", jd, "power3.out", 0)]], fade: [(a) => [tween(a, "opacity:0", "opacity:1", jd, "power1.inOut", 0)]], iris: [(a) => mask(a, "circle(0% at 50% 45%)", "circle(120% at 50% 45%)")],
   };
-  const card = (f: Floor, b: Brand) => { const m = main(b), same = contrast(m, f.bg) < 1.5; if (same && (r.cards === "outline" || r.cards === "glass")) return { css: `background:${r.cards === "glass" ? rgba(W, 0.9) : W};border:${r.cards === "glass" ? 2 : 4}px solid ${NIGHT}`, v: vars(NIGHT, "#5A6275") }; return {
-    plain: { css: `background:#fff;box-shadow:0 26px 54px -26px rgba(8,12,30,${f.dark ? 0.7 : 0.35})`, v: vars(NIGHT, "#5A6275") }, outline: { css: `background:${f.dark ? rgba(W, 0.05) : f.bg};border:4px solid ${f.ink}`, v: vars(f.ink, f.soft, seen(RED, f.bg), seen(GREEN, f.bg)) },
-    solid: { css: `background:${contrast(m, f.bg) > 1.5 ? m : W}`, v: contrast(m, f.bg) > 1.5 ? vars(on(m), mix(on(m), m, 0.22), seen("#FF8A80", m), seen("#8CF0BE", m)) : vars(NIGHT, "#5A6275") }, hard: { css: `background:#fff;border:5px solid ${NIGHT};box-shadow:14px 14px 0 ${contrast(m, f.bg) > 1.5 ? m : beside(b)}`, v: vars(NIGHT, "#5A6275") },
-    glass: { css: `background:linear-gradient(150deg,${rgba(f.dark ? W : m, f.dark ? 0.24 : 0.16)},${rgba(f.dark ? W : m, 0.06)});border:2px solid ${rgba(f.ink, 0.28)}`, v: vars(f.ink, f.soft, seen(RED, f.bg), seen(GREEN, f.bg)) },
+  const card = (f: Floor, b: Brand) => { const m = main(b), same = contrast(m, f.bg) < 1.5; if (same && (r.cards === "outline" || r.cards === "glass")) return { css: `background:${r.cards === "glass" ? rgba(W, 0.9) : W};border:${r.cards === "glass" ? 2 : 4}px solid ${NIGHT}`, v: vars(NIGHT, "#5A6275", GREY, seen(good(b), W)) }; return {
+    plain: { css: `background:#fff;box-shadow:0 26px 54px -26px rgba(8,12,30,${f.dark ? 0.7 : 0.35})`, v: vars(NIGHT, "#5A6275", GREY, seen(good(b), W)) }, outline: { css: `background:${f.dark ? rgba(W, 0.05) : f.bg};border:4px solid ${f.ink}`, v: vars(f.ink, f.soft, seen(GREY, f.bg), seen(good(b), f.bg)) },
+    solid: { css: `background:${contrast(m, f.bg) > 1.5 ? m : W}`, v: contrast(m, f.bg) > 1.5 ? vars(on(m), mix(on(m), m, 0.22), mix(on(m), m, 0.35), on(m)) : vars(NIGHT, "#5A6275") }, hard: { css: `background:#fff;border:5px solid ${NIGHT};box-shadow:14px 14px 0 ${contrast(m, f.bg) > 1.5 ? m : beside(b)}`, v: vars(NIGHT, "#5A6275", GREY, seen(good(b), W)) },
+    glass: { css: `background:linear-gradient(150deg,${rgba(f.dark ? W : m, f.dark ? 0.24 : 0.16)},${rgba(f.dark ? W : m, 0.06)});border:2px solid ${rgba(f.ink, 0.28)}`, v: vars(f.ink, f.soft, seen(GREY, f.bg), seen(good(b), f.bg)) },
   }[r.cards]; };
   // The strong word has the colour of the brand where that can be read. Where it cannot, it takes the clearest colour there is, and the marker or line brings the brand.
   const key = (f: Floor, b: Brand) => { if ((grey(main(b)) && !b.accent) || (r.tone === "light" && contrast(main(b), f.bg) < 1.3)) return f.ink; const c = (f.dark ? [beside(b), main(b)] : [main(b)]).find((x) => contrast(x, f.bg) >= 2.8); return c ? seen(c, f.bg) : f.ink; };
-  const tag: Skin["tag"] = (m, f, b) => { if (m !== "bad" && m !== "good" && m !== "key") return f.dark ? { bg: W, fg: NIGHT } : { bg: NIGHT, fg: W }; const c = under ? (m === "key" ? key(f, b) : seen(m === "bad" ? RED : GREEN, f.bg)) : m === "bad" ? RED : m === "good" ? GREEN : f.box; return { bg: c, fg: on(c) }; };
+  const tag: Skin["tag"] = (m, f, b) => { if (m !== "bad" && m !== "good" && m !== "key") return f.dark ? { bg: W, fg: NIGHT } : { bg: NIGHT, fg: W }; const c = under ? (m === "bad" ? f.ink : key(f, b)) : m === "bad" ? seen(GREY, f.bg, 1.6) : f.box; return { bg: c, fg: on(c) }; };
   const fine = (f: Floor) => rgba(f.ink, f.dark ? 0.1 : 0.075);
   return {
     id: "motion", kind: 0, cards: r.layout, type: T, text: undefined, rad, low: true, left: r.align === "left", under, drift: r.feel === "smooth" ? 10 : 22, thuds: [], shake: r.feel === "smooth" ? 0 : 0.35, pop: small(r.feel === "bouncy" ? "scale:0" : "y:24,opacity:0", r.feel === "bouncy" ? "scale:1" : "y:0,opacity:1", d * 0.7, ease), box: { d: d * 0.8, ease: "power3.out" }, first: small("y:34", "y:0", d, "power3.out"),
@@ -127,12 +136,12 @@ export function motion(l: Look): Skin {
       return out;
     },
     joins: JOIN[r.join],
-    css: (f, b) => { const c = card(f, b); return `${c.v}\n.card,.row,.bub{${c.css}}\n.card{border-radius:${r.layout === "disc" ? "50%" : rad + "px"}}\n.card.big,.card.note,.card.pic{border-radius:${rad}px;background:#fff;--ct:${NIGHT};--cm:#5A6275;--bad:${RED};--good:${GREEN}}\n.row{border-radius:${Math.min(rad, 30)}px}.bub{border-radius:${rad ? `${rad}px ${rad}px ${rad}px 6px` : "0"}}.bub.me{--ct:${on(main(b))};--cm:${on(main(b))};background:${main(b)};color:${on(main(b))};border-radius:${rad ? `${rad}px ${rad}px 6px ${rad}px` : "0"}${contrast(main(b), f.bg) < 1.5 ? ";box-shadow:inset 0 0 0 3px #fff" : ""}}
+    css: (f, b) => { const c = card(f, b); return `${c.v}\n.card,.row,.bub{${c.css}}\n.card{border-radius:${r.layout === "disc" ? "50%" : rad + "px"}}\n.card.big,.card.note,.card.pic{border-radius:${rad}px;background:#fff;--ct:${NIGHT};--cm:#5A6275;--bad:${GREY};--good:${seen(good(b), W)}}\n.row{border-radius:${Math.min(rad, 30)}px}.bub{border-radius:${rad ? `${rad}px ${rad}px ${rad}px 6px` : "0"}}.bub.me{--ct:${on(main(b))};--cm:${on(main(b))};background:${main(b)};color:${on(main(b))};border-radius:${rad ? `${rad}px ${rad}px 6px ${rad}px` : "0"}${contrast(main(b), f.bg) < 1.5 ? ";box-shadow:inset 0 0 0 3px #fff" : ""}}
 .tag,.lab b,.tb{border-radius:${Math.min(rad, 18)}px}.say.b{border-radius:${Math.min(rad, 24)}px${under ? ";padding:0 .02em;background:none!important;line-height:1" : ""}}.stmp{border-radius:${Math.min(rad, 24)}px}${r.letters === "poster" || r.letters === "narrow" ? "\n.say{line-height:1.02}" : ""}`; },
     word: WORD[r.words], row: (s, t, i) => WAY[r.things][0](s, t, 0, i % 2 ? 1 : -1), ways: WAY[r.things],
     idle: (s, t, end) => (r.feel === "quick" ? [] : sway(s, "y:0", `y:${r.feel === "smooth" ? -10 : -16}`, r.feel === "smooth" ? 1.4 : 0.8, t + d * 1.4, end)),
     cam: { near: r.feel === "smooth" ? 0.03 : 0.06, drift: 0.03, time: r.feel === "smooth" ? 0.6 : 0.22, ease: r.feel === "smooth" ? "power2.inOut" : "power3.out" },
-    inks: (b) => { const m = main(b), full = r.icons === "full"; return { M: m, D: darkOf(b), T: mix(m, W, 0.8), W, R: RED, G: GREEN, A: full ? "#F59E0B" : beside(b), Y: full ? "#FFD36A" : mix(beside(b), W, 0.45), S: full ? "#AEB8CC" : mix(darkOf(b), W, 0.68), B: full ? "#8A5A33" : mix(m, darkOf(b), 0.5), C: full ? "#A9713F" : mix(m, W, 0.42) }; },
+    inks: (b) => { const m = main(b), full = r.icons === "full"; return { M: m, D: darkOf(b), T: mix(m, W, 0.8), W, R: GREY, G: seen(good(b), W), A: full ? "#F59E0B" : beside(b), Y: full ? "#FFD36A" : mix(beside(b), W, 0.45), S: full ? "#AEB8CC" : mix(darkOf(b), W, 0.68), B: full ? "#8A5A33" : mix(m, darkOf(b), 0.5), C: full ? "#A9713F" : mix(m, W, 0.42) }; },
     art: (s) => s, tag,
     caps: (cl, b) => `${capBox(cl)}\n.g.f-pic span{background:#fff;color:${NIGHT};padding:.22em .6em .3em;border-radius:${Math.min(rad, 18)}px;box-shadow:0 10px 30px -14px rgba(8,12,30,.5)}\n.g{color:#fff;font-weight:700}\n.g.f-light,.g.f-pale{color:${NIGHT}}${r.tone === "light" ? `\n.g.f-glow{color:${NIGHT}}` : ""}${on(main(b)) === W ? "" : `\n.g.f-blue,.g.f-burst${r.tone === "brand" || r.tone === "mixed" ? ",.g.f-glow" : ""}{color:${NIGHT}}`}\n.g i{${r.mark === "box" ? `background:currentColor;padding:0 .22em .06em;border-radius:${Math.min(rad, 14)}px` : "text-decoration:underline;text-decoration-thickness:.09em;text-underline-offset:.16em"}}${r.mark === "box" ? `\n.g i{background:#fff;color:${NIGHT}}\n.g.f-light i,.g.f-pale i{background:${NIGHT};color:#fff}` : ""}`,
     capIn: (s, t) => [tween(s, "y:14", "y:0", 0.16, "power3.out", t)],
