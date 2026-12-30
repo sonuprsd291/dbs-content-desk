@@ -353,7 +353,7 @@ def dress(c,sp):
         piece(P,[(SZ-.21,-.017),(SZ,-.017)],[(SZ-.21,.017),(SZ,.017)],SZ-.21,SZ-.012,1,t_,.018,.005); [put(ball(sx(P,0,SZ-.05-.045*i,.026),.0065),gold) for i in range(4)]
         if k=="kurtaset": band(Q,[(.95,HZ+.05,.075),(.80,HZ+.28,.070),(.80,SZ-.085,.062),(1.5,SZ-.058,.055),(2.6,SZ-.075,.060),(3.3,HZ+.30,.075),(3.5,HZ-.10,.085)],wv("dup",mixh(B,"#FFFFFF",.12)),.026)
     elif k=="sari":
-        Q=[(.02,.205,.170,0,0),(.45,.178,.145,0,px*.5),(HZ-.16,hip*1.04,.120*b+g*.3,-g*.2,px)]+P[1:]; bl=long_; fuse([solid(P,HZ+.17,SZ-.030,.006)]+caps(),bl,.0075,6,.5); put(solid(P,HZ+.05,HZ+.22,.001),skin); cuff=bl
+        Q=[(.02,.205,.170,0,0),(.45,.178,.145,0,px*.5),(HZ-.16,hip*1.04,.120*b+g*.3,-g*.2,px)]+P[1:]; bl=long_; fuse([solid(P,HZ+.095,SZ-.030,.006)]+caps(),bl,.0075,6,.5); put(solid(P,HZ+.05,HZ+.22,.001),skin); cuff=bl
         pl=lambda t,z:.012+.011*math.sin(t*30)*math.exp(-(t/.55)**2 if t<math.pi else -((t-2*math.pi)/.55)**2)*ss(HZ,HZ-.2,z)+.007*math.sin(t*8+z*3)*ss(HZ,.3,z); put(solid(Q,.025,HZ+.075,0,240,70,pl),a_); tr=wv("trim",mixh(B,"#FFD27A",.25)); grid([[sur(Q,2*math.pi*i/240,z,pl(2*math.pi*i/240,z)+.004) for i in range(240)] for z in[.028+.075*j/8 for j in range(9)]],tr,None,.003,closed=True)
         path=[(-1.75,HZ+.07,.10),(-.80,HZ+.12,.105),(0,HZ+.245,.100),(.62,SZ-.115,.075),(1.25,SZ-.045,.058),(2.35,SZ-.085,.075),(2.65,HZ+.22,.10),(2.70,HZ-.22,.115)]; band(Q,path,a_,.020,.007,4,.005,30,90)
     X_=sp["L"]

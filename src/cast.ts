@@ -31,11 +31,15 @@ if (!all("PRAGMA table_info(profiles)").some((x) => x.name === "face")) db.exec(
 export const faceOfBrand = (id: number): { name: string; woman: boolean } | null => { try { const x = JSON.parse(one("SELECT face FROM profiles WHERE id=?", id)?.face || "null"); return x?.name ? { name: String(x.name).slice(0, 24), woman: !!x.woman } : null; } catch { return null; } };
 export const saveFace = (id: number, x: any) => { const name = String(x?.name ?? "").trim().slice(0, 24); patch("profiles", id, { face: name ? JSON.stringify({ name, woman: !!x.woman }) : "" }); };
 /** The first character is that person: never an object, with the right name, and hair that fits. */
-export function withFace(c: Cast, face: { name: string; woman: boolean } | null): Cast {
+export function withFace(c: Cast, face: { name: string; woman: boolean } | null, job = ""): Cast {
   if (!face || !c.people[0]) return c; const out = structuredClone(c), m = out.people[0], hers = ["bun", "plait", "long", "wrap"], object = m.body !== "person";
   Object.assign(m, { name: face.name, woman: face.woman, body: "person", role: "You, who puts it right" }, object ? { skin: "#B87444", hairColor: "#1B1512", top: m.skin, top2: "#FFFFFF", low: "#33415F" } : {});
   if (face.woman) { m.beard = "none"; if (!hers.includes(m.hair)) m.hair = "long"; } else if (hers.includes(m.hair)) m.hair = "side";
-  m.plays = [...new Set([...m.plays, "we", "us", "team"])]; return out;
+  m.plays = [...new Set([...m.plays, "we", "us", "team"])]; if (job) out.people[0] = dress(m, job, m.woman);
+  // Nobody else looks the same.
+  const first = out.people[0], twin = (x: Member) => x.woman === first.woman && x.hair === first.hair && x.wear === first.wear, taken = new Set(out.people.map((x) => x.hair)), own: Member["hair"][] = first.woman ? ["bun", "plait", "wrap", "curly"] : ["crop", "curly", "slick", "bald", "side"];
+  for (const x of out.people.slice(1)) if (twin(x)) { const h = own.find((k) => !taken.has(k)) ?? own.find((k) => k !== first.hair)!; x.hair = h; taken.add(h); if (first.glasses !== "none") x.glasses = "none"; }
+  return out;
 }
 const HEX = /^#[0-9a-f]{6}$/i, colour = (v: unknown, d: string) => (HEX.test(String(v)) ? String(v) : d), num = (v: unknown, a: number, b: number, d: number) => (Number.isFinite(Number(v)) ? Math.min(b, Math.max(a, Number(v))) : d);
 /** A cast from before the parts had names tells it by what everyone plays. */
@@ -121,10 +125,10 @@ export async function thinkWorld(p: any): Promise<World> {
   return keepWorld(p);
 }
 export async function suggestCast(p: any, b: Brand, wish = ""): Promise<Cast> {
-  const w = await thinkWorld(p), rest = others(p.id); const face = faceOfBrand(Number(p.id)); if (!aiOn()) return withFace(unlike(plainCast(p, b, w), rest), face);
+  const w = await thinkWorld(p), rest = others(p.id); const face = faceOfBrand(Number(p.id)); if (!aiOn()) return withFace(unlike(plainCast(p, b, w), rest), face, tradeOf(p));
   const have = rest.map((c) => `${WORLDS[c.world].name}, ${c.finish}, ${c.eyes} eyes, ${c.nose} nose, led by ${lead(c)}`), now = castOfBrand(p);
   const c = await ask("cast", p.id, SYSTEM, `${about(p)}\n<colours main="${b.main}" dark="${darkOf(b)}" highlight="${b.accent}"/>\n<world name="${WORLDS[w.id].name}, ${WORLDS[w.id].kinds[w.kind]}">\n${ideaIn(w.id, w.kind)}\n</world>\n<already_used_by_other_brands>\n${have.join("\n") || "none"}\n</already_used_by_other_brands>${face ? `\n<face_of_the_brand>\nThe first character is the real ${face.woman ? "woman" : "man"} behind this business, called ${face.name}. Body person, never an object.\n</face_of_the_brand>` : ""}${now && wish ? `\n<cast_now>\n${JSON.stringify(now)}\n</cast_now>` : ""}${wish ? `\n<wish>\n${wish}\n</wish>\nChange what the wish asks for and keep the rest.` : ""}`, CastOut);
-  const out = unlike(fixCast({ ...c, world: w.id, kind: w.kind }), rest); for (const m of out.people) m.wall = strongWall(m.wall); return fullCast(withFace(out, face), p);
+  const out = unlike(fixCast({ ...c, world: w.id, kind: w.kind }), rest); for (const m of out.people) m.wall = strongWall(m.wall); return withFace(fullCast(out, p), face, tradeOf(p));
 }
 /** A wall that is nearly white looks empty on screen, so it gets more colour. */
 export const strongWall = (w: string) => { const v = [1, 3, 5].map((i) => parseInt(w.slice(i, i + 2), 16)), hi = Math.max(...v), lo = Math.min(...v), gap = hi - lo; if (gap >= 95) return w; if (gap < 6) return "#8FB0FF"; const k = 110 / gap, top = Math.min(hi, 250); return "#" + v.map((x) => Math.round(Math.max(0, top - (hi - x) * k)).toString(16).padStart(2, "0")).join("").toUpperCase(); };
