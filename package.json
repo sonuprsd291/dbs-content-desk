@@ -7,7 +7,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "build:native": "mkdir -p bin && xcrun swiftc -O -parse-as-library native/mediakit.swift -o bin/mediakit",
+    "bottles": "node src/bottles.ts",
+    "build:native": "mkdir -p bin && xcrun swiftc -O -parse-as-library -target arm64-apple-macosx26.0 native/mediakit.swift -o bin/mediakit",
     "app": "zsh mac/build.sh",
     "release": "zsh mac/release.sh",
     "tools": "node src/tools.ts",

@@ -7,6 +7,8 @@ alone() { env -i HOME="$X" PATH="$A/tools/bin:/usr/bin:/bin:/usr/sbin:/sbin" OPE
 find "$A" -type f \( -perm +111 -o -name "*.dylib" -o -name "*.so" -o -name "*.node" \) -print0 | xargs -0 file | grep "Mach-O" | grep -v "(for arch" | cut -d: -f1 | sort -u | while read -r f; do
   otool -L "$f" | grep "compatibility version" | awk '{print $1}' | while read -r l; do case "$l" in /opt/*|/usr/local/*|/Users/*) no "${f:t} needs $l";; @loader_path/*) [[ -e "${f:h}/${l#@loader_path/}" ]] || no "${f:t} misses $l";; esac; done
 done
+# Nothing asks for a newer macOS than the app says it needs.
+find "$A" -type f \( -perm +111 -o -name "*.dylib" -o -name "*.so" -o -name "*.node" \) -print0 | while IFS= read -r -d '' f; do m=$(otool -l "$f" 2>/dev/null | awk '/minos/{print int($2); exit}'); (( ${m:-0} > 26 )) && echo "${f:t} needs macOS $m"; done > "$X/new.txt"; [[ -s "$X/new.txt" ]] && no "$(cat "$X/new.txt")"
 alone node -e 'process.exit(require("tls").getCACertificates("default").length > 50 ? 0 : 1)' || no "node has no internet certificates"
 alone ffmpeg -v error -f lavfi -i testsrc=d=1:s=320x240 -c:v libx264 -y "$X/a.mp4" && alone ffprobe -v error "$X/a.mp4" || no "ffmpeg"
 alone whisper-cli --help > /dev/null 2>&1 || no "whisper-cli"

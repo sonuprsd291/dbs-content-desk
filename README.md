@@ -6,7 +6,7 @@ From an idea to a finished post, for every kind of content.
 
 Needs a Mac on macOS 26 or later, Node 24 or later, ffmpeg and the Xcode command line tools.
 
-`npm run tools` copies Node, ffmpeg, Whisper and the browser that draws the videos into the `tools` folder of the app, with every library they need. A copy of the whole folder then works on another Apple silicon Mac without installing anything. The folder is about 380 MB and stays out of git.
+`npm run bottles` and `npm run tools` copies Node, ffmpeg, Whisper and the browser that draws the videos into the `tools` folder of the app, with every library they need. A copy of the whole folder then works on another Apple silicon Mac without installing anything. The folder is about 380 MB and stays out of git.
 
 - `npm run build:native` builds the Mac helper for speech and text images
 - `npm test` runs the cutting and question tests, `npm run check` checks the types
@@ -48,7 +48,7 @@ Settings has a model for each job; every job starts on Claude Opus 5.6, except c
 | `public/` | The screens and the client page |
 
 ## The Mac app
-`npm run app` makes `Content Desk.app` and a DMG in `dist/`. Everything it needs is inside, except Blender for the 3D characters. It needs macOS 27 and an Apple chip. Only files in git go in: no keys, scripts or videos.
+`npm run app` makes `Content Desk.app` and a DMG in `dist/`. Everything it needs is inside, except Blender for the 3D characters. It needs macOS 26 or newer and an Apple chip. Only files in git go in: no keys, scripts or videos.
 
 The app keeps its work in `~/Library/Application Support/Content Desk/data`. **File, Use another data folder** points it at the `data` folder of an older copy. If Content Desk already runs, the app shows that one and does not start a second. It is not signed with an Apple developer account, so on another Mac the first opening has to be allowed in System Settings, Privacy & Security.
 
