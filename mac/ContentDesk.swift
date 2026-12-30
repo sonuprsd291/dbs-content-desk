@@ -7,7 +7,7 @@ let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .u
 let pointer = support.appendingPathComponent("data folder.txt")
 
 @main
-final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandlerWithReply, UNUserNotificationCenterDelegate {
+final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandlerWithReply, UNUserNotificationCenterDelegate, NSMenuItemValidation {
   static let me = Desk()
   static func main() { let a = NSApplication.shared; a.delegate = me; a.setActivationPolicy(.regular); a.run() }
 
@@ -28,12 +28,13 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     menu()
     let c = WKWebViewConfiguration(); c.mediaTypesRequiringUserActionForPlayback = []; c.preferences.isElementFullscreenEnabled = true
     c.userContentController.addScriptMessageHandler(updates, contentWorld: .page, name: "updates"); c.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "mac"); c.preferences.inactiveSchedulingPolicy = .none
-    web = WKWebView(frame: .zero, configuration: c); web.navigationDelegate = self; web.uiDelegate = self; web.allowsBackForwardNavigationGestures = true
+    web = Page(frame: .zero, configuration: c); web.navigationDelegate = self; web.uiDelegate = self; web.allowsBackForwardNavigationGestures = true
     window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 840), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
     window.title = "Content Desk"; window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true; web.setValue(false, forKey: "drawsBackground") // no white flash before the page is there
     window.backgroundColor = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(srgbRed: 0.055, green: 0.063, blue: 0.078, alpha: 1) : NSColor(srgbRed: 0.949, green: 0.957, blue: 0.969, alpha: 1) }
     if let d = UserDefaults.standard.string(forKey: "theme") { wear(d) }
-    window.minSize = NSSize(width: 390, height: 600); window.contentView = web; window.delegate = self; window.isReleasedWhenClosed = false
+    window.minSize = NSSize(width: 390, height: 600); window.tabbingMode = .disallowed; if let z = UserDefaults.standard.object(forKey: "zoom") as? Double { web.pageZoom = min(2, max(0.7, z)) }
+    window.contentView = Room(web); window.delegate = self; window.isReleasedWhenClosed = false
     window.center(); window.setFrameAutosaveName("main"); window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); updates.begin(window)
     say("Opening Content Desk", ""); DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self.web.url?.host != "localhost", self.server?.isRunning == true { self.say("Opening Content Desk", "Your Mac checks a new version once. This can take a minute.") } }
     UNUserNotificationCenter.current().delegate = self
@@ -132,9 +133,11 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
 
   // Questions, files, camera and microphone
   func tell(_ t: String, _ m: String = "") { let a = NSAlert(); a.messageText = t; a.informativeText = m; a.runModal() }
-  func webView(_ w: WKWebView, runJavaScriptAlertPanelWithMessage m: String, initiatedByFrame f: WKFrameInfo, completionHandler d: @escaping () -> Void) { tell(m); d() }
+  /// Slides down from the window it belongs to.
+  func ask(_ a: NSAlert, _ d: @escaping (NSApplication.ModalResponse) -> Void) { if window.isVisible, !window.isMiniaturized, window.attachedSheet == nil { a.beginSheetModal(for: window, completionHandler: d) } else { d(a.runModal()) } }
+  func webView(_ w: WKWebView, runJavaScriptAlertPanelWithMessage m: String, initiatedByFrame f: WKFrameInfo, completionHandler d: @escaping () -> Void) { let a = NSAlert(); a.messageText = m; ask(a) { _ in d() } }
   func webView(_ w: WKWebView, runJavaScriptConfirmPanelWithMessage m: String, initiatedByFrame f: WKFrameInfo, completionHandler d: @escaping (Bool) -> Void) {
-    let a = NSAlert(); a.messageText = m; a.addButton(withTitle: "OK"); a.addButton(withTitle: "Cancel"); d(a.runModal() == .alertFirstButtonReturn)
+    let a = NSAlert(); a.messageText = m; a.addButton(withTitle: "OK"); a.addButton(withTitle: "Cancel"); ask(a) { d($0 == .alertFirstButtonReturn) }
   }
   func webView(_ w: WKWebView, runOpenPanelWith p: WKOpenPanelParameters, initiatedByFrame f: WKFrameInfo, completionHandler d: @escaping ([URL]?) -> Void) {
     let o = NSOpenPanel(); o.allowsMultipleSelection = p.allowsMultipleSelection; o.canChooseDirectories = p.allowsDirectories; o.canChooseFiles = true
@@ -170,6 +173,13 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     DispatchQueue.main.async { NSApp.activate(ignoringOtherApps: true); self.window.makeKeyAndOrderFront(nil); if !go.isEmpty { self.page("go", go) }; d() }
   }
   func applicationDidBecomeActive(_ n: Notification) { news = 0; NSApp.dockTile.badgeLabel = nil }
+  func windowDidEnterFullScreen(_ n: Notification) { full(true) }
+  func windowDidExitFullScreen(_ n: Notification) { full(false) }
+  func full(_ on: Bool) { web.evaluateJavaScript("document.documentElement.classList.toggle('full', \(on))") }
+  func webView(_ w: WKWebView, didFinish n: WKNavigation!) { if w == web { full(window.styleMask.contains(.fullScreen)) } }
+  /// Back and Forward are grey when there is nowhere to go.
+  func validateMenuItem(_ i: NSMenuItem) -> Bool { i.action == #selector(before) ? web.canGoBack : i.action == #selector(after) ? web.canGoForward : true }
+  @objc func help() { NSWorkspace.shared.open(URL(string: "https://github.com/sonuprsd291/dbs-content-desk#readme")!) }
   /// Tells the page what was chosen in the menu.
   func page(_ what: String, _ to: String = "") {
     window.makeKeyAndOrderFront(nil)
@@ -182,9 +192,10 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
   @objc func newContent() { page("new") }
   @objc func settings() { page("settings") }
   @objc func lightDark() { page("theme") }
-  @objc func bigger() { web.pageZoom = min(2, web.pageZoom + 0.1) }
-  @objc func smaller() { web.pageZoom = max(0.7, web.pageZoom - 0.1) }
-  @objc func usual() { web.pageZoom = 1 }
+  func zoom(_ z: Double) { web.pageZoom = min(2, max(0.7, z)); UserDefaults.standard.set(web.pageZoom, forKey: "zoom") }
+  @objc func bigger() { zoom(web.pageZoom + 0.1) }
+  @objc func smaller() { zoom(web.pageZoom - 0.1) }
+  @objc func usual() { zoom(1) }
   @objc func before() { web.goBack() }
   @objc func after() { web.goForward() }
   @objc func again() { if server?.isRunning == true || web.url?.host == "localhost" { web.reload() } else { say("Opening Content Desk"); open() } }
@@ -199,14 +210,53 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     let bar = NSMenu()
     func add(_ title: String, _ items: [(String, Selector?, String)]) {
       let m = NSMenu(title: title), top = NSMenuItem(); top.submenu = m; bar.addItem(top)
-      for (t, s, k) in items { if t.isEmpty { m.addItem(.separator()); continue }; let i = m.addItem(withTitle: t, action: s, keyEquivalent: k); if k == "Z" || k == "F" { i.keyEquivalentModifierMask = k == "F" ? [.command, .control] : [.command, .shift]; i.keyEquivalent = k.lowercased() }; if let s { if responds(to: s) { i.target = self } else if updates.responds(to: s) { i.target = updates } } }
+      for (t, s, k) in items { if t.isEmpty { m.addItem(.separator()); continue }; if k == "services" { let x = NSMenu(title: t); m.addItem(withTitle: t, action: nil, keyEquivalent: "").submenu = x; NSApp.servicesMenu = x; continue }; let i = m.addItem(withTitle: t, action: s, keyEquivalent: k); if ["Z", "F", "H", "V"].contains(k) { i.keyEquivalentModifierMask = ["Z": [.command, .shift], "F": [.command, .control], "H": [.command, .option], "V": [.command, .option, .shift]][k]!; i.keyEquivalent = k.lowercased() }; if let s { if responds(to: s) { i.target = self } else if updates.responds(to: s) { i.target = updates } } }
     }
-    add("Content Desk", [("About Content Desk", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("Check for updates…", #selector(Updater.now), ""), ("", nil, ""), ("Settings…", #selector(settings), ","), ("", nil, ""), ("Hide Content Desk", #selector(NSApplication.hide(_:)), "h"), ("Quit Content Desk", #selector(NSApplication.terminate(_:)), "q")])
+    add("Content Desk", [("About Content Desk", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("Check for updates…", #selector(Updater.now), ""), ("", nil, ""), ("Settings…", #selector(settings), ","), ("", nil, ""), ("Services", nil, "services"), ("", nil, ""), ("Hide Content Desk", #selector(NSApplication.hide(_:)), "h"), ("Hide others", #selector(NSApplication.hideOtherApplications(_:)), "H"), ("Show all", #selector(NSApplication.unhideAllApplications(_:)), ""), ("", nil, ""), ("Quit Content Desk", #selector(NSApplication.terminate(_:)), "q")])
     add("File", [("New content", #selector(newContent), "n"), ("", nil, ""), ("Open in the browser", #selector(inBrowser), "b"), ("", nil, ""), ("Show the data folder", #selector(showData), ""), ("Use another data folder…", #selector(otherData), ""), ("", nil, ""), ("Close window", #selector(NSWindow.performClose(_:)), "w")])
-    add("Edit", [("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"), ("", nil, ""), ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select all", #selector(NSText.selectAll(_:)), "a")])
+    add("Edit", [("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"), ("", nil, ""), ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Paste and match style", #selector(NSTextView.pasteAsPlainText(_:)), "V"), ("Delete", #selector(NSText.delete(_:)), ""), ("Select all", #selector(NSText.selectAll(_:)), "a")])
     add("View", [("Light or dark", #selector(lightDark), ""), ("", nil, ""), ("Bigger", #selector(bigger), "+"), ("Smaller", #selector(smaller), "-"), ("Usual size", #selector(usual), "0"), ("", nil, ""), ("Reload", #selector(again), "r"), ("Full screen", #selector(NSWindow.toggleFullScreen(_:)), "F")])
     add("Go", Desk.places.enumerated().map { ($1.0, #selector(goTo(_:)), "\($0 + 1)") } + [("", nil, ""), ("Back", #selector(before), "["), ("Forward", #selector(after), "]")])
-    add("Window", [("Minimise", #selector(NSWindow.performMiniaturize(_:)), "m")])
-    NSApp.windowsMenu = bar.items.last?.submenu; NSApp.mainMenu = bar
+    add("Window", [("Minimise", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), ""), ("", nil, ""), ("Bring all to front", #selector(NSApplication.arrangeInFront(_:)), "")])
+    NSApp.windowsMenu = bar.items.last?.submenu
+    add("Help", [("Content Desk help", #selector(help), "?")]); NSApp.helpMenu = bar.items.last?.submenu; NSApp.mainMenu = bar
+  }
+}
+
+/// The page fills the whole window, also under the title bar. The strip on top of it is where the window is taken and moved.
+final class Room: NSView {
+  init(_ web: WKWebView) {
+    super.init(frame: .zero); let grip = Grip(web), glass = NSVisualEffectView(); glass.material = .sidebar; glass.blendingMode = .behindWindow; glass.state = .followsWindowActiveState
+    for v in [glass, web, grip] { v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v); NSLayoutConstraint.activate([v.leadingAnchor.constraint(equalTo: leadingAnchor), v.trailingAnchor.constraint(equalTo: trailingAnchor), v.topAnchor.constraint(equalTo: topAnchor)]) }
+    for v in [glass, web] { v.bottomAnchor.constraint(equalTo: bottomAnchor).isActive = true }; grip.heightAnchor.constraint(equalToConstant: 28).isActive = true
+  }
+  required init?(coder: NSCoder) { nil }
+}
+/// The page. Its right-click menu holds what an app has, not what a browser has.
+final class Page: WKWebView {
+  static let keep = ["Copy", "Cut", "Paste", "PasteAsPlainText", "LookUp", "Translate", "SearchWeb", "ShareMenu", "SpellingMenu", "Spelling", "Speech", "Substitutions", "Transformations", "WritingTools", "NoGuessesFound", "LearnSpelling", "IgnoreSpelling", "IgnoreGrammar", "SpellingGuess", "InspectElement"]
+  override func willOpenMenu(_ m: NSMenu, with e: NSEvent) {
+    super.willOpenMenu(m, with: e)
+    for i in m.items where !i.isSeparatorItem { let id = i.identifier?.rawValue ?? ""; if id.hasPrefix("WKMenuItemIdentifier"), !Page.keep.contains(where: { id == "WKMenuItemIdentifier" + $0 }) { m.removeItem(i) } }
+    while let f = m.items.first, f.isSeparatorItem { m.removeItem(f) }; while let l = m.items.last, l.isSeparatorItem { m.removeItem(l) }
+  }
+}
+final class Grip: NSView {
+  let web: WKWebView
+  init(_ web: WKWebView) { self.web = web; super.init(frame: .zero) }
+  required init?(coder: NSCoder) { nil }
+  override var mouseDownCanMoveWindow: Bool { false } // moved by hand below, so that a plain click still reaches the page
+  override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }
+  override func hitTest(_ p: NSPoint) -> NSView? { window?.styleMask.contains(.fullScreen) == true ? nil : super.hitTest(p) }
+  override func scrollWheel(with e: NSEvent) { web.scrollWheel(with: e) }
+  override func mouseDown(with e: NSEvent) {
+    guard let w = window else { return }
+    if e.clickCount == 2 { // as the Mac is set: fill, make small, or nothing
+      switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") { case "Minimize": w.miniaturize(nil); case "None": break; default: w.zoom(nil) }; return
+    }
+    while let n = w.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+      if n.type == .leftMouseUp { web.mouseDown(with: e); web.mouseUp(with: n); return }
+      if abs(n.locationInWindow.x - e.locationInWindow.x) + abs(n.locationInWindow.y - e.locationInWindow.y) > 2 { w.performDrag(with: e); return }
+    }
   }
 }
