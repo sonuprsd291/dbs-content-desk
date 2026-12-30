@@ -20,12 +20,14 @@ for (const t of ["reels", "profiles"]) { const has = all(`PRAGMA table_info(${t}
 export const DRAWS = ["people", "motion"] as const;
 export const LOOKS = path.join(DATA, "looks");
 export const lookFile = (id: number, kind: "mp4" | "jpg") => path.join(LOOKS, `${id}.${kind}`);
+/** Shown in the previews of a business that has no photos in its folder yet. Never used in a real video. */
+export const lookPhoto = (pid: number) => path.join(LOOKS, `sample-${pid}.jpg`);
 const parse = (x: any): { id: number; name: string; idea: string; recipe: Recipe; refs: number[]; ad: boolean; by: string; made: string; shared: string } => ({ ...x, ad: !!x.ad, recipe: fixRecipe(JSON.parse(x.recipe), x.profile_id), refs: JSON.parse(x.refs) });
 export const looksOf = (pid: number) => all("SELECT * FROM looks WHERE profile_id=? ORDER BY by!='start', id", pid).map(parse);
 const elsewhere = (pid: number) => all("SELECT * FROM looks WHERE profile_id!=? ORDER BY id DESC LIMIT 60", pid).map((x) => parse(x).recipe);
-/** Every business has one look from the start. It is only written down when motion graphics are used. */
+/** Every business has one look from the start. Once it is deleted it stays away, and the oldest other look takes its place. */
 export function startLookOf(pid: number) {
-  const had = looksOf(pid).find((x) => x.by === "start"); if (had) return had;
+  const all_ = looksOf(pid).filter((x) => !x.ad), had = all_.find((x) => x.by === "start") ?? all_[0]; if (had) return had;
   const recipe = apartFrom(startRecipe(pid), elsewhere(pid)), id = insert("looks", { profile_id: pid, name: "Your first look", idea: "The mix your brand starts with.", recipe: JSON.stringify(recipe), by: "start" }); return looksOf(pid).find((x) => x.id === Number(id))!;
 }
 const own = (pid: number, id: any) => (id ? looksOf(pid).find((x) => x.id === Number(id)) : undefined);
@@ -40,11 +42,11 @@ export function lookFor(p: any, reel: any): Look { const l = lookOf(p, !!reel?.a
 export const withRecipe = (p: any, l: Look, r: Recipe): Look => ({ ...l, make: "cards", change: r.change, sound: r.sound, punch: 1.1, motion: brandOf(p).font ? { ...r, letters: "brand" } : r });
 
 export function dropLook(pid: number, id: number) {
-  const x = own(pid, id); if (!x) throw new Error("That look was not found."); if (x.by === "start") throw new Error("The first look stays, so there is always one to use.");
+  const x = own(pid, id); if (!x) throw new Error("That look was not found."); if (!x.ad && looksOf(pid).filter((y) => !y.ad).length < 2) throw new Error("This is the only look. Make another one first, then delete it.");
   run("DELETE FROM looks WHERE id=?", id); run("UPDATE reels SET look_id=NULL WHERE look_id=?", id); run("UPDATE profiles SET look_id=NULL WHERE look_id=?", id); return cleanLook(id);
 }
 export const cleanLook = async (id: number) => { for (const k of ["mp4", "jpg"] as const) await rm(lookFile(id, k), { force: true }); await rm(path.join(LOOKS, `make-${id}`), { recursive: true, force: true }); };
-export async function dropLooks(pid: number) { for (const x of looksOf(pid)) await cleanLook(x.id); run("DELETE FROM looks WHERE profile_id=?", pid); }
+export async function dropLooks(pid: number) { for (const x of looksOf(pid)) await cleanLook(x.id); await rm(lookPhoto(pid), { force: true }); run("DELETE FROM looks WHERE profile_id=?", pid); }
 export const lookForScreen = (pid: number) => looksOf(pid).map(({ recipe, ...x }) => ({ ...x, line: recipeText(recipe), film: !!x.made && existsSync(lookFile(x.id, "mp4")) }));
 
 /** References that can teach a look: studied, liked, and with their frames kept. The strongest pictures first. */

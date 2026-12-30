@@ -26,7 +26,8 @@ test("characters or motion graphics: old videos keep theirs, the last choice com
   assert.equal(K.drawOf(row(old)), "people"); assert.equal(K.lookFor(p, row(old)).motion, undefined);
   R.choseDraw(p.id, "motion"); const id = Number(R.addReel(one("SELECT * FROM profiles WHERE id=?", p.id), { topic: "New", way: "voice" })); assert.equal(K.drawOf(row(id)), "motion"); assert.ok(K.lookFor(p, row(id)).motion);
   const [n] = K.keepLooks(p.id, [{ name: "Loud", idea: "", refs: [], recipe: M.startRecipe(9) }], false); patch("reels", id, { look_id: n }); assert.equal(K.chosenLook(row(id)).id, n);
-  await K.dropLook(p.id, n); assert.equal(K.chosenLook(row(id)).by, "start"); assert.throws(() => K.dropLook(p.id, K.startLookOf(p.id).id));
+  await K.dropLook(p.id, n); assert.equal(K.chosenLook(row(id)).by, "start"); const first = K.startLookOf(p.id).id; assert.throws(() => K.dropLook(p.id, first), /only look/);
+  const [m] = K.keepLooks(p.id, [{ name: "Calm", idea: "", refs: [], recipe: M.startRecipe(4) }], false); await K.dropLook(p.id, first); assert.equal(K.startLookOf(p.id).id, m); assert.deepEqual(K.looksOf(p.id).map((x) => x.id), [m]); assert.equal(K.chosenLook(row(id)).id, m);
   assert.match(lookText(K.lookFor(p, row(id))), /without characters/); assert.equal(K.drawOf({ ...row(id), way: "film" }), "");
 });
 test("a script of their own is kept word for word and waits for approval", () => {
