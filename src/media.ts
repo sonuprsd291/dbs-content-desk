@@ -157,3 +157,6 @@ function keepAround(lines: Line[], duration: number) {
   if (duration - at > 0.1) segs.push({ s: at, e: duration });
   return segs;
 }
+
+/** Speech-to-text invents words in silence, so a silent clip is never sent to it. */
+export const hasSound = async (f: string) => { const out = await sh("ffmpeg", ["-hide_banner", "-v", "error", "-i", f, "-vn", "-af", "astats=metadata=1:reset=0,ametadata=print:key=lavfi.astats.Overall.Peak_level:file=-", "-f", "null", "-"]); return Number(/.*Peak_level=(\S+)\s*$/.exec(out.trim())?.[1] ?? 0) > -45; };

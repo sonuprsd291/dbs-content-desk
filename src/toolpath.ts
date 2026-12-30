@@ -1,5 +1,6 @@
 // The programs in the app's own folder come before any others on this computer.
 import { existsSync, readdirSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -14,3 +15,5 @@ function find(d: string, deep = 0): string | null {
   for (const e of all) if (e.isDirectory()) { const f = find(path.join(d, e.name), deep + 1); if (f) return f; } return null;
 }
 export const BROWSER = find(path.join(TOOLS, "chrome"));
+/** While the app is being built, HyperFrames keeps the same browser in the home folder. */
+export const findBrowser = () => find(path.join(os.homedir(), ".cache/hyperframes/chrome"));

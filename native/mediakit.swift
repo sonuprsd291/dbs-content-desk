@@ -7,6 +7,7 @@ import CoreText
 import Foundation
 import ImageIO
 import PDFKit
+import Vision
 import Speech
 import VideoToolbox
 
@@ -306,6 +307,26 @@ func smooth(_ dir: String, _ rate: Double, _ out: String, _ cuts: Set<Int>) asyn
   try printJSON(["pictures": n])
 }
 
+/// Finds the face in every picture of a folder, and with `cut` also where the person is. Nothing leaves this Mac.
+func people(_ from: String, _ to: String, _ cut: Bool) throws {
+  let fm = FileManager.default, files = try fm.contentsOfDirectory(atPath: from).filter { $0.hasSuffix(".jpg") }.sorted(); try fm.createDirectory(atPath: to, withIntermediateDirectories: true)
+  var out = [Any](repeating: NSNull(), count: files.count); let lock = NSLock(), sem = DispatchSemaphore(value: 4), all = DispatchGroup(), ctx = CIContext()
+  // Without the cut-out every third picture is enough: a face does not jump in a tenth of a second.
+  for (i, f) in files.enumerated() where cut || i % 3 == 0 {
+    sem.wait(); all.enter()
+    DispatchQueue.global().async {
+      autoreleasepool {
+        let h = VNImageRequestHandler(url: URL(fileURLWithPath: from + "/" + f)), q = VNDetectFaceRectanglesRequest(), s = VNGeneratePersonSegmentationRequest(); s.qualityLevel = .accurate; s.outputPixelFormat = kCVPixelFormatType_OneComponent8
+        try? h.perform(cut ? [q, s] : [q])
+        if cut, let b = s.results?.first?.pixelBuffer { try? ctx.writePNGRepresentation(of: CIImage(cvPixelBuffer: b), to: URL(fileURLWithPath: to + "/" + f.replacingOccurrences(of: ".jpg", with: ".png")), format: .L8, colorSpace: CGColorSpaceCreateDeviceGray()) }
+        if let r = q.results?.max(by: { $0.boundingBox.width < $1.boundingBox.width })?.boundingBox { lock.lock(); out[i] = [r.midX, 1 - r.midY, r.width, r.height]; lock.unlock() }
+      }
+      sem.signal(); all.leave()
+    }
+  }
+  all.wait(); try printJSON(["faces": out])
+}
+
 @main struct Main {
   static func main() async {
     let a = CommandLine.arguments
@@ -323,6 +344,7 @@ func smooth(_ dir: String, _ rate: Double, _ out: String, _ cuts: Set<Int>) asyn
       case "logo" where a.count == 4: try logo(a[2], a[3])
       case "thumb" where a.count == 4: try save(try loadImage(a[2], 400), a[3], jpeg: true)
       case "smooth" where a.count == 6: try await smooth(a[2], Double(a[3]) ?? 0, a[4], Set(a[5].split(separator: ",").compactMap { Int($0) }))
+      case "people" where a.count == 5: try people(a[2], a[3], a[4] == "1")
       case "pdftext" where a.count == 3:
         guard let d = PDFDocument(url: URL(fileURLWithPath: a[2])) else { throw Fail("BAD_PDF") }
         try printJSON(["text": d.string ?? "", "pages": d.pageCount])

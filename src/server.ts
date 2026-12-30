@@ -26,6 +26,7 @@ import * as S from "./shoot.ts";
 import { addPhoto, otherLists, photoList } from "./photos.ts";
 import * as H from "./hub.ts";
 import { syncAll } from "./link.ts";
+import { forScreen as styleList, isStyle } from "./styles.ts";
 import * as V from "./video.ts";
 import { PACES, SERVICES, currentService, hasKey, removeVoiceKey, rolesOf, saveVoiceKey, servicesFor, useService } from "./voice.ts";
 import { GATES } from "./write.ts";
@@ -130,7 +131,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
     hub: { on: H.hubOn(), linked: !!p.hub_id, look: H.lookOnly(), ...H.hubCalendar(p) }, weeks, themes: goodThemes(p.id), reels: await Promise.all(R.reelCards(p.id).map(async (x) => ({ ...x, found: lies(await found(x)) }))), skills: L.skillsOf(p.id), jobs: L.jobsOf(), results: L.results(p.id),
-    reel: reel ? { ...R.reelFull(reel), ...(reel.ad ? { gates: AD_GATES } : {}), found: await found(reel) } : null, ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(), goals: AD_GOALS,
+    reel: reel ? { ...R.reelFull(reel), ...(reel.ad ? { gates: AD_GATES } : {}), found: await found(reel), style: V.styleFor(reel) } : null, styles: styleList(), ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(), goals: AD_GOALS,
   };
 }
 /** What lies in the folder of a video the person shoots. */
@@ -357,6 +358,12 @@ async function editVideo(r: any, b: any) {
   if (L.busy(key)) throw new Bad("Something is already being made for this Reel.");
   if (b.dropClip) { if (V.isVoice(id, Number(b.dropClip))) { patch("reels", id, { way: "film" }); R.choseWay(r.profile_id, "film"); } await V.dropClip(id, Number(b.dropClip)); R.settle(id); await F.keepShoot(id); return { ok: true }; }
   if (b.putBack) { await V.putBack(id, Number(b.putBack)); R.settle(id); return { ok: true }; }
+  if (b.style !== undefined) {
+    const pick = str(b.style, 20); if (r.way !== "film") throw new Bad("Editing styles are for videos you film."); if (r.stage === "posted") throw new Bad("This one is already posted."); if (!["auto", "brand"].includes(pick) && !isStyle(pick)) throw new Bad("Choose a style.");
+    await plain(async () => V.setStyle(id, pick, undefined, !!b.usual));
+    // The clips are read and the lines are chosen already, so only the look is made again. This costs no Claude credit.
+    if (V.planned(id)) L.job(key, "Making the video in this style", then(() => V.finish(id, undefined, undefined, L.step(key)))); return { ok: true, making: V.planned(id) };
+  }
   if (b.dropMusic) { await V.dropMusic(id); R.settle(id); return { ok: true }; }
   if (typeof b.tune === "boolean") {
     // Only the sound changes, so a finished video is made again by itself, without Claude.
@@ -384,7 +391,7 @@ async function editVideo(r: any, b: any) {
   if (b.pace) { if (!Object.hasOwn(PACES, b.pace)) throw new Bad("Unknown speed."); L.job(key, "Setting the speed and the pauses", then(() => V.setPace(id, b.pace, L.step(key)))); return { ok: true }; }
   if (b.hand) { L.job(key, "Making the video from the editor", then(() => V.fromEditor(id, L.step(key)))); return { ok: true }; }
   if (b.save) {
-    V.change(id, { hook: str(b.hook, 90), ask: str(b.ask, 120), items: (Array.isArray(b.items) ? b.items : []).slice(0, 500).map((x: any) => ({ id: str(x.id, 20), text: str(x.text, 300), off: !!x.off })), scenes: Array.isArray(b.scenes) ? b.scenes.map(Number) : undefined });
+    V.change(id, { say: Array.isArray(b.say) ? b.say.map((x: any) => str(x, 120)).filter(Boolean).slice(0, 12) : undefined, hook: str(b.hook, 90), ask: str(b.ask, 120), items: (Array.isArray(b.items) ? b.items : []).slice(0, 500).map((x: any) => ({ id: str(x.id, 20), text: str(x.text, 300), off: !!x.off })), scenes: Array.isArray(b.scenes) ? b.scenes.map(Number) : undefined });
     L.job(key, "Making the video again", then(() => V.finish(id, undefined, undefined, L.step(key)))); return { ok: true };
   }
   await mustBeReady(r.profile_id, true);
@@ -655,7 +662,8 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
     if (url.pathname === "/look/gsap.js") return await sendFile(req, res, V.previewFile("gsap.js"));
     const lk = /^\/look\/(\d+)\/(font|[0-3])$/.exec(url.pathname);
     if (lk) { const p = need("profiles", Number(lk[1])); if (lk[2] === "font") return await sendFile(req, res, V.previewFile("font", p)); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); return void res.end(V.preview(p, Number(lk[2]))); }
-    if (["/app.js", "/ads.js", "/brand.js", "/plan.js", "/calendar.js", "/desk.js", "/archive.js", "/learn.js", "/reels.js", "/start.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
+    if (["/app.js", "/ads.js", "/brand.js", "/plan.js", "/calendar.js", "/desk.js", "/archive.js", "/learn.js", "/reels.js", "/start.js", "/styles.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
+    if (/^\/styles\/[a-z]+\.(mp4|jpg)$/.test(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname)); // the small films of the editing styles
     if (/^\/worlds\/[a-z]+\d\.jpg$/.test(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname)); // the pictures of the worlds
     if (url.pathname.startsWith("/cut/")) {
       const [, , rid, k] = url.pathname.split("/"), r = need("reels", Number(rid)); if (!["video", "cover", "voice"].includes(k)) throw new Bad("Not found.", 404);
