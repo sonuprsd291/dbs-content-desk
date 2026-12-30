@@ -198,3 +198,7 @@ test("cards kit: no scene begins empty, a short value is big, labels stay readab
   const crowd = draw("act", [row("Only", "leads", "100"), row("a", "customers", "20", "good")], "crowd"); assert.ok(when(crowd, "s1-l1") - when(crowd, "s1-l0") >= 0.75);
   const count = draw("count", [row("₹25", "each", "₹25", "key")]), lands = count.hits.filter((h) => h.kind === "thud").at(-1)!.t; assert.ok(2.5 - lands >= 1.1, String(lands));
 });
+test("a voice without the time of its words is noticed, so the video never runs ahead of it", () => {
+  const line = (text: string, words: any[]) => ({ s: 0, e: 2, text, words }), clip = (...lines: any[]) => ({ id: 1, name: "AI voice", file: "v.mp4", ready: true, length: 4, lines }) as any, w = [{ t: "Hello", s: 0, e: 1 }];
+  assert.equal(V.guessed(clip(line("Hello", w), line("There", []))), true); assert.equal(V.guessed(clip(line("Hello", w), line(" ", []))), false); assert.equal(V.guessed(null), false);
+});

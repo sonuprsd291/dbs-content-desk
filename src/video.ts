@@ -704,13 +704,21 @@ export async function make(id: number, how: string, say: Say) {
   }
   v.warn = voiceOf(v) ? "" : loc.warn; // captions of an AI voice come from the script, not from listening
   const k = styleOf(v, reel), quiet = !!k && !STYLES[k.key].talk;
+  await trueTimes(id, v, p.language, say);
   // Without talking there is nothing to choose between, so Claude is only asked when the person wants a change.
   if (aiOn() && (how || !quiet)) { say(how ? "Changing the edit" : "Choosing the best takes and planning the cuts"); await aiPlan(v, p, learned(p, reel.topic, reel.skill_id, reel.ref_id, !!reel.ad), reel, how, k?.key); }
   else { if (how) throw new Error("This needs Claude. Turn it on in Settings."); if (k) rulePlan(v, p, reel, k.key); else plainPlan(v, p, reel); }
   store(id, v); await finish(id, v, p, say);
 }
+/** A line without the time of its words is only guessed, and then pictures run ahead of the voice. */
+export const guessed = (c?: Clip | null) => !!c?.lines.some((l) => l.text.trim() && !l.words?.length);
+/** Listens to the voice as it is in the video and gives every word its real time. For voices made before the app could do this. */
+async function trueTimes(id: number, v: Video, language: string, say: Say) {
+  const c = voiceOf(v); if (!c || !guessed(c)) return; say("Matching the words to the voice");
+  c.lines = (await exact(path.join(dirOf(id), c.file), c.lines, language, c.length)).map((x) => ({ ...x, s: n3(x.s), e: n3(x.e), words: x.words.map((w) => ({ t: w.t, s: n3(w.s), e: n3(w.e) })) })); store(id, v);
+}
 export async function finish(id: number, v = load(id), p = one("SELECT p.* FROM profiles p JOIN reels r ON r.profile_id=p.id WHERE r.id=?", id), say: Say = () => {}) {
-  const reel = one("SELECT * FROM reels WHERE id=?", id)!, k = styleOf(v, reel);
+  const reel = one("SELECT * FROM reels WHERE id=?", id)!, k = styleOf(v, reel); await trueTimes(id, v, p.language, say);
   if (k) v.length = await makeStyled(id, v, p, reel, k, say);
   else { say("Cutting the clips and mixing the sound"); await build(id, v, brandOf(p), lookFor(p, reel), say); say("Drawing the scenes and words in your style"); v.length = await render(id); v.styled = undefined; v.drawn = drawOf(reel); v.lookId = drawOf(reel) === "motion" ? chosenLook(reel).id : undefined; v.why = undefined; v.say = undefined; }
   Object.assign(v, { at: new Date().toISOString(), stale: false }); store(id, v);
