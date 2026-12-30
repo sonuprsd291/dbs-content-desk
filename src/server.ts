@@ -9,8 +9,8 @@ import path from "node:path";
 import { aiOn, checkAI, explain, keyEnd, refreshModels, removeKey, saveKey } from "./ai.ts";
 import * as M from "./models.ts";
 import { MEDIA, ROOT, all, insert, one, patch, run, setSetting, setting } from "./db.ts";
-import { PICS, castForScreen, castOfBrand, saveCast } from "./cast.ts";
-import { canFilm, makeCast, moveTo } from "./film.ts";
+import { CHOICES, PARTS, PICS, castForScreen, castOfBrand, saveCast } from "./cast.ts";
+import { canFilm, editCast, makeCast, moveTo } from "./film.ts";
 import { WORLDS, ready as worldReady, worldsForScreen } from "./world.ts";
 import * as W from "./site.ts";
 import { BRAND, brandFile, brandOf, closeRefs, folder, folderFile, isBrandFile as isOwnFile, makeSample, readiness, saveBrand, saveRef, setFolder, thumb } from "./brand.ts";
@@ -128,7 +128,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
   });
   const questions = all("SELECT * FROM questions WHERE profile_id=? AND status='open' ORDER BY source!='day', id", p.id), refs = L.refCards(p.id), reel = open.reel ? one("SELECT * FROM reels WHERE id=? AND profile_id=?", open.reel, p.id) : null, ref = open.ref ? one("SELECT * FROM refs WHERE id=? AND profile_id=? AND archived=''", open.ref, p.id) : null;
   return {
-    profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), cast: castForScreen(p), worlds: worldsForScreen(p), canFilm: canFilm(), draw: K.usualDraw(p.id), site: W.siteOf(p.id), looksAlone: K.alone(p.id), looks: (K.startLookOf(p.id), K.lookForScreen(p.id)), teach: { organic: K.teachers(p.id, false).length, ads: K.teachers(p.id, true).length }, profile: { ...p, characters: "", guide_text: "", guide: p.guide_text.length, done: F.placeOf(p, "done"), trouble: F.folderTrouble() }, questions, refs, brand: await readiness(p), shoot: await photoList(p), products: productsOf(p.id), plan: await planOf(p),
+    profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), cast: castForScreen(p), castChoices: { ...CHOICES, part: PARTS }, worlds: worldsForScreen(p), canFilm: canFilm(), draw: K.usualDraw(p.id), site: W.siteOf(p.id), looksAlone: K.alone(p.id), looks: (K.startLookOf(p.id), K.lookForScreen(p.id)), teach: { organic: K.teachers(p.id, false).length, ads: K.teachers(p.id, true).length }, profile: { ...p, characters: "", guide_text: "", guide: p.guide_text.length, done: F.placeOf(p, "done"), trouble: F.folderTrouble() }, questions, refs, brand: await readiness(p), shoot: await photoList(p), products: productsOf(p.id), plan: await planOf(p),
     like: questions[0] ? closeRefs(p.id, questions[0].text, 1)[0] ?? null : null,
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
@@ -542,6 +542,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (action === "cast") {
       const now = castOfBrand(p); if (typeof b.off === "boolean") { if (now) saveCast(id, { ...now, off: b.off }, now.by ?? "", now.at); return json(res, { ok: true }); }
       if (!canFilm()) throw new Bad("The 3D characters need Blender. It is free, from blender.org.");
+      if (b.fill === true || b.to) {
+        const i = Math.round(Number(b.i)); if (L.busy(`cast:${id}`)) throw new Bad("Wait until the characters are finished."); if (!now) throw new Bad("Make the characters first."); if (b.to && !now.people[i]) throw new Bad("This character is not there any more."); if (b.to && !str(b.to.name, 24)) throw new Bad("Give this person a name.");
+        L.job(`cast:${id}`, b.fill === true ? "Adding helpers for your stories" : "Changing the character", () => editCast(p, brandOf(p), b.fill === true ? { fill: true } : { i, to: b.to })); return json(res, { ok: true });
+      }
       L.job(`cast:${id}`, "Making your characters", () => makeCast(p, brandOf(p), str(b.wish, 600))); return json(res, { ok: true });
     }
     if (action === "world") {

@@ -10,7 +10,7 @@ const words = (text: string, s: number, id: string) => { const t = text.split(" 
 
 test("whatever comes in, only values that can be drawn come out", () => {
   const c = fixCast({ finish: "gold", eyes: 4, people: [{ name: "x".repeat(90), hair: "mohawk", skin: "red; drop", wide: 9, beard: "beard", woman: true, extra: ["bindi", "sword", "bindi"] }, ...Array(9).fill({})] });
-  assert.equal(c.finish, "soft"); assert.equal(c.people.length, 5); const m = c.people[0]; assert.equal(m.name.length, 24); assert.equal(m.hair, "crop"); assert.equal(m.skin, "#B87444"); assert.equal(m.wide, 1.12); assert.equal(m.beard, "none"); assert.deepEqual(m.extra, ["bindi"]);
+  assert.equal(c.finish, "soft"); assert.equal(c.people.length, 8); const m = c.people[0]; assert.equal(m.name.length, 24); assert.equal(m.hair, "crop"); assert.equal(m.skin, "#B87444"); assert.equal(m.wide, 1.12); assert.equal(m.beard, "none"); assert.deepEqual(m.extra, ["bindi"]);
   assert.equal(castOfBrand({ characters: "not json" }), null);
 });
 test("thirty brands of the same kind all get another material, eyes and nose, and another one in front", () => {
@@ -53,4 +53,27 @@ test("a filmed scene lies under its title and captions, and a scene without a fi
   const v: any = { next: 2, clips: [{ id: 1, name: "", file: "", ready: true, length: 9, lines: [line("The owner opens the shop", 0), line("Nobody comes in today", 1)] }], items: [item(0, "The owner opens the shop"), item(1, "Nobody comes in today")], music: null, hook: "", hookUntil: "", scenes: [scene([row("1-0", "Owner: calm")]), scene([row("1-1", "Owner: sad")], { from: "1-1", to: "1-1" })], ask: "", note: "", warn: "", by: "", at: "", length: 0, stale: false };
   const l = { ...startLook(1), make: "cards" as const }, f = pages(v, b, layout(v), "", l, {}, { scenes: { "1-0": { file: "assets/film1.mp4", moves: [0, 1] } }, face: "" }).files, root = f["index.html"];
   assert.equal(root.match(/assets\/film1\.mp4/g)!.length, 1); assert.ok(root.indexOf('id="film1"') < root.indexOf('id="s1"')); assert.ok(f["s1.html"].includes("Monday") && !f["s1.html"].includes("<svg")); assert.ok(f["s2.html"].includes("<svg")); assert.ok(f["captions.html"].includes("f-film"));
+});
+const { FULL, changeOne, dress, fullCast, jobOf, JOBS, tradeOf } = await import("../src/cast.ts");
+test("a person looks like the job the script gives, and only that person", () => {
+  const t = "Sorry, we booked another photographer yesterday. Let's say this is Rohan, a wedding photographer who edits albums. So he reached Meera, number 31. Priya runs a small bakery. Amit booked a photographer. Dr Rao is a dentist.";
+  assert.equal(jobOf("rohan", t), "photographer"); assert.equal(jobOf("priya", t), "cook"); for (const n of ["meera", "amit"]) assert.equal(jobOf(n, t), "", n); assert.equal(jobOf("new bride", ""), "bride"); assert.equal(jobOf("friend of bride", ""), ""); assert.equal(jobOf("a.b(", t), "");
+  const c = plainCast(brand(1, "agency"), b), who = whoPlays([{ name: "rohan", woman: false }, { name: "meera", woman: true }], c, t); assert.equal(who.rohan.job, "photographer"); assert.ok((lookFor(who.rohan) as any).extra.includes("camera")); assert.equal(who.meera.job, undefined);
+  const l = [words("Rohan is a wedding photographer today and he smiles", 1, "1-0")], [shot] = shotsOf(scene([row("1-0", "Rohan: happy")]), l, 1, 4, who, c, b, 1, () => 0); assert.equal(shot.place, "studio"); assert.equal(shot.people[0].keys[0].prop, "camera");
+  const other = shotsOf(scene([row("1-0", "Rohan: happy", "camera")]), l, 1, 4, who, { ...c, world: "fold" }, b, 1, () => 0)[0]; assert.equal(other.place, "office"); assert.equal(other.people[0].keys[0].prop, undefined);
+});
+test("the cast named in a script keeps its own clothes", () => {
+  const c = plainCast(brand(1, "agency"), b); c.people[1].name = "Rakesh"; assert.equal(whoPlays([{ name: "rakesh", woman: false }], c, "Rakesh, a photographer, was happy.").rakesh, c.people[1]);
+});
+test("every business gets a full cast of its own: men, women, an owner, trouble and helpers of the trade", () => {
+  for (const [i, t] of ["bakery and cakes", "laptop repair shop", "dental clinic", "marketing agency", "handmade soap", "wedding photography", "coaching classes", ""].entries()) {
+    const c = plainCast(brand(i + 1, t), b), p: any[] = c.people; assert.equal(p.length, FULL, t); assert.equal(new Set(p.map((m) => m.name)).size, FULL, t); assert.equal(new Set(p.map((m) => JSON.stringify(lookFor(m)))).size, FULL, t);
+    for (const part of ["brand", "owner", "trouble", "customer"]) assert.equal(p.filter((m) => m.part === part).length, 1, `${t} ${part}`); assert.ok(p.filter((m) => m.woman).length >= 3, t); assert.ok(p.filter((m) => m.part === "helper" && m.woman).length >= 2 && p.filter((m) => m.part === "helper" && !m.woman).length >= 2, t);
+    const job = tradeOf(brand(i + 1, t)); if (job) assert.ok(p.filter((m) => m.job === job && m.wear === JOBS[job].wear).length >= 2, `${t} has staff`); assert.deepEqual(fixCast(c).people, p, "it survives saving");
+  }
+  assert.equal(tradeOf(brand(1, "bakery and cakes")), "cook"); assert.equal(tradeOf(brand(1, "marketing agency")), "");
+});
+test("an old cast is filled up without touching who is there, and one person can be changed by hand", () => {
+  const old = plainCast(brand(3, "agency"), b); old.people = old.people.slice(0, 4); const c = fullCast(old, brand(3, "agency")); assert.deepEqual(c.people.slice(0, 4), old.people); assert.equal(c.people.length, FULL); assert.deepEqual(fullCast(c, brand(3, "agency")), c);
+  const n = changeOne(c, 0, { name: "DBS", glasses: "round", hair: "nonsense", skin: "#112233" }); assert.equal(n.people[0].name, "DBS"); assert.equal(n.people[0].glasses, "round"); assert.equal(n.people[0].hair, "crop"); assert.deepEqual(n.people.slice(1), c.people.slice(1)); assert.throws(() => changeOne(c, 20, {}), /not there/);
 });

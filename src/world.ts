@@ -44,17 +44,27 @@ const TRADES: [RegExp, string][] = [
   [/software|\bapps?\b|\bsaas\b|web ?site|hosting|\bcloud\b|cyber|\bit services\b/gi, "parts1 parts0 parts2"],
   [/repair|service cent(er|re)|solar|electric|machine|motor|\bcars?\b|\bbikes?\b|garage|industrial|engineer|factory/gi, "parts2 parts1 parts0"],
   [/\bgym\b|fitness|\bsports?\b|workout/gi, "parts2 wood2 toy1"],
-  [/marketing|agency|creator|influencer|\bvideos?\b|branding/gi, "toy0 toy1 toy2"],
+  [/marketing|agency|creator|influencer|\bvideos?\b|branding/gi, "toy0 toy1 toy2 fold1 stitch0"],
 ];
 /** The file that builds the people, the places and the light of a world. */
 export const builderOf = (w: World) => (w.id === "toy" ? ["toy", "vinyl", "clay"][w.kind] : w.id);
 /** A brand only gets a world whose people can really be built. */
 export const ready = (w: World) => existsSync(path.join(ROOT, "characters", "worlds", `${builderOf(w)}.py`));
 const read = (s: string): World => ({ id: s.slice(0, -1), kind: Number(s.slice(-1)) }), key = (w: World) => `${w.id}${w.kind}`, ALL = Object.keys(WORLDS).flatMap((id) => [0, 1, 2].map((k) => `${id}${k}`));
+/** How a world feels, so the screen can say why it fits. */
+const FEEL: Record<string, string> = { toy: "Friendly and clear, good for explaining a service", fold: "Light and handmade, good for things that are planned, packed or sent", grown: "Fresh and natural", stitch: "Soft and caring", wood: "Warm, traditional and trusted", glass: "Fine and precious", parts: "Technical and exact" };
+const hits = (t: string | undefined, r: RegExp) => String(t ?? "").match(r)?.length ?? 0;
+/** The trades a brand belongs to, the clearest first. */
+const tradesOf = (p: any) => TRADES.map(([r, w], i) => ({ r, w: w.split(" "), i, n: Math.min(1, hits(p.name, r)) * 5 + Math.min(2, hits(p.niche, r)) * 3 + Math.min(4, hits(p.offers, r)) })).filter((x) => x.n).sort((a, b) => b.n - a.n || a.i - b.i);
+/** The worlds that suit this business, the best first, each with the word in its description that says so. */
+export function suited(p: any): { id: string; kind: number; why: string }[] {
+  const out: { id: string; kind: number; why: string }[] = [];
+  for (const t of tradesOf(p).slice(0, 2)) for (const x of t.w.map(read)) { if (out.some((y) => y.id === x.id) || !ready(x) || out.length > 2) continue; const word = (`${p.niche ?? ""} ${p.offers ?? ""} ${p.name ?? ""}`.match(t.r)?.[0] ?? "").toLowerCase(); out.push({ ...x, why: `${FEEL[x.id]}. Suits ${word || "your trade"}.` }); }
+  return out;
+}
 /** The best free world for this brand: one that suits what it sells, and that no other brand has. */
 export function pickWorld(p: { id?: number; name?: string; niche?: string; offers?: string }, others: World[], can = ready): World {
-  const hits = (t: string | undefined, r: RegExp) => String(t ?? "").match(r)?.length ?? 0;
-  const fits = TRADES.map(([r, w], i) => ({ w: w.split(" "), i, n: Math.min(1, hits(p.name, r)) * 5 + Math.min(2, hits(p.niche, r)) * 3 + Math.min(4, hits(p.offers, r)) })).filter((x) => x.n).sort((a, b) => b.n - a.n || a.i - b.i);
+  const fits = tradesOf(p);
   const taken = new Set(others.map(key)), worlds = new Set(others.map((x) => x.id)), good = (l: string[]) => l.filter((x) => can(read(x))), wanted = good(fits.slice(0, 2).flatMap((x) => x.w)), n = Number(p.id) || 1, rest = good(ALL.map((_, i) => ALL[(i * 4 + n * 5) % ALL.length]));
   const best = good(fits[0]?.w ?? []).find((x) => !worlds.has(read(x).id)) ?? wanted.find((x) => !taken.has(x)) ?? rest.find((x) => !worlds.has(read(x).id)) ?? rest.find((x) => !taken.has(x)) ?? wanted[0] ?? rest[0];
   return read(best);
@@ -74,6 +84,6 @@ export function saveWorld(id: number, w: any): World { const x = ok(w); if (!x) 
 export function keepWorld(p: any): World { const w = worldOf(p), row = rowOf(Number(p.id)); return row && !row.world ? saveWorld(Number(p.id), w) : w; }
 /** For the picker: every world, which one is on, and which brand already uses it. */
 export function worldsForScreen(p: any) {
-  const now = worldOf(p), used = othersOf(Number(p.id));
-  return Object.entries(WORLDS).map(([id, w]) => ({ id, name: w.name, line: w.line, on: id === now.id, kinds: w.kinds.map((name, kind) => ({ kind, name, on: id === now.id && kind === now.kind, by: used.find((x) => x.world.id === id && x.world.kind === kind)?.name ?? "" })).filter((k) => ready({ id, kind: k.kind })) })).filter((w) => w.kinds.length);
+  const now = worldOf(p), used = othersOf(Number(p.id)), fit = suited(rowOf(Number(p.id)) ?? p), place = (id: string) => { const i = fit.findIndex((x) => x.id === id); return i < 0 ? 9 : i; };
+  return Object.entries(WORLDS).map(([id, w]) => ({ id, name: w.name, line: w.line, on: id === now.id, why: fit.find((x) => x.id === id)?.why ?? "", best: place(id) === 0, start: fit.find((x) => x.id === id)?.kind ?? 0, kinds: w.kinds.map((name, kind) => ({ kind, name, on: id === now.id && kind === now.kind, by: used.find((x) => x.world.id === id && x.world.kind === kind)?.name ?? "" })).filter((k) => ready({ id, kind: k.kind })) })).filter((w) => w.kinds.length).sort((a, b) => place(a.id) - place(b.id));
 }

@@ -19,8 +19,8 @@ import { FONTS, KINDS, art, baseCss, captionCss, ending, esc, ground as floor, h
 import { ACTS } from "./acts.ts";
 import { likeScript } from "./spell.ts";
 import { FACES, PLACES, castOf, person, whoIs } from "./people.ts";
-import { castOfBrand, type Cast } from "./cast.ts";
-import { PER_SECOND, canFilm, faceFor, filmShots, levelsOf, makeCast, movesOf, playersOf, shotsOf, speechIn } from "./film.ts";
+import { castOfBrand, castText, type Cast } from "./cast.ts";
+import { PER_SECOND, canFilm, readyCast, faceFor, filmShots, levelsOf, movesOf, playersOf, shotsOf, speechIn } from "./film.ts";
 import { ICON_NAMES } from "./icons.ts";
 import { skinOf } from "./skins.ts";
 import { LOOKS, chosenLook, drawOf, lookFile, lookPhoto, lookFor, lookMade, looksOf, withRecipe } from "./looks.ts";
@@ -199,6 +199,8 @@ Everything on screen is written like a normal sentence, never in capitals. hook_
 ${photos.length ? `Pictures of the client:\n${photos.join("\n")}\n` : ""}`;
 const silentIn = (v: Pick<Video, "clips">) => v.clips.filter((c) => !c.voice && !c.lines.length).map((c) => c.id);
 async function aiPlan(v: Video, p: any, l: Learned, reel: any, how: string, style?: StyleKey) {
+  // The style and the cast are chosen before the scenes, so the scenes can use them. When that fails, filming tries again and says why.
+  if (!style && voiceOf(v) && drawOf(reel) !== "motion") await readyCast(p, brandOf(p)).catch(() => null);
   const ad = !!adOf(reel), people = drawOf(reel) !== "motion", kit = !!style || lookFor(p, reel).make === "cards", ownPics = kit ? (await folder(p)).items.filter((x) => x.type === "photo" && /\.(png|jpe?g|webp)$/i.test(x.path)).sort((a, b) => b.at - a.at).slice(0, 80).map((x) => x.path) : [], filmed = !voiceOf(v) || v.clips.length > 1;
   const system = `You are the editor of one vertical Reel. You get the lines that were really said in the filmed clips, each with an id, and the script. You decide what the finished video keeps.
 
@@ -210,7 +212,7 @@ cover: the number of a clip without speech to show over this line while the voic
 ${voiceOf(v) ? `${voiceOf(v)!.voice!.api === "own" ? "The person recorded their own voice for this video. Call it their voice, never an AI voice." : "This video has an AI voice that reads the script."} Keep every voice line, in order, with its text unchanged. The other clips are only pictures without sound: give every line a cover when there are clips, change the picture about every 2 to 4 seconds, and choose by file name, by what is said in the clip and by the script's shots. You cannot see the clips, so do not claim you did.
 ${!kit && v.clips.some((c) => c.voice?.cast) ? PEOPLE : ""}` : ""}hook: words on screen from the first frame. At most 7 words, readable in 2 seconds, true to the video.
 hook_until: the id of the last line it stays on screen for. Use the edit plan; without one, about the first 3 seconds.
-${style ? BOARD(style, ownPics) : kit ? KIT((castOfBrand(p)?.people ?? []).map((m) => `${m.name}${m.woman ? " (woman)" : ""}, ${m.role}`).join("; "), ownPics, filmed, people) : `${DRAW}\nmood: always neutral. person: hidden when full is true, otherwise full. act: none. place: none. photo: empty. icon: none. hook_icons: empty.`}
+${style ? BOARD(style, ownPics) : kit ? KIT(castText(p), ownPics, filmed, people) : `${DRAW}\nmood: always neutral. person: hidden when full is true, otherwise full. act: none. place: none. photo: empty. icon: none. hook_icons: empty.`}
 ${voiceOf(v) && v.clips.length < 2 ? "There are no filmed clips: every line needs a scene, and the scenes are the whole video.\n" : style ? "" : kit ? "Lines without a scene show the clip full screen. Give about two thirds of the lines a scene, most of them with the person still in view.\n" : "Filmed clips come first: use a scene only where it shows something the clip cannot, about one third of the video. Lines without a scene show the clip.\n"}ask: the words on the closing card, ${adOf(reel) ? "the ask of this ad in at most 8 words, the same as its button" : "from the profile"}.
 note: 1 or 2 plain sentences in simple English for the person: what you cut or moved and why. Say so if an important line of the script was not filmed. Never write [ADD] in the note.
 
@@ -369,7 +371,7 @@ async function filmed(id: number, v: Video, b: Brand, l: Look, p: any, L: Return
   const none: Filmed = { scenes: {}, face: "" }, list = l.make === "cards" ? scenesIn(v, L, l) : [], mine = list.filter((y) => y.x.kind === "people" && y.person === "hidden"); v.people = ""; if (!mine.length) return none;
   let c = castOfBrand({ id: p.id }); if (c?.off) return none;
   if (!canFilm()) { v.people = "The people are drawn, because the 3D characters need Blender. It is free, from blender.org."; return none; }
-  if (!c) { say("Making the characters of your brand"); c = await makeCast(p, b); }
+  c = (await readyCast(p, b, say))!;
   const dir = dirOf(id), levels = new Map<number, number[]>(); for (const k of L.pieces) if (!levels.has(k.clip.id)) levels.set(k.clip.id, await levelsOf(path.join(dir, k.clip.file)));
   const starts: number[] = []; let at = 0; for (const k of L.pieces) { starts.push(at); at += k.e - k.s; }
   const loud = (t: number) => { let i = starts.findLastIndex((s) => t >= s); if (i < 0) i = 0; const k = L.pieces[i]; return levels.get(k.clip.id)?.[Math.floor((k.s + t - starts[i]) * PER_SECOND)] ?? 0; };

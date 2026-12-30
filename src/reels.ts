@@ -4,6 +4,9 @@ import { BLANK } from "./cut.ts";
 import { aiOn } from "./ai.ts";
 import { learned, playbookOf, refFull, skillsOf, performOf } from "./learn.ts";
 import { better } from "./perform.ts";
+import { castText } from "./cast.ts";
+import { brandOf } from "./brand.ts";
+import { canFilm, readyCast } from "./film.ts";
 import * as write from "./write.ts";
 import { type Clip, forScreen, videoOf, voiceStart } from "./video.ts";
 import type { Shots, Viral } from "./write.ts";
@@ -105,7 +108,11 @@ export async function doStep(id: number, step: Step, how = "") {
   const keep = <T>(v: T) => { if (one("SELECT script FROM reels WHERE id=?", id)?.script !== reel.script) throw new Error("The script changed while this was being made. Press it again."); return v; };
   if (step === "script") patch("reels", id, { mine: 0 });
   if (step === "script" && reel.ad) { const r = keep(await write.writeAd(p, l, reel)); save(id, r.script); keepCopy(id, r); }
-  else if (step === "script") save(id, keep(await write.writeScript(p, l, { ...reel, script: "" })));
+  else if (step === "script") {
+    // A 3D story is written for the people of the brand, so they are there first.
+    const people = (reel.way || p.way) === "voice" && drawOf(reel) !== "motion" && canFilm(), cast = people ? await readyCast(p, brandOf(p)).catch(() => null) : null;
+    save(id, keep(await write.writeScript(p, l, { ...reel, script: "", people: people && !cast?.off ? castText(p) : "" })));
+  }
   else if (step === "change") save(id, keep(await write.writeScript(p, l, reel, how)));
   else if (step === "check") { const v = await write.viralCheck(p, l, reel); patch("reels", id, { viral: JSON.stringify(keep(v)) }); }
   else if (step === "fix") {

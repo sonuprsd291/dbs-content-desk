@@ -32,6 +32,7 @@ def act(o,t,st,shot):
     bl=max([0]+[max(0,1-abs(t-b)/.085) for b in o["blinks"]]); see=(.045,-.035) if down else (.018*face_/10,0) if face_ else (0,0); see=(see[0]+.012*math.sin(t*.9+o["seed"]),see[1])
     op=say if soon else {"happy":.42,"shocked":.6}.get(now["face"],0)*k; face(c,P,look,op,bl if now["face"]!="shocked" or dt>.6 else 0,see,mz=-.245 if look.get("beard","none") in("moustache","both") else None)
     sx,sy,sz=c.sh; put=lambda v:V((v[0]*(sx/.45 if c.thing else 1)+(math.copysign(max(0,sx-.45),v[0]) if c.thing else 0),v[1],v[2]-(.42 if c.thing else 0))); arm(c,(-sx,sy,sz),put(wl),-1,c.M,c.r); hand=arm(c,(sx,sy,sz),put(wr),1,c.M,c.r)
+    for h in getattr(c,"hung",[]): h.hide_render=held=="camera" and not call
     if held and (first or held==had or dt>.05):
         s,rot=HOLD.get(held,(1.18,(-8,6,-8))); pop=1 if first or held==had else max(.05,back((dt-.05)/.3)); at=hand+V((-.05,-.30,.26)) if not two else V((.18,-1.2,1.47)) if not c.thing else V((.34,-1.0,.62))
         if call: at=hand+V((.02,-.04,.24)); rot=(0,12,70); s=1

@@ -2,10 +2,10 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
-import { castOfBrand, lookFor, picName, PICS, saveCast, styleOf, suggestCast, whoPlays, type Cast, type Member } from "./cast.ts";
+import { FULL, castOfBrand, changeOne, fullCast, JOBS, lookFor, picName, PICS, saveCast, styleOf, suggestCast, whoPlays, type Cast, type Member } from "./cast.ts";
 import { builderOf, saveWorld } from "./world.ts";
 import { DATA, ROOT } from "./db.ts";
 import { darkOf, mix, type Brand } from "./design.ts";
@@ -27,7 +27,9 @@ export type Shot = { world: string; kind: number; pal: string[]; mood: string; s
 /** How loud the voice is at a moment of the video, 0 to 1. */
 export type Loud = (t: number) => number;
 
-const PROP: Record<string, string> = { phone: "phone", missed: "phone", chat: "chat", ring: "ring", mail: "mail", form: "form", doc: "paper", report: "report", lock: "lock", key: "key", home: "house", shop: "shop", laptop: "laptop", web: "laptop", ad: "laptop", target: "laptop", up: "chart", bars: "chart", down: "chart", rupee: "money", money: "money", wallet: "money", coin: "money", clock: "clock", calendar: "clock", star: "star", review: "star", megaphone: "mega", magnet: "laptop", box: "gift", cart: "gift", bag: "gift", gift: "gift", tea: "cup", cup: "cup" };
+const PROP: Record<string, string> = { phone: "phone", missed: "phone", chat: "chat", ring: "ring", mail: "mail", form: "form", doc: "paper", report: "report", lock: "lock", key: "key", home: "house", shop: "shop", laptop: "laptop", web: "laptop", ad: "laptop", target: "laptop", up: "chart", bars: "chart", down: "chart", rupee: "money", money: "money", wallet: "money", coin: "money", clock: "clock", calendar: "clock", star: "star", review: "star", megaphone: "mega", magnet: "laptop", box: "gift", cart: "gift", bag: "gift", gift: "gift", tea: "cup", cup: "cup", camera: "camera" };
+/** Things that only the toy studio can draw so far. The other worlds would leave the hand empty. */
+const TOYS = ["camera", "pan", "spanner", "scissors"];
 const letters = (t: string): string[] => t.toLowerCase().match(/[\p{L}\p{N}\p{M}']+/gu) ?? [];
 /** From where to where these words are said. Only what a person says about itself is speech; the rest is told about it. */
 export function spokenPart(text: string, lines: Said[]): [number, number] | null {
@@ -43,27 +45,32 @@ export function spokenPart(text: string, lines: Said[]): [number, number] | null
 export const speechIn = (x: Scene, lines: Said[]) => x.rows.flatMap((y) => { const p = y.text ? spokenPart(y.text, lines) : null; return p ? [p] : []; });
 /** The world of a brand: who builds the characters, the set and the light, in which cut, and with which colours. */
 const setOf = (c: Cast, b: Brand) => ({ world: c.world, kind: c.kind, pal: [b.main, b.accent || mix(b.main, "#FFFFFF", 0.5), darkOf(b)], style: styleOf(c) });
+/** What someone with a job has in the hand in the portrait. */
+const propOf = (m: Member, c: Cast) => { const t = JOBS[m.job ?? ""]?.tool ?? ""; return builderOf({ id: c.world, kind: c.kind }) === "toy" || !TOYS.includes(t) ? t : ""; };
 /** Turns one planned scene into one or more shots. Two people on the phone are filmed apart, each in the own place. */
 export function shotsOf(x: Scene, lines: Said[], s: number, e: number, plays: Record<string, Member>, c: Cast, b: Brand, seed: number, loud: Loud): Shot[] {
   const len = e - s, at = (ref: string, i: number) => n3(Math.min(Math.max(0, len - 0.6), (moment(lines, ref, s) ?? 0) + (ref.includes(":") ? 0 : i * 0.12))), heard = lines.map((y) => y.text).join(" ");
   const all = x.rows.flatMap((y, i) => { const w = whoIs(y.value); return w && plays[w.name] ? [{ ...w, text: y.text, icon: y.icon ?? "", t: i ? at(y.line, i) : 0 }] : []; }).sort((p, q) => p.t - q.t), names = [...new Set(all.map((y) => y.name))].slice(0, 2), rows = all.filter((y) => names.includes(y.name)); if (!rows.length) return [];
+  const studio = builderOf({ id: c.world, kind: c.kind }) === "toy", toolOf = (n: string) => { const t = JOBS[plays[n].job ?? ""]?.tool ?? ""; return studio || !TOYS.includes(t) ? t : ""; };
+  /** Someone with a job works where that job is done. At home and on the street nothing changes. */
+  const spot = (n: string, want: string) => { const at = JOBS[plays[n].job ?? ""]?.set; return at && ["office", "shop", "workshop"].includes(want) && (studio || at !== "studio") ? at : want; };
   const calls = (i: string) => ["phone", "ring", "missed", "form"].includes(i), apart = names.length > 1 && rows.some((y) => calls(y.icon)) && new Set(names.map((n) => plays[n].place)).size > 1;
   const speech = rows.map((y) => spokenPart(y.text, lines));
   const keysOf = (name: string, from: number, until: number): Key[] => {
-    let prop = "", keys: Key[] = [];
-    rows.forEach((y, i) => { if (y.name !== name || y.t >= until) return; let p = PROP[y.icon] ?? ""; if (p === "house" && /kitchen/i.test(heard)) p = "kitchen"; if (p === "paper" && /notebook|diary|\bbook\b/i.test(heard)) p = "book"; if (p === "lock" && ["phone", "ring", "chat"].includes(prop)) p = "lockphone"; if (p) prop = p; else p = prop === "ring" ? "phone" : prop;
+    let prop = toolOf(name), keys: Key[] = [];
+    rows.forEach((y, i) => { if (y.name !== name || y.t >= until) return; let p = PROP[y.icon] ?? ""; if (!studio && TOYS.includes(p)) p = ""; if (p === "house" && /kitchen/i.test(heard)) p = "kitchen"; if (p === "paper" && /notebook|diary|\bbook\b/i.test(heard)) p = "book"; if (p === "lock" && ["phone", "ring", "chat"].includes(prop)) p = "lockphone"; if (p) prop = p; else p = prop === "ring" ? "phone" : prop;
       const call = calls(y.icon) && y.icon !== "ring" && (apart || !!speech[i] || (/\bcall(s|ed|ing)?\b/i.test(heard) && y.icon === "phone")); keys.push({ t: n3(Math.max(0, y.t - from)), face: y.face, ...(p ? { prop: call ? "phone" : p } : {}), ...(call ? { call: true } : {}) }); });
     return keys.filter((k, i) => i === keys.length - 1 || keys[i + 1].t > k.t); };
   const talkOf = (name: string, from: number, n: number) => { const parts = rows.flatMap((y, i) => (y.name === name && speech[i] ? [speech[i]!] : [])); if (!parts.length) return []; return Array.from({ length: n }, (_, f) => { const t = s + from + f / RATE; return parts.some(([p, q]) => t >= p - 0.04 && t <= q + 0.02) ? Math.round(Math.min(1, Math.max(0, loud(t))) * 50) / 50 : 0; }); };
   const wall = (m: Member) => (x.mood === "problem" ? mix(m.wall, "#26356B", 0.2) : x.mood === "answer" ? mix(m.wall, "#FFF3D0", 0.22) : m.wall);
-  const shot = (who: string[], from: number, until: number, place: string, cuts: Shot["cuts"], k: number): Shot => { const n = Math.max(6, Math.round((until - from) * RATE) + 1); return { ...setOf(c, b), mood: x.mood ?? "neutral", seed: seed + k, n, place, wall: wall(plays[who[0]]), accent: b.main, wood: [c.wood, c.wood2], goods: c.goods, cuts, people: who.map((w) => ({ look: lookFor(plays[w]), keys: keysOf(w, from, until), talk: talkOf(w, from, n) })) }; };
+  const shot = (who: string[], from: number, until: number, place: string, cuts: Shot["cuts"], k: number): Shot => { const n = Math.max(6, Math.round((until - from) * RATE) + 1); return { ...setOf(c, b), mood: x.mood ?? "neutral", seed: seed + k, n, place, wall: wall(plays[who[0]]), accent: b.main, wood: [c.wood, c.wood2], goods: JOBS[plays[who[0]].job ?? ""]?.goods ?? c.goods, cuts, people: who.map((w) => ({ look: lookFor(plays[w]), keys: keysOf(w, from, until), talk: talkOf(w, from, n) })) }; };
   /** A look closer when something changes, and never the same picture for much more than two seconds. */
   const cutsFor = (moments: { t: number; who: number }[], n: number, wide: number): Shot["cuts"] => { const out: Shot["cuts"] = [{ t: 0, who: wide, near: false }]; for (const m of moments) { const l = out.at(-1)!; if (m.t - l.t < 0.7 || n - m.t < 0.5) continue; out.push({ ...m, near: m.who !== l.who || !l.near }); } const l = out.at(-1)!; if (n - l.t > 2.8) out.push({ t: n3(l.t + (n - l.t) * 0.52), who: wide < 0 && l.who >= 0 ? -1 : Math.max(0, l.who), near: wide < 0 ? l.who < 0 : !l.near }); return out; };
   if (apart) {
     const parts: { name: string; from: number; until: number }[] = []; for (const y of rows) { const l = parts.at(-1); if (l?.name === y.name) continue; if (l && y.t - l.from < 0.5) { l.name = y.name; continue; } if (l) l.until = y.t; parts.push({ name: y.name, from: y.t, until: len }); }
-    return parts.map((q, k) => shot([q.name], q.from, q.until, plays[q.name].place, cutsFor(rows.filter((y) => y.name === q.name && y.t > q.from).map((y) => ({ t: n3(y.t - q.from), who: 0 })), q.until - q.from, 0).map((z, i) => (k && !i ? { ...z, near: true } : z)), k));
+    return parts.map((q, k) => shot([q.name], q.from, q.until, spot(q.name, plays[q.name].place), cutsFor(rows.filter((y) => y.name === q.name && y.t > q.from).map((y) => ({ t: n3(y.t - q.from), who: 0 })), q.until - q.from, 0).map((z, i) => (k && !i ? { ...z, near: true } : z)), k));
   }
-  const place = x.place && x.place !== "none" ? x.place : plays[names[0]].place;
+  const place = spot(names[0], x.place && x.place !== "none" ? x.place : plays[names[0]].place);
   return [shot(names, 0, len, place, cutsFor(rows.slice(1).map((y) => ({ t: y.t, who: names.indexOf(y.name) })), len, names.length > 1 ? -1 : 0), 0)];
 }
 
@@ -130,16 +137,29 @@ export async function makeCast(p: any, b: Brand, wish = "", given?: Cast) {
   if (!BLENDER) throw new Error("The 3D characters need Blender, a free program from blender.org. Install it and open the app again.");
   const c = saveCast(p.id, given ?? (await suggestCast(p, b, wish)), given ? given.by ?? "You" : "Claude"); await drawCast(p, b); return c;
 }
+/** A brand is ready for a story when its style is chosen and its cast is full. The app sees to it by itself. */
+export async function readyCast(p: any, b: Brand, say: (t: string) => void = () => {}): Promise<Cast | null> {
+  const c = castOfBrand({ id: p.id }); if (c?.off || (c && c.people.length >= FULL) || !BLENDER) return c;
+  if (!c) { say("Making the characters of your brand"); return makeCast(p, b); }
+  say("Adding helpers to your characters"); await editCast(p, b, { fill: true }); return castOfBrand({ id: p.id });
+}
+/** Fills the cast with helpers, or changes one person. Both are drawn on this computer, for free. */
+export async function editCast(p: any, b: Brand, x: { fill?: boolean; i?: number; to?: any }) {
+  const c = castOfBrand({ id: p.id }); if (!c) throw new Error("Make the characters first."); const next = x.fill ? fullCast(c, p) : changeOne(c, x.i!, x.to), saved = saveCast(p.id, next, c.by ?? "You");
+  // Whoever did not change keeps the picture.
+  for (const [i, m] of saved.people.entries()) { const old = path.join(PICS, picName(p.id, i, c)); if (c.people[i] && JSON.stringify(lookFor(m)) === JSON.stringify(lookFor(c.people[i])) && existsSync(old)) await copyFile(old, path.join(PICS, picName(p.id, i, saved))); }
+  await drawCast(p, b);
+}
 /** Moves a brand into another world. Its people keep their names, roles and faces, and only their pictures are made again, so it costs nothing. */
 export async function moveTo(p: any, b: Brand, w: any) {
   const now = saveWorld(p.id, w), c = castOfBrand({ id: p.id }); if (!c) return; saveCast(p.id, { ...c, world: now.id, kind: now.kind }, c.by ?? "You"); await drawCast(p, b);
 }
 export async function drawCast(p: any, b: Brand) {
-  const c = castOfBrand({ id: p.id }); if (!c || !BLENDER) return; await mkdir(PICS, { recursive: true }); const jobs = c.people.map((m, i) => ({ still: 1, fit: "whole", ...setOf(c, b), accent: b.main, wall: m.wall, w: 600, h: 750, people: [{ look: lookFor(m), face_: i === 3 ? "calm" : "happy" }], out: path.join(PICS, picName(p.id, i, c)) })).filter((j) => !existsSync(j.out)); if (jobs.length) await blender(jobs, () => {});
+  const c = castOfBrand({ id: p.id }); if (!c || !BLENDER) return; await mkdir(PICS, { recursive: true }); const jobs = c.people.map((m, i) => ({ still: 1, fit: "whole", ...setOf(c, b), accent: b.main, wall: m.wall, w: 600, h: 750, people: [{ look: lookFor(m), face_: m.part === "trouble" ? "calm" : "happy", prop: propOf(m, c) }], out: path.join(PICS, picName(p.id, i, c)) })).filter((j) => !existsSync(j.out)); if (jobs.length) await blender(jobs, () => {});
   for (const f of await readdir(PICS)) if (f.startsWith(`${p.id}-`) && f.endsWith(".png") && !c.people.some((_, i) => f === picName(p.id, i, c))) await rm(path.join(PICS, f), { force: true });
 }
 /** The people of a video, each played by one character of the brand. */
-export const playersOf = (v: { scenes: Scene[] }, c: Cast) => { const seen = new Map<string, { name: string; woman: boolean }>(); for (const x of v.scenes) if (x.kind === "people" && !x.off) for (const y of x.rows) { const w = whoIs(y.value); if (w && !seen.has(w.name)) seen.set(w.name, w); } return whoPlays([...seen.values()], c); };
+export const playersOf = (v: { scenes: Scene[]; items?: { text: string }[] }, c: Cast) => { const seen = new Map<string, { name: string; woman: boolean }>(); for (const x of v.scenes) if (x.kind === "people" && !x.off) for (const y of x.rows) { const w = whoIs(y.value); if (w && !seen.has(w.name)) seen.set(w.name, w); } return whoPlays([...seen.values()], c, (v.items ?? []).map((y) => y.text).join(" ")); };
 /** The moments in a scene at which the picture changes: the camera starts a new slow move at each. */
 export const movesOf = (shots: Shot[]) => { let at = 0; return shots.flatMap((s) => { const out = s.cuts.map((c) => n3(at + c.t)); at += (s.n - 1) / RATE; return out; }); };
 /** How loud the voice is, for each picture of the film, compared with the loud parts of the same clip. */

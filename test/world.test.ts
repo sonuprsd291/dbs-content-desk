@@ -58,3 +58,8 @@ for (const world of Object.keys(WORLDS)) test(`${world}: every scene can be draw
 test("every world has its own letters, corners, cuts and arrangement", () => {
   const all = [...Object.keys(WORLDS).map((world) => [world, 0]), ["toy", 1], ["toy", 2]].map(([world, kind]) => skinOf({ ...startLook(1), type: "weights", world, kind } as any)); for (const f of [(k: any) => k.type.css, (k: any) => k.cards, (k: any) => k.joins[0]("#a").join(""), (k: any) => String(k.ways[0]("#a", 0, 0, 1)), (k: any) => String(k.row("#a", 0, 0))]) assert.equal(new Set(all.map(f)).size, all.length);
 });
+test("the style screen puts what suits the business first and says why", async () => {
+  const { suited } = await import("../src/world.ts"), id = Number(insert("profiles", { workspace_id: 1, name: "M", niche: "Marketing agency for shops", kind: "business", color: "#0A7F5A", language: "english", token: "mk" }));
+  const s = worldsForScreen({ id }); assert.deepEqual(s.slice(0, 3).map((w) => w.id), ["toy", "fold", "stitch"]); assert.deepEqual(s.filter((w) => w.best).map((w) => w.id), ["toy"]); assert.match(s[0].why, /marketing/); assert.equal(s.filter((w) => !w.why).length, 4);
+  assert.equal(suited({ niche: "Dental clinic" })[0].id, "stitch"); assert.equal(suited({ niche: "Laptop repair" })[0].id, "parts"); assert.deepEqual(suited({ niche: "" }), []);
+});

@@ -261,7 +261,7 @@ ${LAYOUT}
 ${STORY}
 Where the format, the main reference or the playbook would break this story, the story wins. Work in the order of the viral formula. Use what the playbook says about opening, storytelling, visuals, sound and editing. Copy how the main reference is built, never what it says.
 ${HONEST}\n${DATA_NOTE}`;
-  const user = `${about(p)}\n${lessonText(l)}\n<reel page="${reel.page || p.name}">\nTopic: ${reel.topic}\nNotes from the person: ${reel.notes || "none"}\n</reel>`;
+  const user = `${about(p)}\n${lessonText(l)}\n<reel page="${reel.page || p.name}">\nTopic: ${reel.topic}\nNotes from the person: ${reel.notes || "none"}\n</reel>${reel.people ? `\n<cast>\n${reel.people}\n</cast>\nThis Reel is filmed with these characters of the brand. First plan which of them the story needs: usually the owner, the one who causes the trouble, and one or two others, men and women. Use their names, and let everyone do what they are there for. Someone else may come in when the story needs another trade: say the job the first time, for example "Rohan, a wedding photographer".` : ""}`;
   return (await ask("script", p.id, system, user, ScriptOut)).script.trim();
 }
 /** Only the lines that change are written again. That costs less, and every other line is sure to stay as it is. */
