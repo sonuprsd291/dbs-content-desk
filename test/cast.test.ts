@@ -77,3 +77,11 @@ test("an old cast is filled up without touching who is there, and one person can
   const old = plainCast(brand(3, "agency"), b); old.people = old.people.slice(0, 4); const c = fullCast(old, brand(3, "agency")); assert.deepEqual(c.people.slice(0, 4), old.people); assert.equal(c.people.length, FULL); assert.deepEqual(fullCast(c, brand(3, "agency")), c);
   const n = changeOne(c, 0, { name: "DBS", glasses: "round", hair: "nonsense", skin: "#112233" }); assert.equal(n.people[0].name, "DBS"); assert.equal(n.people[0].glasses, "round"); assert.equal(n.people[0].hair, "crop"); assert.deepEqual(n.people.slice(1), c.people.slice(1)); assert.throws(() => changeOne(c, 20, {}), /not there/);
 });
+
+test("the person who sets up the brand is the first character, never an object", async () => {
+  const { withFace, plainCast, saveFace, faceOfBrand } = await import("../src/cast.ts"), { insert } = await import("../src/db.ts"), { propOf } = await import("../src/film.ts");
+  const b: any = { main: "#0A7F5A", accent: "#FFC83D", dark: "" }, c = plainCast({ id: 4, name: "W", niche: "Water bottles", offers: "" }, b); assert.notEqual(c.people[0].body, "person");
+  const her = withFace(c, { name: "Asha", woman: true }).people[0]; assert.deepEqual([her.name, her.body, her.woman, her.beard], ["Asha", "person", true, "none"]); assert.ok(["bun", "plait", "long", "wrap"].includes(her.hair)); assert.equal(withFace(c, null), c); assert.equal(c.people[0].name, "The face of the brand", "the old cast is left alone");
+  const id = Number(insert("profiles", { workspace_id: 1, name: "F", niche: "", kind: "service", color: "#0A7F5A", language: "english", token: "face" })); saveFace(id, { name: "  Asha ", woman: true }); assert.deepEqual(faceOfBrand(id), { name: "Asha", woman: true }); saveFace(id, { name: "" }); assert.equal(faceOfBrand(id), null);
+  const m: any = { ...her, job: "photographer" }; assert.deepEqual([0, 1].map((i) => propOf(m, { ...c, world: ["studio", "fold"][i], kind: 0 } as any)), ["camera", ""], "real things only where the world has them");
+});

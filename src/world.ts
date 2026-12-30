@@ -8,6 +8,7 @@ type Card = { name: string; line: string; idea: string; kinds: [string, string, 
 /** Every world, in plain words for the screen. "idea" tells Claude what the scenes look like. */
 export const WORLDS: Record<string, Card> = {
   toy: { name: "Toy studio", line: "Round 3D toys in a bright studio", idea: "Round, shining 3D toys in a bright studio. White cards with colour icons that pop and bounce.", kinds: ["Soft toys", "Vinyl", "Clay"], also: ["", "Shining vinyl figures and stickers that are slapped on, bold letters, hard shadows. Everything lands with a smack.", "Figures, cards and letters pressed from soft clay. Things squash, stretch and roll."] },
+  studio: { name: "Modern studio", line: "Lifelike 3D people in a clean, modern studio", idea: "Lifelike 3D people with natural proportions in a clean, bright studio in the brand's colour. White tiles that fit together, large calm letters. Things glide in and settle, nothing wobbles.", kinds: ["Bright studio", "Daylight", "Evening"], also: ["", "Lifelike 3D people in a warm, airy room with sunlight from a window. White tiles, large calm letters, soft shadows. Things glide in and settle.", "Lifelike 3D people in a dark studio with lamps and glowing colour. Bright tiles, large letters, deep shadows. Things glide in and settle."] },
   fold: { name: "Paper", line: "Everything is folded and cut from paper", idea: "Everything is folded and cut from paper and card: paper people, paper streets, notes with a folded corner, ribbons. Things unfold, flip and slide.", kinds: ["Carton", "Cut paper", "Origami"] },
   grown: { name: "Garden", line: "Everything grows: leaves, fruit and seeds", idea: "Everything grows: people of flowers, fruit and seeds, a stem that joins the points, leaves for cards. Things sprout and sway.", kinds: ["Flowers", "Fruit", "Seeds"] },
   stitch: { name: "Cloth", line: "Everything is sewn from cloth and thread", idea: "Everything is sewn: cloth dolls, stitched patches, buttons, a washing line with pegs. Things swing and settle softly.", kinds: ["Rag dolls", "Cushions", "Knitted"] },
@@ -28,17 +29,17 @@ const TRADES: [RegExp, string][] = [
   [/hotel|resort|salon|\bspa\b|parlou?r|make ?up|dermat/gi, "glass1 grown0 glass0"],
   [/carton|packag|packing|corrugat|\bbox(es)?\b|print(ing|er|ers|s)?\b|\bpaper/gi, "fold0 fold2 fold1"],
   [/station(e|a)ry|courier|deliver|logistic|shipping|travel|\btrips?\b|ticket|\btours?\b/gi, "fold1 fold2 toy1"],
-  [/\bbooks?\b|publish|\bevents?\b|account(s|ant|ing)|\btax|\bgst\b|financ|\bloans?\b|insur|legal|\blaw(yer)?s?\b|consult/gi, "fold2 fold1 wood2"],
+  [/\bbooks?\b|publish|\bevents?\b|account(s|ant|ing)|\btax|\bgst\b|financ|\bloans?\b|insur|legal|\blaw(yer)?s?\b|consult/gi, "studio1 fold2 fold1"],
   [/ayurved|herbal|natural|organic|skin ?care|\bsoaps?\b|beauty|cosmetic|\bhair\b|wellness|\byoga\b/gi, "grown0 grown2 stitch0"],
   [/fruit|juice|vegetable|dairy|\bmilk\b|\bfoods?\b|restaurant|caf[eé]|kitchen|\bcook|\bbak(e|ery|ing)|tiffin|snack|pickle/gi, "grown1 wood0 stitch1"],
   [/\bfarm|\bseeds?\b|\bgrains?\b|\btea\b|coffee|\bplants?\b|plant-based|nurser(y|ies)|garden|biodegrad|compost|\beco\b/gi, "grown2 grown1 fold0"],
-  [/doctor|clinic|hospital|\bdent(al|ist)|medic|pharma|physio/gi, "stitch1 grown0 fold2"],
+  [/doctor|clinic|hospital|\bdent(al|ist)|medic|pharma|physio/gi, "studio1 stitch1 fold2"],
   [/cloth|fashion|boutique|tailor|\bsar(ee|i)s?\b|kurt[ai]|garment|textile|fabric|embroider|hand ?made|handicraft/gi, "stitch0 stitch2 wood0"],
   [/\bbab(y|ies)\b|\bkids?\b|\btoys?\b|mattress|pillow|curtain|home decor|\bpets?\b/gi, "stitch1 stitch2 wood1"],
   [/\bwool|\bknit|winter wear|\byarn|carpet|\brugs?\b/gi, "stitch2 stitch0"],
-  [/school|coaching|tuition|teach|\bcourses?\b|academy|college|education/gi, "wood0 wood2 fold2"],
-  [/furniture|carpent|interior|\bbuild(er|ers|ing)\b|construct|real estate|property|architect|hardware|cement|\btiles?\b/gi, "wood2 wood1 fold2"],
-  [/\bngos?\b|charit|foundation|\btrust\b|donat|social work|empower|welfare|volunteer/gi, "wood1 stitch0 wood0"],
+  [/school|coaching|tuition|teach|\bcourses?\b|academy|college|education/gi, "studio1 wood0 fold2"],
+  [/furniture|carpent|interior|\bbuild(er|ers|ing)\b|construct|real estate|property|architect|hardware|cement|\btiles?\b/gi, "studio2 wood2 fold2"],
+  [/\bngos?\b|charit|foundation|\btrust\b|donat|social work|empower|welfare|volunteer/gi, "studio1 stitch0 wood0"],
   [/spice|masala|\bsweets?\b|mithai|heritage|temple|\bpooja|\bpuja|incense|agarbatti/gi, "wood0 wood1 grown2"],
   [/laptop|computer|\bmobiles?\b|electronic|gadget/gi, "parts0 parts2 parts1"],
   [/software|\bapps?\b|\bsaas\b|web ?site|hosting|\bcloud\b|cyber|\bit services\b/gi, "parts1 parts0 parts2"],
@@ -49,12 +50,12 @@ const TRADES: [RegExp, string][] = [
 /** The file that builds the people, the places and the light of a world. */
 export const builderOf = (w: World) => (w.id === "toy" ? ["toy", "vinyl", "clay"][w.kind] : w.id);
 /** Taken out of the choice: they made a brand look cheaper than it is. A brand that already uses one keeps it, so its old videos can still be made. In their place stands what suits the same trades. */
-const RETIRED: Record<string, string> = { grown: "fold1 stitch0", wood: "toy2 stitch0", glass: "fold2 toy1", parts: "toy1 fold2" };
+const RETIRED: Record<string, string> = { grown: "fold1 stitch0", wood: "toy2 stitch0", glass: "studio2 fold2", parts: "studio0 toy1" };
 /** A brand only gets a world that is on offer and whose people can really be built. */
 export const ready = (w: World) => !RETIRED[w.id] && existsSync(path.join(ROOT, "characters", "worlds", `${builderOf(w)}.py`));
 const read = (s: string): World => ({ id: s.slice(0, -1), kind: Number(s.slice(-1)) }), key = (w: World) => `${w.id}${w.kind}`, ALL = Object.keys(WORLDS).flatMap((id) => [0, 1, 2].map((k) => `${id}${k}`));
 /** How a world feels, so the screen can say why it fits. */
-const FEEL: Record<string, string> = { toy: "Friendly and clear, good for explaining a service", fold: "Light and handmade, good for things that are planned, packed or sent", grown: "Fresh and natural", stitch: "Soft and caring", wood: "Warm, traditional and trusted", glass: "Fine and precious", parts: "Technical and exact" };
+const FEEL: Record<string, string> = { toy: "Friendly and clear, good for explaining a service", studio: "Modern and trustworthy", fold: "Light and handmade, good for things that are planned, packed or sent", grown: "Fresh and natural", stitch: "Soft and caring", wood: "Warm, traditional and trusted", glass: "Fine and precious", parts: "Technical and exact" };
 const hits = (t: string | undefined, r: RegExp) => String(t ?? "").match(r)?.length ?? 0;
 /** The trades a brand belongs to, the clearest first. */
 const tradesOf = (p: any) => TRADES.map(([r, w], i) => ({ r, w: [...new Set(w.split(" ").flatMap((x) => (RETIRED[x.slice(0, -1)] ?? x).split(" ")))], i, n: Math.min(1, hits(p.name, r)) * 5 + Math.min(2, hits(p.niche, r)) * 3 + Math.min(4, hits(p.offers, r)) })).filter((x) => x.n).sort((a, b) => b.n - a.n || a.i - b.i);
@@ -67,7 +68,7 @@ export function suited(p: any): { id: string; kind: number; why: string }[] {
 /** The best free world for this brand: one that suits what it sells, and that no other brand has. */
 export function pickWorld(p: { id?: number; name?: string; niche?: string; offers?: string }, others: World[], can = ready): World {
   const fits = tradesOf(p);
-  const taken = new Set(others.map(key)), worlds = new Set(others.map((x) => x.id)), good = (l: string[]) => l.filter((x) => can(read(x))), wanted = good(fits.slice(0, 2).flatMap((x) => x.w)), n = Number(p.id) || 1, rest = good(ALL.map((_, i) => ALL[(i * 4 + n * 5) % ALL.length]));
+  const taken = new Set(others.map(key)), worlds = new Set(others.map((x) => x.id)), good = (l: string[]) => l.filter((x) => can(read(x))), wanted = good(fits.slice(0, 2).flatMap((x) => x.w)), n = Number(p.id) || 1, rest = good(ALL.map((_, i) => ALL[(i * 5 + n * 7) % ALL.length]));
   const best = good(fits[0]?.w ?? []).find((x) => !worlds.has(read(x).id)) ?? wanted.find((x) => !taken.has(x)) ?? rest.find((x) => !worlds.has(read(x).id)) ?? rest.find((x) => !taken.has(x)) ?? wanted[0] ?? rest[0];
   return read(best);
 }

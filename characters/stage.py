@@ -133,6 +133,7 @@ def span(o):
 def fit(c,how,ratio):
     """Every world has its own body height, so a portrait measures the person: the lowest and the highest point of the picture."""
     b,h=span(c.root),span(c.head); eye=c.eyez*c.size
+    if hasattr(c,"crop"): return (eye-c.crop*c.size,max(eye+c.over*c.size,h[5]+.06)) if how=="face" else (c.low*c.size,h[5]+.14) # slim people are shown closer
     if how=="face" and not getattr(c,"thing",0): return eye-1.28*c.size,max(eye+.62,min(h[5],eye+1.5))+.1
     lo,hi=(.15,b[5]+.12) if how=="face" else (-.42,b[5]+.25); more=max(0,(max(-b[0],b[3])*1.9/ratio-(hi-lo))/2); return lo-more,hi+more
 def still(W,s,out):

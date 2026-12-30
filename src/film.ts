@@ -19,7 +19,7 @@ export const PER_SECOND = 15, RATE = PER_SECOND;
 export const canFilm = () => !!BLENDER;
 const CLIPS = path.join(DATA, "cast", "clips"), CODE = path.join(ROOT, "characters"), PARTS = 2;
 /** Changes when the code behind a world changes, so only the clips of that world are filmed again. */
-const versions: Record<string, string> = {}, version = (world: string, kind = 0) => (versions[`${world}${kind}`] ??= createHash("sha1").update(["kit", "stage", "film", ...(world === "toy" ? ["people"] : world === "parts" ? ["worlds/glass"] : []), `worlds/${builderOf({ id: world, kind })}`].map((x) => readFileSync(path.join(CODE, `${x}.py`), "utf8")).join("")).digest("hex").slice(0, 8));
+const versions: Record<string, string> = {}, version = (world: string, kind = 0) => (versions[`${world}${kind}`] ??= createHash("sha1").update(["kit", "stage", "film", ...(world === "toy" ? ["people"] : world === "parts" ? ["worlds/glass"] : world === "studio" ? ["people", "worlds/toy"] : []), `worlds/${builderOf({ id: world, kind })}`].map((x) => readFileSync(path.join(CODE, `${x}.py`), "utf8")).join("")).digest("hex").slice(0, 8));
 
 export type Key = { t: number; face: Face; prop?: string; call?: boolean };
 type Actor = { look: ReturnType<typeof lookFor>; keys: Key[]; talk: number[] };
@@ -46,12 +46,14 @@ export const speechIn = (x: Scene, lines: Said[]) => x.rows.flatMap((y) => { con
 /** The world of a brand: who builds the characters, the set and the light, in which cut, and with which colours. */
 const setOf = (c: Cast, b: Brand) => ({ world: c.world, kind: c.kind, pal: [b.main, b.accent || mix(b.main, "#FFFFFF", 0.5), darkOf(b)], style: styleOf(c) });
 /** What someone with a job has in the hand in the portrait. */
-const propOf = (m: Member, c: Cast) => { const t = JOBS[m.job ?? ""]?.tool ?? ""; return builderOf({ id: c.world, kind: c.kind }) === "toy" || !TOYS.includes(t) ? t : ""; };
+/** Worlds with real cameras, spanners and scissors. The others are made of something else and cannot hold them. */
+const REAL = (c: Cast) => ["toy", "studio"].includes(builderOf({ id: c.world, kind: c.kind }));
+export const propOf = (m: Member, c: Cast) => { const t = JOBS[m.job ?? ""]?.tool ?? ""; return REAL(c) || !TOYS.includes(t) ? t : ""; };
 /** Turns one planned scene into one or more shots. Two people on the phone are filmed apart, each in the own place. */
 export function shotsOf(x: Scene, lines: Said[], s: number, e: number, plays: Record<string, Member>, c: Cast, b: Brand, seed: number, loud: Loud): Shot[] {
   const len = e - s, at = (ref: string, i: number) => n3(Math.min(Math.max(0, len - 0.6), (moment(lines, ref, s) ?? 0) + (ref.includes(":") ? 0 : i * 0.12))), heard = lines.map((y) => y.text).join(" ");
   const all = x.rows.flatMap((y, i) => { const w = whoIs(y.value); return w && plays[w.name] ? [{ ...w, text: y.text, icon: y.icon ?? "", t: i ? at(y.line, i) : 0 }] : []; }).sort((p, q) => p.t - q.t), names = [...new Set(all.map((y) => y.name))].slice(0, 2), rows = all.filter((y) => names.includes(y.name)); if (!rows.length) return [];
-  const studio = builderOf({ id: c.world, kind: c.kind }) === "toy", toolOf = (n: string) => { const t = JOBS[plays[n].job ?? ""]?.tool ?? ""; return studio || !TOYS.includes(t) ? t : ""; };
+  const studio = REAL(c), toolOf = (n: string) => { const t = JOBS[plays[n].job ?? ""]?.tool ?? ""; return studio || !TOYS.includes(t) ? t : ""; };
   /** Someone with a job works where that job is done. At home and on the street nothing changes. */
   const spot = (n: string, want: string) => { const at = JOBS[plays[n].job ?? ""]?.set; return at && ["office", "shop", "workshop"].includes(want) && (studio || at !== "studio") ? at : want; };
   const calls = (i: string) => ["phone", "ring", "missed", "form"].includes(i), apart = names.length > 1 && rows.some((y) => calls(y.icon)) && new Set(names.map((n) => plays[n].place)).size > 1;

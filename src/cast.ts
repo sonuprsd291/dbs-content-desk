@@ -26,6 +26,17 @@ export type Member = z.infer<typeof Person> & { /** What this one does in the st
 export type Cast = z.infer<typeof CastOut> & { /** The world it lives in, and which of its cuts. */ world: string; kind: number; by?: string; at?: string; off?: boolean };
 
 if (!all("PRAGMA table_info(profiles)").some((x) => x.name === "characters")) db.exec("ALTER TABLE profiles ADD COLUMN characters TEXT NOT NULL DEFAULT ''");
+if (!all("PRAGMA table_info(profiles)").some((x) => x.name === "face")) db.exec("ALTER TABLE profiles ADD COLUMN face TEXT NOT NULL DEFAULT ''");
+/** The real person who wants to be in the stories. Asked for when a brand is set up. */
+export const faceOfBrand = (id: number): { name: string; woman: boolean } | null => { try { const x = JSON.parse(one("SELECT face FROM profiles WHERE id=?", id)?.face || "null"); return x?.name ? { name: String(x.name).slice(0, 24), woman: !!x.woman } : null; } catch { return null; } };
+export const saveFace = (id: number, x: any) => { const name = String(x?.name ?? "").trim().slice(0, 24); patch("profiles", id, { face: name ? JSON.stringify({ name, woman: !!x.woman }) : "" }); };
+/** The first character is that person: never an object, with the right name, and hair that fits. */
+export function withFace(c: Cast, face: { name: string; woman: boolean } | null): Cast {
+  if (!face || !c.people[0]) return c; const out = structuredClone(c), m = out.people[0], hers = ["bun", "plait", "long", "wrap"], object = m.body !== "person";
+  Object.assign(m, { name: face.name, woman: face.woman, body: "person", role: "You, who puts it right" }, object ? { skin: "#B87444", hairColor: "#1B1512", top: m.skin, top2: "#FFFFFF", low: "#33415F" } : {});
+  if (face.woman) { m.beard = "none"; if (!hers.includes(m.hair)) m.hair = "long"; } else if (hers.includes(m.hair)) m.hair = "side";
+  m.plays = [...new Set([...m.plays, "we", "us", "team"])]; return out;
+}
 const HEX = /^#[0-9a-f]{6}$/i, colour = (v: unknown, d: string) => (HEX.test(String(v)) ? String(v) : d), num = (v: unknown, a: number, b: number, d: number) => (Number.isFinite(Number(v)) ? Math.min(b, Math.max(a, Number(v))) : d);
 /** A cast from before the parts had names tells it by what everyone plays. */
 const partOf = (m: any, i: number): Part => { if (Object.hasOwn(PARTS, m.part ?? "")) return m.part; const k: string[] = Array.isArray(m.plays) ? m.plays : []; return i === 0 ? "brand" : k.some((x) => TROUBLE.includes(x)) ? "trouble" : k.includes("owner") ? "owner" : k.some((x) => ["customer", "buyer", "client"].includes(x)) ? "customer" : "helper"; };
@@ -88,7 +99,7 @@ export function fullCast(c: Cast, p: any): Cast {
   return out;
 }
 const SYSTEM = `You are the character designer of an animation studio. You make the cast of one brand for short 3D videos in India. Every brand has its own cast and its own material, so a viewer knows the brand before reading its name.
-The world says what everything is made of, people too, and it is decided already. Pick people, colours and clothes that belong in that world and look right in its material. Outside the toy studio a person is still a person here: the world itself turns hair, skin and clothes into paper, cloth, wood, glass, plants or machine parts.
+The world says what everything is made of, people too, and it is decided already. Pick people, colours and clothes that belong in that world and look right in its material. In the modern studio people are lifelike, with natural proportions and real hair, skin and clothes, so dress them the way people in this trade really dress. In paper, cloth and the other made worlds a person is still a person here: the world itself turns hair, skin and clothes into paper, cloth, wood, glass, plants or machine parts.
 Choose from the lists only. Colours are hex. Think about what this brand sells, who buys it and how it should feel:
 - finish, what everything is made of: ${Object.entries(FINISH).map(([k, v]) => `${k} (${v})`).join(", ")}. eyes: ${Object.entries(EYES).map(([k, v]) => `${k} (${v})`).join(", ")}. nose: ${NOSES.join(", ")}.
 - goods: the things on the shelves. wood, wood2: a light and a darker colour of the furniture that suits the brand.
@@ -110,10 +121,10 @@ export async function thinkWorld(p: any): Promise<World> {
   return keepWorld(p);
 }
 export async function suggestCast(p: any, b: Brand, wish = ""): Promise<Cast> {
-  const w = await thinkWorld(p), rest = others(p.id); if (!aiOn()) return unlike(plainCast(p, b, w), rest);
+  const w = await thinkWorld(p), rest = others(p.id); const face = faceOfBrand(Number(p.id)); if (!aiOn()) return withFace(unlike(plainCast(p, b, w), rest), face);
   const have = rest.map((c) => `${WORLDS[c.world].name}, ${c.finish}, ${c.eyes} eyes, ${c.nose} nose, led by ${lead(c)}`), now = castOfBrand(p);
-  const c = await ask("cast", p.id, SYSTEM, `${about(p)}\n<colours main="${b.main}" dark="${darkOf(b)}" highlight="${b.accent}"/>\n<world name="${WORLDS[w.id].name}, ${WORLDS[w.id].kinds[w.kind]}">\n${ideaIn(w.id, w.kind)}\n</world>\n<already_used_by_other_brands>\n${have.join("\n") || "none"}\n</already_used_by_other_brands>${now && wish ? `\n<cast_now>\n${JSON.stringify(now)}\n</cast_now>` : ""}${wish ? `\n<wish>\n${wish}\n</wish>\nChange what the wish asks for and keep the rest.` : ""}`, CastOut);
-  const out = unlike(fixCast({ ...c, world: w.id, kind: w.kind }), rest); for (const m of out.people) m.wall = strongWall(m.wall); return fullCast(out, p);
+  const c = await ask("cast", p.id, SYSTEM, `${about(p)}\n<colours main="${b.main}" dark="${darkOf(b)}" highlight="${b.accent}"/>\n<world name="${WORLDS[w.id].name}, ${WORLDS[w.id].kinds[w.kind]}">\n${ideaIn(w.id, w.kind)}\n</world>\n<already_used_by_other_brands>\n${have.join("\n") || "none"}\n</already_used_by_other_brands>${face ? `\n<face_of_the_brand>\nThe first character is the real ${face.woman ? "woman" : "man"} behind this business, called ${face.name}. Body person, never an object.\n</face_of_the_brand>` : ""}${now && wish ? `\n<cast_now>\n${JSON.stringify(now)}\n</cast_now>` : ""}${wish ? `\n<wish>\n${wish}\n</wish>\nChange what the wish asks for and keep the rest.` : ""}`, CastOut);
+  const out = unlike(fixCast({ ...c, world: w.id, kind: w.kind }), rest); for (const m of out.people) m.wall = strongWall(m.wall); return fullCast(withFace(out, face), p);
 }
 /** A wall that is nearly white looks empty on screen, so it gets more colour. */
 export const strongWall = (w: string) => { const v = [1, 3, 5].map((i) => parseInt(w.slice(i, i + 2), 16)), hi = Math.max(...v), lo = Math.min(...v), gap = hi - lo; if (gap >= 95) return w; if (gap < 6) return "#8FB0FF"; const k = 110 / gap, top = Math.min(hi, 250); return "#" + v.map((x) => Math.round(Math.max(0, top - (hi - x) * k)).toString(16).padStart(2, "0")).join("").toUpperCase(); };

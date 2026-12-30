@@ -115,7 +115,7 @@ function bookView(c) {
 }
 
 // ---------- the world of the brand ----------
-/** Seven worlds with three variations each. One tap shows a world, one button moves the brand into it. */
+/** Every style with its variations. One tap shows a world, one button moves the brand into it. */
 let looking = {}; // the world that is open stays open when the page is drawn again
 function worldCard(c) {
   const { s } = c, id = s.profile.id; if (!s.worlds) return null;

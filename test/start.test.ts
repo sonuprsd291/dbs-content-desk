@@ -33,3 +33,7 @@ test("every missing fact is asked once and lands in every place", async () => {
   assert.deepEqual(show(all), ["You message us, we <what you ask for>, and you get <call or report> in <real time>.", "claim The check is free. <no need to hire us, only if true>", "skip From <start date> to <end date>, it got 90 calls.", "skip Good ones: <real number>."]); assert.equal(claimOf("no need to hire us, only if true"), "No need to hire us.");
   const put = fillBlanks(dropOptional(s, all), { "what you ask for": "look at your ads", "call or report": "a report", "real time": "in a day.", "no need to hire us, only if true": "-" }); assert.doesNotMatch(put, /ADD|Optional|in in/); assert.match(put, /we look at your ads, and you get a report in a day\."/); assert.match(put, /The check is free\."/); assert.match(put, /good: not given\./); assert.deepEqual(blanksOf(put), []);
 });
+
+test("the welcome never shows a style that is not offered any more", async () => {
+  const { ready } = await import("../src/world.ts"); for (const m of readFileSync("public/start.js", "utf8").matchAll(/"\/worlds\/([a-z]+)(\d)\.jpg"/g)) assert.ok(ready({ id: m[1], kind: Number(m[2]) }), m[0]);
+});

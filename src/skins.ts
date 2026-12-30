@@ -24,7 +24,7 @@ export type Skin = {
   /** How far that layer moves in a second. */
   drift: number;
   /** How several cards share the picture. "grid" is the plain one. */
-  cards: "grid" | "fan" | "line" | "panel" | "sheet" | "shelf" | "stem" | "pile" | "disc";
+  cards: "grid" | "fan" | "line" | "panel" | "sheet" | "shelf" | "stem" | "pile" | "disc" | "tiles";
   /** What the cards hang on or stand on. y is the top of each row, H the height of all. */
   rig?: (d: { id: string; w: number; s: number; H: number; rows: number[]; js: string[]; until: number; b: Brand; f: Floor }) => string;
   /** How far a step stands to the side of the one before. */
@@ -635,7 +635,59 @@ function clay(l: Look, kind: number): Skin {
   };
 }
 
-const ALL: Record<string, (l: Look, kind: number) => Skin> = { toy: (l, k) => [toy, vinyl, clay][k](l, k), fold, stitch, glass, parts, wood: (l, k) => wood(l, [0, 2, 1][k]), grown };
+// ---------- studio: a modern photo studio, tiles that fit together, calm and quick ----------
+const COAL_ = "#14161F", SNOW = "#FBFAF7";
+function modern(l: Look, kind: number): Skin {
+  const r = [34, 26, 40][kind], lift = (k = 1) => `0 ${n1(30 * k)}px ${n1(54 * k)}px -${n1(26 * k)}px rgba(10,14,30,.42)`, glide = (a: string, d: number, ease = "expo.out") => (s: string, t: number, tilt: number, side: number) => [tween(s, a.replace(/\[(-?\d+)\]/g, (_, k) => String(Number(k) * (side < 0 ? -1 : 1))), "x:0,y:0,scale:1,rotation:0", d, ease, t), tween(s, "opacity:0", "opacity:1", 0.1, "none", t)];
+  const door = (a: string) => `inset(${a} round 70px)`, T = { css: '"Brand",sans-serif', wide: 0.62, big: 1.02, strong: [800, 700, 800][kind], quiet: [600, 500, 600][kind], space: ["-.04em", "-.03em", "-.035em"][kind] };
+  return {
+    ...toy(l, 0), id: "studio", kind, cards: "tiles", type: T, rad: r, drift: 0, low: kind === 1, thuds: [], pop: small("scale:.6,opacity:0", "scale:1,opacity:1", 0.34, "back.out(1.5)"), box: { d: 0.34, ease: "expo.out" }, first: small("y:26,scale:.98", "y:0,scale:1", 0.5, "expo.out"),
+    ring: (c, w) => `box-shadow:inset 0 0 0 ${w}px ${c},${lift()}`,
+    link: (g, down, f) => step(g, down, `<circle cx="40" cy="36" r="34" fill="${f.box}"/><path d="M26 36h26M42 25l11 11-11 11" fill="none" stroke="${f.onBox}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`),
+    moods: [{ problem: ["night", "deep"], answer: ["blue", "light"], brand: ["burst", "light"], neutral: ["blue", "pale", "deep"] }, { problem: ["deep", "pale"], answer: ["light", "blue"], brand: ["burst", "light"], neutral: ["light", "pale", "blue"] }, { problem: ["night", "deep"], answer: ["blue", "glow"], brand: ["burst", "night"], neutral: ["deep", "blue", "night"] }][kind],
+    floors: (b) => { const m = strongOf(b), d = darkOf(b), s = second(b), F = (n: string, bg: string, ...box: string[]) => floor(n, bg, W, COAL_, [...box, W, COAL_]), sun = "#F6E9D8";
+      return { blue: F("blue", kind === 2 ? mix(m, "#0B0D18", 0.3) : m, W, s), glow: F("glow", mix(m, W, kind === 2 ? 0.06 : 0.12), W), night: F("night", mix(COAL_, d, kind === 2 ? 0.34 : 0.16), s, W), deep: F("deep", mix(d, COAL_, 0.42), s, W), light: F("light", kind === 1 ? mix(sun, SNOW, 0.35) : mix(m, W, 0.9), m, COAL_), pale: F("pale", kind === 1 ? mix(sun, W, 0.78) : SNOW, m, COAL_), burst: F("burst", kind === 1 ? mix(s, SNOW, 0.5) : mix(m, d, 0.18), W, COAL_) }; },
+    // A studio wall that runs into the floor without an edge, lit from one side.
+    ground: (f) => (kind === 2 ? `radial-gradient(60% 34% at 16% 20%,${rgba(mix(f.bg, W, 0.42), 0.55)},transparent),radial-gradient(56% 30% at 92% 74%,${rgba(mix(f.bg, "#FF8A5C", 0.55), 0.4)},transparent),${f.bg}` : `linear-gradient(180deg,transparent 0 70%,${rgba(f.dark ? "#000000" : "#3A2A18", f.dark ? 0.16 : 0.06)} 79%,transparent 92%),radial-gradient(90% 56% at 30% 24%,${mix(f.bg, W, f.dark ? 0.16 : 0.6)},${f.bg} 72%)`),
+    tex: () => "",
+    deco: ({ f, id, n, len, js }) => {
+      const g = `${id}-o0`, pale = rgba(W, f.dark ? 0.09 : 0.5);
+      if (kind === 1) { js.push(tween(`#${g}`, "x:-70", "x:70", len, "none", 0)); return `<div id="${g}" style="position:absolute;left:${n % 2 ? 40 : 330}px;top:-120px;width:760px;height:2200px;opacity:.9"><div style="position:absolute;inset:0;transform:skewX(${n % 2 ? 16 : -16}deg);background:linear-gradient(90deg,${pale} 0 29%,transparent 29% 36%,${pale} 36% 65%,transparent 65% 72%,${pale} 72% 100%);-webkit-mask-image:linear-gradient(transparent,#000 26%,#000 52%,transparent 78%)"></div></div>`; }
+      if (kind === 2) { const x = [70, 930, 500][n % 3]; js.push(tween(`#${g}`, "opacity:.35", "opacity:1", Math.min(1, len * 0.6), "power2.out", 0)); return `<div id="${g}" style="position:absolute;inset:0"><i style="position:absolute;left:${x}px;top:-40px;width:12px;height:${[760, 980, 420][n % 3]}px;border-radius:9px;background:${mix(f.box, W, 0.5)};box-shadow:0 0 60px 18px ${rgba(mix(f.box, W, 0.2), 0.34)}"></i></div>`; }
+      const [x, y, w] = [[620, -240, 900], [-420, 1180, 1000], [560, 1260, 860]][n % 3]; js.push(tween(`#${g}`, "scale:.94", "scale:1.05", len, "none", 0)); return `<div id="${g}" style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${w}px;border-radius:50%;background:${rgba(W, f.dark ? 0.07 : 0.55)}"></div>`;
+    },
+    joins: ([(a) => [cuts(a, door("100% 0% 0% 0%"), door("0% 0% 0% 0%"), 0.46, "expo.inOut")], (a) => [cuts(a, door("0% 0% 0% 100%"), door("0% 0% 0% 0%"), 0.44, "expo.inOut")], (a) => [cuts(a, door("50% 12% 50% 12%"), door("0% 0% 0% 0%"), 0.46, "expo.inOut")], (a) => [tween(a, "scale:1.16,opacity:0", "scale:1,opacity:1", 0.42, "expo.out", 0)]] as Join[]).map((_, i, all) => all[(i + kind) % 4]),
+    css: (f, b) => { const m = strongOf(b), tile = kind === 1 ? "#FFFFFF" : kind === 2 ? mix(W, m, 0.05) : W; return `${vars(COAL_, "#535A6C", "#D93A34", "#138A5E")}
+.card{background:${tile};border-radius:${r}px;box-shadow:${lift()}}
+.card.tile .ic{display:flex;align-items:center;justify-content:center;flex:none;border-radius:50%;background:${mix(m, W, 0.88)}}
+.card.big{border-radius:${r + 12}px}
+.stmp{background:${tile};border:14px solid;border-radius:${r}px}
+.say.b{border-radius:${n1(r * 0.6)}px;padding:.08em .32em .14em}
+.tag,.lab b{border-radius:${n1(r * 0.55)}px;padding:.3em .72em .38em;box-shadow:${lift(0.5)}}
+.find{border-radius:${r}px!important}
+.bub{background:${tile};color:${COAL_};border-radius:${r}px ${r}px ${r}px 10px;box-shadow:${lift(0.6)}}.bub.me{background:${m};--ct:#fff;color:#fff;border-radius:${r}px ${r}px 10px ${r}px;box-shadow:${contrast(m, f.bg) < 1.5 ? `inset 0 0 0 3px ${rgba(W, 0.75)}` : lift(0.6)}}
+.row{background:${tile};border-radius:${n1(r * 0.8)}px;box-shadow:${lift(0.7)}}
+.tb{background:${tile};color:${COAL_};border-radius:${n1(r * 0.6)}px;padding:.36em .8em .44em;box-shadow:${lift(0.6)}}`; },
+    word: (s, t) => [tween(s, "yPercent:62,opacity:0", "yPercent:0,opacity:1", 0.42, "expo.out", t)],
+    row: (s, t, i) => [tween(s, `x:${i % 2 ? 160 : -160},opacity:0`, "x:0,opacity:1", 0.46, "expo.out", t)],
+    ways: [glide("y:170,scale:.96", 0.52), glide("x:[420],scale:.96", 0.54), glide("scale:.72", 0.46, "back.out(1.25)"), glide("y:-190,scale:.97", 0.54)],
+    idle: (s, t, end) => sway(s, "y:0", "y:-9", 1.05, t + 0.7, end),
+    cam: { near: 0.045, drift: 0.022, time: 0.34, ease: "power3.inOut" }, shake: 0.35,
+    inks: (b) => ({ M: b.main, D: darkOf(b), T: mix(b.main, W, 0.78), W, R: "#E0443D", G: "#1B9C6C", A: "#F0A33A", Y: "#FFDB8A", S: "#B4BBCB", B: "#8A5D3F", C: "#BD8258" }), art: (s) => s, tag: tags(W, COAL_, "#D93A34", "#138A5E"),
+    caps: (l, b) => `${capBox(l)}
+.g span{display:inline-block;background:${rgba(COAL_, 0.9)};color:#fff;padding:.34em .78em .44em;border-radius:${n1(r * 0.7)}px}
+.g.f-talk span{background:#fff;color:${COAL_}}
+.g i{color:${lit(mix(second(b), W, 0.2), COAL_, 7)}}.g.f-talk i{color:${strongOf(b)}}`,
+    capIn: (s, t) => [tween(s, "y:14", "y:0", 0.2, "expo.out", t)],
+    // In an arch, the way a portrait stands in a modern studio.
+    face: (html, b, f, js, len) => { js.push(tween("#hook-fc", "scale:1", "scale:1.05", len, "none", 0)); const s = second(b), c = contrast(s, f.bg) > 1.3 ? s : mix(f.bg, W, 0.3); return `<div id="hook-fc" style="position:relative;width:760px;height:700px;flex:none"><div style="position:absolute;left:70px;top:40px;width:620px;height:660px;border-radius:310px 310px ${r}px ${r}px;background:linear-gradient(${mix(c, W, 0.28)},${c})"></div><div style="position:absolute;inset:0;display:flex;justify-content:center;align-items:flex-end;clip-path:path('M-60 -200H820V350H690V700H70V350H-60Z')">${html}</div></div>`; },
+    edge: () => "",
+    end: { floor: kind === 1 ? "light" : "blue", light: kind === 1, css: (f, b) => `#end-all{background:${f.bg}}\n.in{color:${f.ink}}.in p{color:${mix(f.ink, f.bg, 0.2)}}\n.btn{background:${f.box};color:${f.onBox};border-radius:${r}px}`, ask: (t) => t, js: [tween("#end-ft", "y:120,opacity:0", "y:0,opacity:1", 0.5, "expo.out", 0), tween("#end-ask", "y:90,opacity:0", "y:0,opacity:1", 0.5, "expo.out", 0.28), `tl.to("#end-ask",{scale:1.035,duration:.5,repeat:2,yoyo:true,ease:"sine.inOut"},.9);`] },
+    logo: () => ({ light: false, css: `background:#fff;border-radius:20px;box-shadow:${lift(0.4)}` }),
+  };
+}
+
+const ALL: Record<string, (l: Look, kind: number) => Skin> = { toy: (l, k) => [toy, vinyl, clay][k](l, k), fold, stitch, glass, parts, wood: (l, k) => wood(l, [0, 2, 1][k]), grown, studio: modern };
 /** The look of the world this brand lives in. */
 export function skinOf(l: Look): Skin {
   const K = l.motion ? motion(l) : (ALL[l.world ?? "toy"] ?? toy)(l, ((l.kind ?? 0) % 3 + 3) % 3), made = K.floors;

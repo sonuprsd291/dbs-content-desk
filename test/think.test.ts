@@ -14,9 +14,9 @@ await import("../src/video.ts"); // makes every column a profile has
 const { thinkWorld } = await import("../src/cast.ts"), { worldOf } = await import("../src/world.ts"), { insert, patch, setSetting } = await import("../src/db.ts") as any;
 const add = (niche: string, token: string) => Number(insert("profiles", { workspace_id: 1, name: token, niche, kind: "business", color: "#0A7F5A", language: "english", token }));
 test("the app itself thinks about the style of a new business, once, and only offers free ones", async () => {
-  const a = add("Dental clinic", "a"); assert.equal((await thinkWorld({ id: a })).id, "stitch", "without Claude the trade decides"); assert.equal(asked.length, 0);
+  const a = add("Dental clinic", "a"); assert.equal((await thinkWorld({ id: a })).id, "studio", "without Claude the trade decides"); assert.equal(asked.length, 0);
   setSetting("ai", "on"); const b = add("Dental clinic for children", "b"); answer = { key: "stitch2" };
-  assert.deepEqual(await thinkWorld({ id: b }), { id: "stitch", kind: 2 }); const said = JSON.stringify(asked[0].messages); assert.match(said, /Dental clinic for children/); assert.doesNotMatch(said, /stitch1:/, "the one of another brand is not offered"); assert.match(said, /Soft and caring/);
+  assert.deepEqual(await thinkWorld({ id: b }), { id: "stitch", kind: 2 }); const said = JSON.stringify(asked[0].messages); assert.match(said, /Dental clinic for children/); assert.doesNotMatch(said, /studio1:/, "the one of another brand is not offered"); assert.match(said, /Soft and caring/);
   patch("profiles", b, { niche: "Laptop repair" }); assert.deepEqual(await thinkWorld({ id: b }), { id: "stitch", kind: 2 }); assert.equal(asked.length, 1, "asked once only");
   const c = add("Bakery", "c"); answer = { key: "moon9" }; assert.equal((await thinkWorld({ id: c })).id, "fold", "a useless answer falls back to the trade"); assert.deepEqual(worldOf({ id: c }).id, "fold");
 });
