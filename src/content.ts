@@ -96,7 +96,7 @@ export function otherOpening(table: "posts" | "reels", id: number, n: number): n
   const next = JSON.stringify({ ...ad, of: root, opening: o.screen, spend: null, openings: [] } satisfies Ad);
   if (video) {
     if (!row.script || BLANK.test(row.script)) throw new Error("Finish the script first.");
-    return insert("reels", { profile_id: row.profile_id, topic: row.topic, page: row.page, date: row.date, notes: row.notes, skill_id: row.skill_id, ref_id: row.ref_id, way: row.way, ad: next, script: withOpening(row.script, o), stage: "scripted" });
+    return insert("reels", { profile_id: row.profile_id, topic: row.topic, page: row.page, date: row.date, notes: row.notes, skill_id: row.skill_id, ref_id: row.ref_id, way: row.way, draw: row.draw, look_id: row.look_id, ad: next, script: withOpening(row.script, o), stage: "scripted" });
   }
   const slides = JSON.parse(row.slides); if (!slides.length || row.status === "plan") throw new Error("Write the ad first."); slides[0] = o.screen;
   const made = insert("posts", { profile_id: row.profile_id, type: row.type, theme: row.theme, topic: row.topic, title: o.screen.slice(0, 120), due: row.due, ad: next, caption: row.caption, slides: JSON.stringify(slides), photos: row.photos, made_by: row.made_by, status: "check", render: "queued", rev: 1, warn: adWarn(one("SELECT * FROM profiles WHERE id=?", row.profile_id), adOf({ ad: next }), o.screen, row.caption, slides).join("\n") });

@@ -28,6 +28,7 @@ import * as H from "./hub.ts";
 import { syncAll } from "./link.ts";
 import { forScreen as styleList, isStyle } from "./styles.ts";
 import * as V from "./video.ts";
+import * as K from "./looks.ts";
 import { PACES, SERVICES, currentService, hasKey, removeVoiceKey, rolesOf, saveVoiceKey, servicesFor, useService } from "./voice.ts";
 import { GATES } from "./write.ts";
 import { addQuestions, goodThemes, newName, resume, warnings, work } from "./pipeline.ts";
@@ -126,7 +127,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
   });
   const questions = all("SELECT * FROM questions WHERE profile_id=? AND status='open' ORDER BY source!='day', id", p.id), refs = L.refCards(p.id), reel = open.reel ? one("SELECT * FROM reels WHERE id=? AND profile_id=?", open.reel, p.id) : null, ref = open.ref ? one("SELECT * FROM refs WHERE id=? AND profile_id=? AND archived=''", open.ref, p.id) : null;
   return {
-    profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), cast: castForScreen(p), worlds: worldsForScreen(p), canFilm: canFilm(), profile: { ...p, characters: "", guide_text: "", guide: p.guide_text.length, done: F.placeOf(p, "done"), trouble: F.folderTrouble() }, questions, refs, brand: await readiness(p), shoot: await photoList(p), products: productsOf(p.id), plan: await planOf(p),
+    profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), cast: castForScreen(p), worlds: worldsForScreen(p), canFilm: canFilm(), draw: K.usualDraw(p.id), looks: (K.startLookOf(p.id), K.lookForScreen(p.id)), teach: { organic: K.teachers(p.id, false).length, ads: K.teachers(p.id, true).length }, profile: { ...p, characters: "", guide_text: "", guide: p.guide_text.length, done: F.placeOf(p, "done"), trouble: F.folderTrouble() }, questions, refs, brand: await readiness(p), shoot: await photoList(p), products: productsOf(p.id), plan: await planOf(p),
     like: questions[0] ? closeRefs(p.id, questions[0].text, 1)[0] ?? null : null,
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
@@ -236,6 +237,9 @@ async function clientRoutes(req: IncomingMessage, res: ServerResponse, url: URL)
   throw new Bad("Not found.", 404);
 }
 
+const drawIn = (x: any) => (K.DRAWS.includes(x.draw) ? x.draw as string : undefined);
+/** A pasted script without a topic is called by its first real sentence. */
+const titleOf = (t: string) => { const x = t.split("\n").map((y) => y.replace(/^\W*(HOOK|SCRIPT|ON SCREEN|OPENING)\W*:?\s*/i, "").replace(/^[\s"“”'*#\-\[\d.:s\]]+|["“”*]+$/g, "").trim()).find((y) => /\p{L}/u.test(y)) ?? ""; return x.length > 80 ? `${x.slice(0, 80).replace(/\s+\S*$/, "")}…` : x; };
 const DATE = /^\d{4}-\d{2}-\d{2}$/, wayOf = (x: any) => (R.WAYS.includes(x.way) ? x.way as string : undefined);
 /** The last choice in a list is where the next video starts. */
 const lastWay = (p: any, list: { way?: string }[]) => { const x = list.findLast((x) => x.way); if (x) R.choseWay(p.id, x.way!); };
@@ -248,7 +252,7 @@ async function adAction(table: "posts" | "reels", row: any, action: string, b: a
   return null;
 }
 async function newReels(p: any, b: any) {
-  const list = (Array.isArray(b.list) ? b.list : [b]).slice(0, 20).map((x: any) => ({ topic: str(x.topic, 300), skill_id: Number(x.skill_id) || null, ref_id: Number(x.ref_id) || null, page: str(x.page, 60), date: DATE.test(x.date ?? "") ? x.date : "", notes: str(x.notes, 2000), way: wayOf(x), ad: x.ad ? newAd(x.ad) : null }));
+  const list = (Array.isArray(b.list) ? b.list : [b]).slice(0, 20).map((x: any) => ({ topic: str(x.topic, 300) || titleOf(str(x.script, 20000)), skill_id: Number(x.skill_id) || null, ref_id: Number(x.ref_id) || null, page: str(x.page, 60), date: DATE.test(x.date ?? "") ? x.date : "", notes: str(x.notes, 2000), way: wayOf(x), draw: drawIn(x), script: str(x.script, 20000), ad: x.ad ? newAd(x.ad) : null }));
   if (!list.length || list.some((x: any) => !x.topic)) throw new Bad("Write the topic first.");
   if (b.write) await mustBeReady(p.id, true);
   const ids = list.map((x: any) => R.addReel(p, x)); lastWay(p, list);
@@ -273,7 +277,7 @@ function schedule(table: "posts" | "reels", row: any, b: any) {
 }
 async function editReel(r: any, action: string, b: any) {
   const id = r.id, asAd = await adAction("reels", r, action, b); if (asAd) return asAd;
-  if (b.script !== undefined) R.save(id, str(b.script, 20000));
+  if (b.script !== undefined) { const t = str(b.script, 20000); if (b.mine) { if (!t.trim()) throw new Bad("Paste your script first."); if (R.STAGES.indexOf(r.stage) >= 2) throw new Bad("This script is approved already. Change it on its page."); patch("reels", id, { mine: 1 }); } R.save(id, t); }
   if (action === "video") return editVideo(r, b);
   if (action === "shoot") return editShoot(r, b);
   if (action === "make") {
@@ -319,6 +323,10 @@ async function editReel(r: any, action: string, b: any) {
     if (b.way === "film" && R.aiVoice(cur.video)) throw new Bad("Take the AI voice out first."); o.way = b.way; R.choseWay(r.profile_id, b.way);
     if (b.way === "voice" && r.stage === "shot" && !R.aiVoice(cur.video)) o.stage = "approved"; // filmed, but the voice is still to come
   }
+  if (b.draw !== undefined && b.draw !== K.drawOf({ ...r, way: "voice" })) {
+    if (!drawIn(b)) throw new Bad("Choose 3D characters or motion graphics."); if (L.busy(`reel:${id}`)) throw new Bad("Wait until it is finished."); if (r.stage === "posted") throw new Bad("This one is already posted.");
+    o.draw = b.draw; R.choseDraw(r.profile_id, b.draw); V.outdate(id); if (cur.video?.at && R.STAGES.indexOf(r.stage) >= 4) o.stage = "shot";
+  }
   if (b.stage !== undefined) {
     const at = R.STAGES.indexOf(b.stage); if (at < 0) throw new Bad("Unknown stage.");
     if (at >= 2 && at > R.STAGES.indexOf(r.stage)) {
@@ -350,6 +358,18 @@ async function editShoot(r: any, b: any) {
     try { await S.takeIn(id, L.step(key)); if (R.STAGES.indexOf(r.stage) < 3) patch("reels", id, { stage: "shot" }); await V.makeShot(id, S.extraOf(id), L.step(key)); } finally { R.settle(id); }
   }); return { ok: true };
 }
+const lookIn = (pid: number, id: any) => { const x = K.looksOf(pid).find((y) => y.id === Number(id)); if (!x) throw new Bad("That look is not there any more.", 404); return x; };
+/** The motion graphics looks of a business. Claude is asked once for new looks, the previews are made on this Mac. */
+async function editLooks(p: any, b: any) {
+  const key = `looks:${p.id}`; if (b.usual) { patch("profiles", p.id, { look_id: lookIn(p.id, b.usual).id }); return { ok: true }; }
+  if (L.busy(key)) throw new Bad("Looks are being made. Wait a moment.");
+  if (b.drop) { await plain(async () => K.dropLook(p.id, Number(b.drop))); return { ok: true }; }
+  const show = async (ids: number[]) => { for (const [i, id] of ids.entries()) await V.lookPreview(p, id, (t) => L.step(key)(ids.length > 1 ? `${t}, ${i + 1} of ${ids.length}` : t)); };
+  if (b.preview) { const ids = b.preview === "all" ? K.looksOf(p.id).map((x) => x.id) : [lookIn(p.id, b.preview).id]; L.job(key, "Making the preview", () => show(ids)); return { ok: true }; }
+  if (!b.make) throw new Bad("Unknown step."); if (!aiOn()) throw new Bad("This needs Claude. Turn it on in Settings."); await mustBeReady(p.id, true);
+  if (K.teachers(p.id, !!b.ad).length < K.SHARE) throw new Bad("Save and study at least two references first. A look is made from what they share.");
+  L.job(key, "Claude looks for what your references share", async () => show(await K.makeLooks(p, !!b.ad))); return { ok: true };
+}
 /** Cutting the filmed clips. It takes minutes, so it always runs in the background. */
 async function editVideo(r: any, b: any) {
   const id = r.id, key = `reel:${id}`;
@@ -363,6 +383,12 @@ async function editVideo(r: any, b: any) {
     await plain(async () => V.setStyle(id, pick, undefined, !!b.usual));
     // The clips are read and the lines are chosen already, so only the look is made again. This costs no Claude credit.
     if (V.planned(id)) L.job(key, "Making the video in this style", then(() => V.finish(id, undefined, undefined, L.step(key)))); return { ok: true, making: V.planned(id) };
+  }
+  if (b.look !== undefined) {
+    if (r.stage === "posted") throw new Bad("This one is already posted."); if (K.drawOf(r) !== "motion") throw new Bad("Looks are for motion graphics."); const look = lookIn(r.profile_id, b.look);
+    patch("reels", id, { look_id: look.id }); if (b.usual) patch("profiles", r.profile_id, { look_id: look.id });
+    // The scenes are planned already, so only the drawing is made again. This costs no Claude credit.
+    const v = V.videoOf(r), again = !!v?.at && !v.stale && v.lookId !== look.id; if (again) L.job(key, "Making the video in this look", then(() => V.finish(id, undefined, undefined, L.step(key)))); return { ok: true, making: again };
   }
   if (b.dropMusic) { await V.dropMusic(id); R.settle(id); return { ok: true }; }
   if (typeof b.tune === "boolean") {
@@ -490,6 +516,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       const k = str(b.part, 20), v = str(b.value, 20), mine = JSON.parse(p.video_look || "{}"); if (!Object.hasOwn(LOOK, k) || (v && !Object.hasOwn(LOOK[k].of, v))) throw new Bad("Unknown choice.");
       if (v) mine[k] = v; else delete mine[k]; patch("profiles", id, { video_look: JSON.stringify(mine) }); return json(res, { ok: true });
     }
+    if (action === "looks") return json(res, await editLooks(need("profiles", id), b));
     if (action === "cast") {
       const now = castOfBrand(p); if (typeof b.off === "boolean") { if (now) saveCast(id, { ...now, off: b.off }, now.by ?? "", now.at); return json(res, { ok: true }); }
       if (!canFilm()) throw new Bad("The 3D characters need Blender. It is free, from blender.org.");
@@ -664,7 +691,8 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
     if (url.pathname === "/look/gsap.js") return await sendFile(req, res, V.previewFile("gsap.js"));
     const lk = /^\/look\/(\d+)\/(font|[0-3])$/.exec(url.pathname);
     if (lk) { const p = need("profiles", Number(lk[1])); if (lk[2] === "font") return await sendFile(req, res, V.previewFile("font", p)); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); return void res.end(V.preview(p, Number(lk[2]))); }
-    if (["/app.js", "/ads.js", "/brand.js", "/plan.js", "/calendar.js", "/desk.js", "/archive.js", "/learn.js", "/reels.js", "/start.js", "/styles.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
+    if (["/app.js", "/ads.js", "/brand.js", "/plan.js", "/calendar.js", "/desk.js", "/archive.js", "/learn.js", "/looks.js", "/reels.js", "/start.js", "/styles.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
+    const lf = /^\/lookfilm\/(\d{1,9})\.(mp4|jpg)$/.exec(url.pathname); if (lf) { need("looks", Number(lf[1])); return await sendFile(req, res, K.lookFile(Number(lf[1]), lf[2] as "mp4" | "jpg")); }
     if (/^\/styles\/[a-z]+\.(mp4|jpg)$/.test(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname)); // the small films of the editing styles
     if (/^\/worlds\/[a-z]+\d\.jpg$/.test(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname)); // the pictures of the worlds
     if (url.pathname.startsWith("/cut/")) {

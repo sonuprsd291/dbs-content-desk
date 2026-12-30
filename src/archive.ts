@@ -1,3 +1,4 @@
+import { dropLooks } from "./looks.ts";
 import { PICS, castOfBrand, picName } from "./cast.ts";
 import { rm } from "node:fs/promises";
 import path from "node:path";
@@ -61,7 +62,7 @@ async function eraseProfile(p: any) {
   for (const a of all("SELECT * FROM answers WHERE profile_id=?", p.id)) await eraseAnswer(a);
   for (const v of [p.logo, p.logo_dark, p.font]) if (v) await drop(path.join(BRAND, path.basename(JSON.parse(v).f)));
   for (let i = 0; i < 10; i++) await drop(path.join(BRAND, `sample-${p.id}-${i}.png`));
-  const cast = castOfBrand(p); if (cast) for (const i of cast.people.keys()) await drop(path.join(PICS, picName(p.id, i, cast)));
+  await dropLooks(p.id); const cast = castOfBrand(p); if (cast) for (const i of cast.people.keys()) await drop(path.join(PICS, picName(p.id, i, cast)));
   for (const t of ["answers", "questions", "plan", "products", "playbooks", "lessons", "skills", "hooks", "asks", "hidden", "ideas", "thoughts"]) run(`DELETE FROM ${t} WHERE profile_id=?`, p.id);
   run("DELETE FROM settings WHERE k LIKE ?", `noref:${p.id}:%`);
   await dropHome(p.home);

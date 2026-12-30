@@ -49,7 +49,7 @@ export const GATES: Gate[] = [
 const five = (r: any) => { const s: Study | null = r.study; return s ? `Opening: ${s.hook_text}\nStorytelling: ${s.story}\n${s.beats ? `Beats:\n${s.beats}\n` : ""}Visuals: ${s.visuals}\nMusic and sound: ${s.sound}\nEditing: ${s.edit}${s.captions ? `\nWords on screen: ${s.captions}\nMovement: ${s.motion}\nWhat makes people react: ${s.engage}` : ""}${s.ad ? `\n${AD_STUDY.filter(([k]) => s.ad![k]).map(([k, t]) => `${t}: ${s.ad![k]}`).join("\n")}` : ""}` : r.learn; };
 /** One saved ad in full, for a picture or a carousel that is built like it. */
 export const likeAd = (r: any) => `\n<main_reference title="${r.title}">\nFollow how this ad is built: its concept, how it is presented, how the product or service is placed, its layout. Never its words, claims or numbers.\n${five(r)}\n</main_reference>`;
-const factLine = (f: Facts | null) => (f ? `${f.length}s long, ${f.cuts.length} cuts, first cut at ${f.firstCut ?? "none"}s, average shot ${f.shot}s, longest ${f.longest}s, loudness ${f.loud ?? "no sound"} LUFS` : "");
+export const factLine = (f: Facts | null) => (f ? `${f.length}s long, ${f.cuts.length} cuts, first cut at ${f.firstCut ?? "none"}s, average shot ${f.shot}s, longest ${f.longest}s, loudness ${f.loud ?? "no sound"} LUFS` : "");
 export function lessonText(l: Learned, want: ("voice" | "viral" | "edit")[] = ["voice", "viral", "edit"]) {
   const b = l.book, list = (a: string[]) => a.map((x) => `- ${x}`).join("\n"), out: string[] = [];
   if (l.instructions) out.push(`<instructions_from_the_person>\nThese come before every other rule, whatever the references show.\n${l.instructions}\n</instructions_from_the_person>`);

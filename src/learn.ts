@@ -238,7 +238,7 @@ export const moveRef = (id: number, ad: boolean) => { if (!!one("SELECT ad FROM 
 // Ads and organic content each have their own playbook, formats and references. The person's own instructions and corrections count for both.
 const bit = (ad: boolean) => (ad ? 1 : 0), jobKey = (id: number, ad: boolean) => `${ad ? "adbook" : "book"}:${id}`;
 /** The studied references that one side learns from. */
-const taught = (id: number, ad: boolean) => all("SELECT * FROM refs WHERE profile_id=? AND ad=? AND study!='' AND verdict!='skip' AND archived='' ORDER BY id", id, bit(ad));
+export const taught = (id: number, ad: boolean) => all("SELECT * FROM refs WHERE profile_id=? AND ad=? AND study!='' AND verdict!='skip' AND archived='' ORDER BY id", id, bit(ad));
 export const skillsOf = (id: number, ad?: boolean) => all("SELECT * FROM skills WHERE profile_id=? ORDER BY name", id).filter((s) => ad === undefined || !!s.ad === ad).map((s) => ({ ...s, steps: J(s.steps, []), refs: J(s.refs, []) }));
 export const lessonsOf = (id: number) => all("SELECT id, text FROM lessons WHERE profile_id=? ORDER BY id", id);
 export function playbookOf(id: number, ad = false): (Playbook & { id: number; based_on: number; by: string; created_at: string; fresh: number }) | null {

@@ -2,6 +2,7 @@ import { BLANK, WORK, act, call, calm, h, icon, mmss, send, toast, usd, useLine,
 import { aboutAd, costText, openingsCard, purpose, runCard, spendField, wordsCard } from "./ads.js";
 import { hideIdea } from "./archive.js";
 import { styleCard } from "./styles.js";
+import { drawCard, drawField } from "./looks.js";
 import { five } from "./learn.js";
 import { newItem, schedule, sentLine } from "./calendar.js";
 export const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -62,6 +63,7 @@ export function next(c, r) {
   const [done, shots] = ticks(r), left = shots - done;
   if (!r.script) return { text: c.s.ai ? "Write the script" : "Start the script", hint: c.s.ai ? "Claude writes it from your topic and your customers' worries. You can change every word." : "It starts as an outline for you to fill in.", tab: "script", run: make("script") };
   if (KEYS.indexOf(r.stage) < 2 && (r.blank ?? BLANK.test(r.script))) return { text: "Fill in the blanks", hint: "Some places are marked [ADD]. Only you know these facts, so type them in.", tab: "script", run: async () => { await at("script")(); const a = document.querySelector("textarea.script"), i = a?.value.search(BLANK); a?.focus(); a?.setSelectionRange(i, a.value.indexOf("]", i) + 1); } };
+  if (KEYS.indexOf(r.stage) < 2 && r.mine && !r.viral) return { text: "Approve the script", hint: "This is your own script. Nothing in it is changed. A score is optional.", tab: "script", run: approve, also: c.s.ai ? { text: "Score it first", run: make("check") } : null };
   if (KEYS.indexOf(r.stage) < 2) return !r.viral || r.viral.stale ? { text: "Score the script", hint: "This checks if the opening and the story hold people. Aim for 80 or more.", tab: "score", run: c.s.ai ? make("check") : at("score") } : strong(r.viral) ? { text: "Approve the script", hint: "The score is good. Read it once, and approve it if it sounds like you.", tab: "script", run: approve } : { text: "Fix the weak parts", hint: "The score is under 80. Fix the weak parts, or approve it if you like it as it is.", tab: "score", run: c.s.ai ? make("fix") : at("script"), also: { text: "Approve it anyway", run: approve } };
   const clips = r.video?.clips.length ?? r.clips ?? 0, made = r.video ? !!r.video.at : !!r.made, stale = made && !!(r.video?.stale ?? r.stale);
   const video = { text: stale ? "Make the video again" : "Make my video", hint: stale ? "Something changed after the video was made." : "The app cuts it and adds the captions.", tab: "edit", run: async () => { await call(`/api/reels/${r.id}/video`, {}); part = "edit"; await c.refresh(true); } };
@@ -140,15 +142,26 @@ export function hooksView(c) {
 const formatPick = (c, v, on, ad = false) => h("label", { className: "field" }, h("span", null, "Format"), h("select", { onchange: (e) => on(Number(e.target.value) || null) }, h("option", { value: "" }, "No format"), c.s.skills.filter((k) => !!k.ad === ad || k.id === v).map((k) => h("option", { value: k.id, selected: k.id === v }, k.name))));
 const refPick = (c, v, on, ad = false) => h("label", { className: "field" }, h("span", null, "Build it like"), h("select", { onchange: (e) => on(Number(e.target.value) || null) }, h("option", { value: "" }, ad ? "The closest ad you saved" : "No reference"), c.s.refs.filter((r) => (r.ad === ad && r.studied && r.verdict !== "skip") || r.id === v).map((r) => h("option", { value: r.id, selected: r.id === v }, r.title))));
 const pagePick = (c, v, on) => { const all = [...new Set([...c.s.reels, ...c.s.skills].map((x) => x.page).filter(Boolean))]; return all.length ? h("label", { className: "field" }, h("span", null, "Page"), h("select", { onchange: (e) => on(e.target.value) }, h("option", { value: "" }, "Any"), all.map((x) => h("option", { value: x, selected: x === v }, page(x))))) : null; };
+/** A script that is written already. It is kept word for word, and Claude is not asked. */
+const pasteBox = (value = "") => h("textarea", { className: "script", rows: 9, maxLength: 20000, value, placeholder: "Paste or type it here, just the words that are spoken. Parts like HOOK, SCRIPT and CTA are understood too." });
+function ownScript(c, r) {
+  const area = pasteBox(r.script);
+  c.openDialog(h("h2", null, "Add your script"), h("label", { className: "field" }, h("span", null, "Your script"), area), h("p", { className: "soft small" }, "It stays exactly as you wrote it. No Claude credit is used."), h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(async () => { if (!area.value.trim()) return area.focus(); await call(`/api/reels/${r.id}`, { script: area.value.trim(), mine: true }); c.dlg().close(); part = "script"; await c.refresh(true); }) }, "Use this script"), h("button", { className: "btn link", onclick: () => c.dlg().close() }, "Cancel"))); area.focus();
+}
 export function newReel(c, from = {}) {
-  const v = { topic: "", skill_id: null, ref_id: null, page: "", date: "", notes: "", way: c.s.profile.way, ...from }, topic = h("textarea", { rows: 2, value: v.topic, maxLength: 300, placeholder: "One situation or one claim" });
+  const v = { topic: "", skill_id: null, ref_id: null, page: "", date: "", notes: "", way: c.s.profile.way, draw: c.s.draw, ...from }, topic = h("textarea", { rows: 2, value: v.topic, maxLength: 300, placeholder: "One situation or one claim" });
   // An ad is built like a saved ad, everything else like a saved Reel.
   const build = h("div", { className: "field" }), show = (ad) => build.replaceChildren(formatPick(c, v.skill_id, (x) => { v.skill_id = x; }, ad), refPick(c, v.ref_id, (x) => { v.ref_id = x; }, ad)); show(!!v.ad);
   const goal = purpose(c.s, v.ad, (ad) => { v.skill_id = v.ref_id = null; show(ad); });
+  const made = drawField("newdraw", v.draw, (k) => { v.draw = k; }); made.hidden = v.way !== "voice";
+  // With a script of their own there is nothing to write, so the button takes it as it is.
+  const mine = pasteBox(), own = h("details", { ontoggle: () => { const on = own.open; build.hidden = on; first.textContent = on ? "Use my script" : write1; if (on) mine.focus(); } }, h("summary", null, icon("script"), "I already have a script"), h("div", { className: "field" }, mine, h("p", { className: "soft small" }, "It stays exactly as you wrote it. No Claude credit is used.")));
+  const write1 = c.s.ai ? "Write the script" : "Start the script", first = h("button", { className: "btn main", onclick: (e) => (own.open ? take : go(true))(e) }, write1);
+  const take = act(async () => { if (!mine.value.trim()) return mine.focus(); const { ids } = await call(`/api/profiles/${c.s.profile.id}/reels`, { ...v, topic: topic.value, ad: goal.ad(), script: mine.value }); c.dlg().close(); await c.go(`reels/${ids[0]}`, "script"); });
   const go = (write) => act(async () => { if (!topic.value.trim()) return topic.focus(); const { ids } = await call(`/api/profiles/${c.s.profile.id}/reels`, { ...v, topic: topic.value, ad: goal.ad(), write }); c.dlg().close(); await c.go(`reels/${ids[0]}`, "script"); });
-  c.openDialog(h("h2", null, v.ad ? "New ad" : "New Reel"), "ad" in from || "way" in from ? null : h("fieldset", { className: "field" }, h("legend", null, "What is it for?"), goal.pick), h("label", { className: "field" }, h("span", null, "What is it about?"), topic), goal.more, "way" in from ? null : wayField("newreel", v.way, (k) => { v.way = k; }), build, pagePick(c, v.page, (x) => { v.page = x; }), h("label", { className: "field" }, h("span", null, "Post it on"), h("input", { type: "date", min: today(), value: v.date, onchange: (e) => { v.date = e.target.value; } })), v.notes ? h("p", { className: "soft small" }, v.notes) : null,
+  c.openDialog(h("h2", null, v.ad ? "New ad" : "New Reel"), "ad" in from || "way" in from ? null : h("fieldset", { className: "field" }, h("legend", null, "What is it for?"), goal.pick), h("label", { className: "field" }, h("span", null, "What is it about?"), topic), goal.more, "way" in from ? null : wayField("newreel", v.way, (k) => { v.way = k; made.hidden = k !== "voice"; }), made, own, build, pagePick(c, v.page, (x) => { v.page = x; }), h("label", { className: "field" }, h("span", null, "Post it on"), h("input", { type: "date", min: today(), value: v.date, onchange: (e) => { v.date = e.target.value; } })), v.notes ? h("p", { className: "soft small" }, v.notes) : null,
     c.s.ai ? null : h("p", { className: "soft small" }, "Claude is off, so the script starts as the format's outline for you to fill in."),
-    h("div", { className: "row" }, h("button", { className: "btn main", onclick: go(true) }, c.s.ai ? "Write the script" : "Start the script"), h("button", { className: "btn", onclick: go(false) }, "Save as an idea")));
+    h("div", { className: "row" }, first, h("button", { className: "btn", onclick: go(false) }, "Save as an idea")));
 }
 // ---------- one Reel ----------
 export function editor(c, id) {
@@ -197,6 +210,7 @@ const built = (c, r, save) => {
 const act2 = (fn) => async (v) => { try { await fn(v); } catch (e) { toast(e.message); } };
 
 function scriptPart(c, r, save, busy) {
+  if (!r.script && !busy) return [h("section", { className: "card" }, h("h2", null, "The script"), h("p", { className: "soft" }, c.s.ai ? "Let Claude write it with the button above, or bring your own." : "Start with the outline above, or bring your own."), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => ownScript(c, r) }, icon("script"), "Paste my script")))];
   const area = h("textarea", { className: "script", value: r.script, ariaLabel: "Script", disabled: busy, placeholder: "The script will be here. You can also write it yourself.", onchange: act2(async () => { await save({ script: area.value }); await c.refresh(); }) });
   const how = h("input", { type: "text", maxLength: 1000, placeholder: "Example: make the opening shorter", ariaLabel: "What should change?" }), keep = h("input", { type: "checkbox" });
   return [h("section", { className: "card" }, area, h("div", { className: "row" }, r.script ? h("button", { className: "btn", onclick: copy(() => area.value) }, "Copy") : null, r.script && c.s.ai ? h("button", { className: "btn link", disabled: busy, onclick: () => c.sure("Write it again?", "The script you see now is replaced.", "Write it again", maker(c, r)("script")) }, "Write it again") : null),
@@ -276,7 +290,7 @@ function voicePart(c, r, save, busy) {
   const voice = h("section", { className: "card", id: "voice" }, h("h2", null, "AI voice"),
     V0 ? [player, ...checked, h("label", { className: "field" }, h("span", null, "Speed"), h("select", { disabled: busy, onchange: (e) => to({ pace: e.target.value })() }, [V0.voice.pace ? null : h("option", { value: "", selected: true }, "As it was recorded"), ...[["calm", "Calmer"], ["auto", "Like your references"], ["quick", "Quicker"]].map(([k, t]) => h("option", { value: k, selected: V0.voice.pace === k }, t))].filter(Boolean))), h("p", { className: "soft" }, (r.ad ? "Say in Ads Manager that it is made with AI, if it asks." : "Turn on Instagram's AI label when you post.")), h("details", null, h("summary", null, "Change the words or voice"), h("div", { className: "field" }, maker2))]
       : maker2);
-  return [voice];
+  return [drawCard(c, r, busy), voice];
 }
 /** The filmed clips, the finished video, and what is in it. */
 function videoPart(c, r, save, busy, has) {
@@ -296,7 +310,7 @@ function videoPart(c, r, save, busy, has) {
     v?.clips.length && !v.at && !V0 && !own && !quiet && !canEdit(r) ? h("p", { className: "soft small" }, c.s.ai ? "The app keeps your best takes, cuts pauses, and adds the hook, captions, zooms and your closing card." : "Claude is off, so every line you said stays in. Pauses are cut and captions are added.") : null);
   const more = (...kids) => h("section", { className: "card fold" }, h("div", null, kids));
   const inside = (title, ...kids) => h("details", { className: "ref" }, h("summary", null, title), h("div", { className: "field" }, kids));
-  if (!v?.at) return V0 ? [h("section", { className: "card" }, h("p", null, "The voice is ready. Press Make my video above. It takes about a minute.")), more(inside("Your clips (optional)", clips), inside("Edit plan (optional)", planPart(c, r, save, busy)))]
+  if (!v?.at) return V0 ? [drawCard(c, r, busy), h("section", { className: "card" }, h("p", null, "The voice is ready. Press Make my video above. It takes about a minute.")), more(inside("Your clips (optional)", clips), inside("Edit plan (optional)", planPart(c, r, save, busy)))]
     : [filming(r) ? h("section", { className: "card" }, h("h2", null, "Your folder"), folderPart(c, r, !has.includes(OPEN))) : null, styleCard(c, r, busy), h("section", { className: "card" }, r.way === "voice" ? h("p", null, "Make the voice first. Then the video is made from it.") : clips), more(inside("Edit plan (optional)", planPart(c, r, save, busy)))];
   const hook = h("input", { type: "text", value: v.hook, maxLength: 90 }), ask = h("input", { type: "text", value: v.ask, maxLength: 120 }), say = v.say ? h("textarea", { rows: Math.max(3, v.say.length + 1), maxLength: 1200, value: v.say.join("\n") }) : null, sayHelp = c.s.styles.find((x) => x.k === v.styled)?.says, scenes = new Set(v.scenes.flatMap((x, i) => (x.off ? [] : [i])));
   const rows = v.items.map((x) => { const on = h("input", { type: "checkbox", checked: !x.off, ariaLabel: `Keep: ${x.text || x.from}` }), t = x.text ? h("input", { type: "text", value: x.text, maxLength: 300, ariaLabel: "Caption" }) : h("span", { className: "grow soft" }, `${x.from}, no speech`); return { x, on, t, el: h("div", { className: "cutline" }, on, t, h("span", { className: "soft small" }, `${x.secs.toFixed(1)}s`)) }; });
@@ -309,7 +323,7 @@ function videoPart(c, r, save, busy, has) {
   return [h("section", { className: "card two" }, h("video", { className: "player", src: `/cut/${r.id}/video?${v.at}`, poster: `/cut/${r.id}/cover?${v.at}`, controls: true, playsInline: true, preload: "metadata" }),
       h("div", { className: "field" }, h("h2", null, `Your video, ${mmss(v.length)}`), r.spent.length ? h("details", null, h("summary", null, `Claude credit used: ${usd(r.spent.reduce((a, x) => a + x.usd, 0))}`), r.spent.map((x) => useLine(WORK[x.purpose] ?? x.purpose, x))) : null, v.note ? h("p", null, v.note) : null, v.warn ? h("p", { className: "warn" }, v.warn) : null, v.people ? h("p", { className: "soft" }, v.people) : null, v.stale ? h("p", { className: "warn" }, "The voice, clips or music changed after this video was made. Make it again.") : null,
         c.s.ai ? [h("label", { className: "field" }, h("span", null, "Ask for a change"), how), h("label", { className: "row tick" }, keep, h("span", { className: "grow" }, "Remember this for every video")), h("div", { className: "row" }, h("button", { className: "btn", disabled: busy || v.stale, onclick: act(async () => { if (!how.value.trim()) return how.focus(); how.blur(); await to({ how: how.value, remember: keep.checked })(); }) }, "Change it"))] : null)),
-    styleCard(c, r, busy),
+    styleCard(c, r, busy), drawCard(c, r, busy),
     more(v.items.length ? inside(say ? "Words and clips" : "Lines, captions and scenes", lines) : null, r.way === "film" && r.found ? inside("Your folder", folderPart(c, r, true)) : null, inside(V0 ? "Your clips and music" : "Clips and music", clips), inside("Edit plan", planPart(c, r, save, busy)), v.styled ? null : inside("Edit by hand", hand),
       h("div", { className: "row off" }, h("a", { className: "btn", href: `/cut/${r.id}/video?dl` }, "Download"), h("button", { className: "btn link", disabled: busy, style: { marginBlock: "8px" }, onclick: () => c.sure("Start the edit again?", "Your changes to the lines and any work in the full editor are replaced.", "Start again", to({})) }, "Start the edit again")))];
 }

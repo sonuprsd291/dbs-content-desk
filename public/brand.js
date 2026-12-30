@@ -1,9 +1,10 @@
+import { looksCard } from "./looks.js";
 import { productsCard } from "./plan.js";
 import { brandPhone } from "./start.js";
 import { act, call, h, icon, pathLine, pickFolder, send, split, toast, working } from "./common.js";
 const enc = encodeURIComponent;
 /** The parts of the Brand page, and in which one each step is. */
-const PARTS9 = [["", "Logo and design", "brand", "look"], ["cast", "Characters", "cast"], ["media", "Photos and clips", "picture", "folder"], ["refs", "References", "reel", "refs"], ["people", "Who it is for", "people", "audience"], ["about", "What you do", "ask", "niche"], ["products", "Products", "products"], ["done", "Finished work", "folder"]], WHERE = { look: "", folder: "media", shoot: "media", refs: "refs", adrefs: "refs", done: "done", audience: "people", niche: "about", products: "products" };
+const PARTS9 = [["", "Logo and design", "brand", "look"], ["cast", "Characters", "cast"], ["motion", "Motion graphics", "graphics"], ["media", "Photos and clips", "picture", "folder"], ["refs", "References", "reel", "refs"], ["people", "Who it is for", "people", "audience"], ["about", "What you do", "ask", "niche"], ["products", "Products", "products"], ["done", "Finished work", "folder"]], WHERE = { look: "", folder: "media", shoot: "media", refs: "refs", adrefs: "refs", done: "done", audience: "people", niche: "about", products: "products" };
 /** Opens the part of the Brand page where this step is. */
 export const toStep = async (c, k) => { await c.go(WHERE[k] ? `brand/${WHERE[k]}` : "brand"); document.getElementById("b-" + k)?.scrollIntoView({ block: "start" }); };
 const NAMES = { look: "Logo and design", folder: "Photos and clips", refs: "Reels you like", audience: "Who it is for", niche: "What you do" };
@@ -84,7 +85,7 @@ export function brandView(c) {
   const go = h("section", { className: "card" }, h("h2", null, "The brand is ready"), h("p", { className: "soft" }, "Your customers' questions are waiting in Ideas, under Questions."), h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => c.go("answer") }, "Answer a question")));
 
   const left = s.brand.steps.filter((x) => !x.ok).length;
-  const notes = { cast: s.cast ? `${s.cast.people.length} ${s.cast.people.length === 1 ? "person" : "people"}` : "Not made yet", done: "Ready to send" };
+  const notes = { motion: `${s.looks.length} ${s.looks.length === 1 ? "look" : "looks"}`, cast: s.cast ? `${s.cast.people.length} ${s.cast.people.length === 1 ? "person" : "people"}` : "Not made yet", done: "Ready to send" };
   const items = PARTS9.map(([k, t, ic, st]) => [k, t, ic, st ? dots[st] = h("small") : notes[k]]);
   const body = [tip, go,
     card("look", NAMES.look, "Used on every slide and reel.",
@@ -96,7 +97,7 @@ export function brandView(c) {
       h("fieldset", { className: "field" }, h("legend", null, "Design style"), h("div", { className: "looks" }, look("bold", "Bold", "Deep colour, big numbers"), look("clean", "Clean", "White, lots of space"), look("photo", "Photo", "Your photos fill the slide"))),
       p.look ? h("div", { className: "field" }, sample ? h("div", { className: "slides" }, sample.files.map((f, i) => h("img", { src: f, alt: `Sample slide ${i + 1}` }))) : null, sample && p.look === "photo" && !sample.photo ? h("p", { className: "warn" }, "Add photos to your folder to see this style properly.") : null, h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: showSample }, sample ? "Make the sample again" : "See a sample"))) : null,
       text("rules", "Design and wording rules", "Example: never use red. Captions in Roman Hindi.", 2)),
-    tab === "cast" ? castCard(c) : null,
+    tab === "cast" ? castCard(c) : null, tab === "motion" ? looksCard(c) : null,
     card("folder", NAMES.folder, "A folder on this Mac. Your files in it are never changed. Folders named Reference or Storyboard are skipped, so other people's posts and sketches never get into yours.",
       p.folder ? pathLine(p.folder) : null, p.folder ? h("p", null, `${s.brand.photos} photos and ${s.brand.clips} clips`) : null,
       h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { const to = await pickFolder("Your photos and clips"); if (!to) return; const x = await call(`/api/profiles/${id}/folder`, to); if (!x.cancelled) toast(`Found ${x.photos} photos and ${x.clips} clips.`); await c.refresh(true); }) }, p.folder ? "Change folder" : "Choose folder"), opens("folder", p.folder))),

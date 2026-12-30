@@ -156,6 +156,17 @@ export const unnamed = (text: string) => (turnsOf(text).length ? text.split("\n"
 /** A line in quotes, alone or after the speaker's name: You: "words". A label such as On screen: "words" is not a speaker. */
 const HELD = /^(\.{3}|…)$/, SAID = /^(?:(\p{L}[\p{L}\p{M} ]{0,20}?)\s*(?:\([^)]*\))?\s*:\s*)?["“](.+)["”]$/u, LABEL = /screen|text|caption|label|title|sound|music|sfx|effect|card|note|cover|logo|cta/i;
 /** The words to speak: what stands in quotes in the SCRIPT part. Directions and screen text stay out. More than one speaker makes a scene. */
+/** The spoken words of a script somebody wrote in their own way: plain sentences, or parts with a name like Hook and CTA. Directions, times and what is only seen are left out. */
+export function ownWords(script: string): string {
+  const SAYS = /^(hook|script|body|intro|opening|problem|story|solution|cta|call to action|ending|outro|close|vo|voice ?over|narrat(?:or|ion)|dialogue)$/i, SEEN = /^(on[- ]screen(?: text)?|text(?: on screen)?|visuals?|shots?(?: notes| list)?|scene|b-?roll|camera|sound|music|sfx|captions?|hashtags?|title|topic|duration|length|format)$/i; let on = true;
+  return script.split("\n").flatMap((raw) => {
+    let x = raw.replace(/[*_#>`]+/g, "").replace(/^\s*(?:[-•]\s+|\d+[.)]\s+)/, "").trim(); if (!x) return []; if (/^[[(].*[\])]$/.test(x)) return BLANK.test(x) ? [x] : [];
+    x = x.replace(/^[[(]?\d+(?:[.:]\d+)?\s*(?:s|sec)?\s*[-–]\s*\d+(?:[.:]\d+)?\s*(?:s|sec|seconds)?[\])]?\s*[:.-]?\s*/i, "");
+    const m = /^([\p{L} /-]{2,24}?)\s*(?:\([^)]*\))?\s*(?::\s*(.*)|$)/u.exec(x), name = m?.[1].trim() ?? "";
+    if (m && SEEN.test(name)) { on = false; return []; } if (m && SAYS.test(name)) { on = true; x = m[2] ?? ""; } if (/^#\S/.test(raw.trim())) return [];
+    x = x.replace(/\s*\[(?!ADD)[^\]]*\]\s*/g, " ").replace(/^["“”]+|["“”]+$/g, "").trim(); return on && /\p{L}/u.test(x) ? [x] : [];
+  }).join("\n");
+}
 export function spoken(script: string) {
   const all = script.split("\n"), a = all.findIndex((x) => /^\W*SCRIPT\W*$/.test(x.trim()));
   const rest = all.slice(a + 1), z = rest.findIndex((x) => /^\W*(SOUND|MUSIC|SHOT NOTES|CAPTION|CTA|HASHTAGS)\W*$/.test(x.trim()));

@@ -327,6 +327,21 @@ func people(_ from: String, _ to: String, _ cut: Bool) throws {
   all.wait(); try printJSON(["faces": out])
 }
 
+/// Cuts whatever stands in front out of a photo: a person, a product, a machine. Nothing leaves this Mac.
+func cutout(_ from: String, _ to: String) throws {
+  let h = VNImageRequestHandler(cgImage: try loadImage(from, 1600)), q = VNGenerateForegroundInstanceMaskRequest(); try h.perform([q])
+  guard let r = q.results?.first, !r.allInstances.isEmpty else { throw Fail("NOTHING_IN_FRONT") }
+  // A thing that runs out of the picture at a side would get a straight edge, so it stays in its frame.
+  let m = try r.generateScaledMaskForImage(forInstances: r.allInstances, from: h); CVPixelBufferLockBaseAddress(m, .readOnly); defer { CVPixelBufferUnlockBaseAddress(m, .readOnly) }
+  let w = CVPixelBufferGetWidth(m), hi = CVPixelBufferGetHeight(m), row = CVPixelBufferGetBytesPerRow(m) / 4, px = CVPixelBufferGetBaseAddress(m)!.assumingMemoryBound(to: Float32.self)
+  let side = { (n: Int, at: (Int) -> Int) in Double((0..<n).filter { px[at($0)] > 0.5 }.count) / Double(n) }
+  if side(hi, { $0 * row + 2 }) > 0.08 || side(hi, { $0 * row + w - 3 }) > 0.08 || side(w, { 2 * row + $0 }) > 0.08 { throw Fail("RUNS_OUT_OF_THE_PICTURE") }
+  let low = side(w, { (hi - 3) * row + $0 }) > 0.08
+  let b = CIImage(cvPixelBuffer: try r.generateMaskedImage(ofInstances: r.allInstances, from: h, croppedToInstancesExtent: true))
+  try CIContext().writePNGRepresentation(of: b, to: URL(fileURLWithPath: to), format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
+  try printJSON(["w": b.extent.width, "h": b.extent.height, "low": low ? 1 : 0])
+}
+
 @main struct Main {
   static func main() async {
     let a = CommandLine.arguments
@@ -343,6 +358,7 @@ func people(_ from: String, _ to: String, _ cut: Bool) throws {
       case "render" where a.count == 3: try render(a[2])
       case "logo" where a.count == 4: try logo(a[2], a[3])
       case "thumb" where a.count == 4: try save(try loadImage(a[2], 400), a[3], jpeg: true)
+      case "cutout" where a.count == 4: try cutout(a[2], a[3])
       case "smooth" where a.count == 6: try await smooth(a[2], Double(a[3]) ?? 0, a[4], Set(a[5].split(separator: ",").compactMap { Int($0) }))
       case "people" where a.count == 5: try people(a[2], a[3], a[4] == "1")
       case "pdftext" where a.count == 3:

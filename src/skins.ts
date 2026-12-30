@@ -1,6 +1,7 @@
 // How a video looks and moves in each world: ground, letters, cards, captions, cuts, opening and end. No two worlds share a material or a movement.
 import { contrast, darkOf, mix, type Brand } from "./design.ts";
 import type { Look } from "./look.ts";
+import { motion } from "./motion.ts";
 
 /** One background with the colours that can be read on it. */
 export type Floor = { name: string; bg: string; ink: string; soft: string; box: string; onBox: string; line: string; dark: boolean };
@@ -60,6 +61,14 @@ export type Skin = {
   tag: (m: string, f: Floor, b: Brand) => Tag;
   /** A strong word has a line under it in place of a box. */
   under?: boolean;
+  /** How that line looks. Nothing here means a thin line under the word. */
+  strip?: (c: string, f: Floor, b: Brand) => string;
+  /** A photo is cut out and stands free, without a frame. */
+  /** A wrong word is not red: a line in this colour goes through it. */
+  strike?: (b: Brand) => string;
+  /** The logo is small at the top of every scene. */
+  topLogo?: boolean;
+  photo?: { cut: boolean; /** Large, on the bottom edge of the picture. */ stand?: boolean; css: string; behind: (id: string, f: Floor, b: Brand, js: string[], len: number) => string };
   caps: (l: Look, b: Brand) => string;
   capIn: (sel: string, t: number) => string[];
   face: (html: string, b: Brand, f: Floor, js: string[], len: number) => string;
@@ -76,37 +85,37 @@ export type Skin = {
 
 export const W = "#FFFFFF", NIGHT = "#0E0F13", RED = "#E5322D", GREEN = "#0FA873", AMBER = "#F59E0B";
 export const on = (c: string, light = W, dark = NIGHT) => (contrast(c, light) >= 3 ? light : dark);
-const n3 = (v: number) => Math.round(v * 1000) / 1000, n1 = (v: number) => Math.round(v * 10) / 10;
+export const n3 = (v: number) => Math.round(v * 1000) / 1000, n1 = (v: number) => Math.round(v * 10) / 10;
 export const tween = (sel: string, a: string, z: string, d: number, ease: string, t: number, late = false) => `tl.fromTo("${sel}",{${a}},{${z},duration:${n3(d)},ease:"${ease}"${late ? ",immediateRender:false" : ""}},${n3(t)});`;
 /** To and fro until the end. */
-const sway = (sel: string, a: string, z: string, half: number, t: number, end: number, ease = "sine.inOut") => (end - t > half ? [`tl.fromTo("${sel}",{${a}},{${z},duration:${half},repeat:${Math.max(0, Math.floor((end - t) / half) - 1)},yoyo:true,ease:"${ease}",immediateRender:false},${n3(t)});`] : []);
-const image = (w: number, h: number, body: string) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'>${body}</svg>`)}")`;
-const rgba = (c: string, a: number) => `rgba(${[1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)).join(",")},${a})`;
-const poly = (p: [number, number][]) => `polygon(${p.map(([x, y]) => `${n1(x)}% ${n1(y)}%`).join(",")})`;
+export const sway = (sel: string, a: string, z: string, half: number, t: number, end: number, ease = "sine.inOut") => (end - t > half ? [`tl.fromTo("${sel}",{${a}},{${z},duration:${half},repeat:${Math.max(0, Math.floor((end - t) / half) - 1)},yoyo:true,ease:"${ease}",immediateRender:false},${n3(t)});`] : []);
+export const image = (w: number, h: number, body: string) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'>${body}</svg>`)}")`;
+export const rgba = (c: string, a: number) => `rgba(${[1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)).join(",")},${a})`;
+export const poly = (p: [number, number][]) => `polygon(${p.map(([x, y]) => `${n1(x)}% ${n1(y)}%`).join(",")})`;
 const put = (html: string, x: number, y: number, w: number, h: number, gid = "", more = "") => `<div${gid ? ` id="${gid}"` : ""} style="position:absolute;left:${n1(x)}px;top:${n1(y)}px;width:${n1(w)}px;height:${n1(h)}px;${more}">${html}</div>`;
-const floor = (name: string, bg: string, light: string, dark: string, boxes: string[]): Floor => { const night = contrast(bg, light) >= contrast(bg, dark), ink = night ? light : dark, box = boxes.find((c) => contrast(c, bg) >= 2.2) ?? ink; return { name, bg, ink, soft: mix(ink, bg, 0.26), box, onBox: contrast(box, light) >= 3 ? light : dark, line: rgba(ink, night ? 0.13 : 0.1), dark: night }; };
+export const floor = (name: string, bg: string, light: string, dark: string, boxes: string[]): Floor => { const night = contrast(bg, light) >= contrast(bg, dark), ink = night ? light : dark, box = boxes.find((c) => contrast(c, bg) >= 2.2) ?? ink; return { name, bg, ink, soft: mix(ink, bg, 0.26), box, onBox: contrast(box, light) >= 3 ? light : dark, line: rgba(ink, night ? 0.13 : 0.1), dark: night }; };
 /** The brand colour, strong enough to stand behind white letters. */
-const strongOf = (b: Brand) => (contrast(b.main, W) >= 3 ? b.main : mix(b.main, darkOf(b), 0.35));
-const second = (b: Brand) => (/^#[0-9a-f]{6}$/i.test(b.accent) && contrast(b.accent, b.main) > 1.25 ? b.accent : mix(b.main, "#FFC94D", 0.7));
+export const strongOf = (b: Brand) => (contrast(b.main, W) >= 3 ? b.main : mix(b.main, darkOf(b), 0.35));
+export const second = (b: Brand) => (/^#[0-9a-f]{6}$/i.test(b.accent) && contrast(b.accent, b.main) > 1.25 ? b.accent : mix(b.main, "#FFC94D", 0.7));
 /** The same colour, light enough to glow on black. */
 const lit = (c: string, bg = NIGHT, least = 5) => { let k = 0, out = c; while (contrast(out, bg) < least && k < 1) out = mix(c, W, (k += 0.08)); return out; };
 const MOOD = { problem: ["night", "blue", "deep"], answer: ["light", "blue"], brand: ["burst", "blue"], neutral: ["blue", "light", "deep"] };
 const tags = (light: string, dark: string, bad = RED, good = GREEN) => (m: string, f: Floor): Tag => (m === "bad" ? { bg: bad, fg: W } : m === "good" ? { bg: good, fg: W } : m === "key" ? { bg: f.box, fg: f.onBox } : f.dark ? { bg: light, fg: dark } : { bg: dark, fg: light });
 /** Colours of what is written on a card. */
-const vars = (ct: string, cm: string, bad = RED, good = GREEN) => `.box,.hk,.in,.tt,.nn{--ct:${ct};--cm:${cm};--bad:${bad};--good:${good}}`;
-const capBox = (l: Look) => `.g{position:absolute;left:80px;right:100px;${l.place === "top" ? "top:250px" : l.place === "middle" ? "bottom:760px" : "bottom:400px"};text-align:center;font-weight:700;font-size:${l.words > 4 ? 48 : 54}px;line-height:1.3;letter-spacing:-.02em;color:#fff;opacity:0}
+export const vars = (ct: string, cm: string, bad = RED, good = GREEN) => `.box,.hk,.in,.tt,.nn{--ct:${ct};--cm:${cm};--bad:${bad};--good:${good}}`;
+export const capBox = (l: Look) => `.g{position:absolute;left:80px;right:100px;${l.place === "top" ? "top:250px" : l.place === "middle" ? "bottom:760px" : "bottom:400px"};text-align:center;font-weight:700;font-size:${l.words > 4 ? 48 : 54}px;line-height:1.3;letter-spacing:-.02em;color:#fff;opacity:0}
 .g.over{bottom:400px;top:auto}
 .g.f-film{bottom:325px;top:auto}
 .g i{font-style:normal}`;
 const evens = (n: number, f: (i: number) => [number, number]) => Array.from({ length: n }, (_, i) => f(i));
 /** An edge that waves, moving over the whole picture. */
-const wave = (from: "left" | "bottom", at: number, high: number, waves: number, phase = 0) => { const p = evens(25, (i) => { const k = i / 24, d = Math.sin(k * Math.PI * 2 * waves + phase) * high; return from === "left" ? [at + d, k * 100] : [k * 100, at + d]; }); return poly(from === "left" ? [[-60, 0], ...p, [-60, 100]] : [...p, [100, 200], [0, 200]]); };
-const cuts = (sel: string, a: string, z: string, d: number, ease: string) => `${tween(sel, `clipPath:"${a}"`, `clipPath:"${z}"`, d, ease, 0)}tl.set("${sel}",{clipPath:"none"},${n3(d + 0.01)});`;
+export const wave = (from: "left" | "bottom", at: number, high: number, waves: number, phase = 0) => { const p = evens(25, (i) => { const k = i / 24, d = Math.sin(k * Math.PI * 2 * waves + phase) * high; return from === "left" ? [at + d, k * 100] : [k * 100, at + d]; }); return poly(from === "left" ? [[-60, 0], ...p, [-60, 100]] : [...p, [100, 200], [0, 200]]); };
+export const cuts = (sel: string, a: string, z: string, d: number, ease: string) => `${tween(sel, `clipPath:"${a}"`, `clipPath:"${z}"`, d, ease, 0)}tl.set("${sel}",{clipPath:"none"},${n3(d + 0.01)});`;
 
 /** One small move in: from, to, seconds, ease. */
-const small = (a: string, z: string, d: number, ease: string) => (sel: string, t: number, c = false) => [tween(sel, `${c ? "xPercent:-50," : ""}${a}`, `${c ? "xPercent:-50," : ""}${z}`, d, ease, t)];
+export const small = (a: string, z: string, d: number, ease: string) => (sel: string, t: number, c = false) => [tween(sel, `${c ? "xPercent:-50," : ""}${a}`, `${c ? "xPercent:-50," : ""}${z}`, d, ease, t)];
 /** The picture between two steps, turned when they stand below each other. */
-const step = (g: string, down: boolean, body: string, more = "") => `<svg width="80" height="72" viewBox="0 0 80 72" style="flex:none;overflow:visible"><g id="${g}-a" ${more}>${down ? `<g transform="rotate(90 40 36)">${body}</g>` : body}</g></svg>`;
+export const step = (g: string, down: boolean, body: string, more = "") => `<svg width="80" height="72" viewBox="0 0 80 72" style="flex:none;overflow:visible"><g id="${g}-a" ${more}>${down ? `<g transform="rotate(90 40 36)">${body}</g>` : body}</g></svg>`;
 
 // ---------- toy: soft toys, bouncing ----------
 const FONT: Record<Look["type"], { css: string; wide: number }> = { weights: { css: '"Brand"', wide: 0.62 }, serif: { css: '"Playfair Display","Brand"', wide: 0.6 }, condensed: { css: '"Narrow","Brand"', wide: 0.5 }, heavy: { css: '"Archivo Black","Brand"', wide: 0.72 }, hand: { css: '"Hand","Brand"', wide: 0.58 }, mono: { css: '"Space Mono","Brand"', wide: 0.64 } };
@@ -629,7 +638,7 @@ function clay(l: Look, kind: number): Skin {
 const ALL: Record<string, (l: Look, kind: number) => Skin> = { toy: (l, k) => [toy, vinyl, clay][k](l, k), fold, stitch, glass, parts, wood: (l, k) => wood(l, [0, 2, 1][k]), grown };
 /** The look of the world this brand lives in. */
 export function skinOf(l: Look): Skin {
-  const K = (ALL[l.world ?? "toy"] ?? toy)(l, ((l.kind ?? 0) % 3 + 3) % 3), made = K.floors;
+  const K = l.motion ? motion(l) : (ALL[l.world ?? "toy"] ?? toy)(l, ((l.kind ?? 0) % 3 + 3) % 3), made = K.floors;
   // Whatever the brand colour is, words stay easy to read on it.
   const firm = (f: Floor): Floor => { let bg = f.bg; for (let i = 0; i < 14 && contrast(f.ink, bg) < 4.6; i++) bg = mix(bg, contrast(f.ink, "#000000") > contrast(f.ink, W) ? "#000000" : W, 0.05); return bg === f.bg ? f : { ...f, bg }; };
   return { ...K, floors: (b) => Object.fromEntries(Object.entries(made(b)).map(([n, f]) => [n, firm(f as Floor)])) as ReturnType<Skin["floors"]> };
