@@ -1,5 +1,5 @@
 import { all, db, insert, one, patch, run, spentOn } from "./db.ts";
-import { adOf, adResults, cleanAd, plainAdScript, plainCopy, type Ad } from "./ads.ts";
+import { adOf, cleanAd, plainAdScript, plainCopy, type Ad } from "./ads.ts";
 import { BLANK } from "./cut.ts";
 import { aiOn } from "./ai.ts";
 import { learned, playbookOf, refFull, skillsOf, performOf } from "./learn.ts";
@@ -92,11 +92,11 @@ export async function doStep(id: number, step: Step, how = "") {
     if (step === "script" && reel.ad) { save(id, plainAdScript(reel.ad, reel.topic)); keepCopy(id, plainCopy(reel.ad, reel.topic, true)); }
     else if (step === "script") save(id, plainScript(reel, skill, ref));
     else if (step === "shots") patch("reels", id, { shots: JSON.stringify(plainShots(skill)) });
-    else if (step === "edit") patch("reels", id, { edit: plainEdit(reel, skill, ref, playbookOf(p.id)) });
+    else if (step === "edit") patch("reels", id, { edit: plainEdit(reel, skill, ref, playbookOf(p.id, !!reel.ad)) });
     else throw new Error("This needs Claude. Turn it on in Settings.");
     return;
   }
-  const l = learned(p, reel.topic, reel.skill_id, reel.ref_id); if (reel.ad) l.results = adResults(p.id); // paid views say nothing about free ones, and the other way round
+  const l = learned(p, reel.topic, reel.skill_id, reel.ref_id, !!reel.ad); // paid views say nothing about free ones, and the other way round
   const keep = <T>(v: T) => { if (one("SELECT script FROM reels WHERE id=?", id)?.script !== reel.script) throw new Error("The script changed while this was being made. Press it again."); return v; };
   if (step === "script" && reel.ad) { const r = keep(await write.writeAd(p, l, reel)); save(id, r.script); keepCopy(id, r); }
   else if (step === "script") save(id, keep(await write.writeScript(p, l, { ...reel, script: "" })));
@@ -128,8 +128,8 @@ export async function makeHooks(p: any, topic: string, pattern: string) {
 export type Pick = { topic: string; skill_id: number | null; ref_id: number | null; why: string };
 /** Ideas nobody used yet: first the ones made from the customer's worries, then those waiting in the studies, best performing references first. */
 export function storedIdeas(p: any, n = 60): Pick[] {
-  const used = all("SELECT topic, ref_id FROM reels WHERE profile_id=?", p.id), have = new Set([...used, ...all("SELECT topic FROM posts WHERE profile_id=? AND topic!=''", p.id), ...all("SELECT topic FROM hidden WHERE profile_id=?", p.id)].map((x) => x.topic.toLowerCase())), skills = skillsOf(p.id);
-  const how = performOf(p.id), lists = all("SELECT * FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived=''", p.id).sort((a, b) => better(how.get(a.id)!, how.get(b.id)!)).map((r) => ((J(r.study, {}).ideas ?? []) as string[]).filter((t) => !have.has(t.toLowerCase())).map((topic) => ({ topic, skill_id: skills.find((s) => s.refs.includes(r.id))?.id ?? null, ref_id: r.id, why: `Built like: ${r.title}` })));
+  const used = all("SELECT topic, ref_id FROM reels WHERE profile_id=?", p.id), have = new Set([...used, ...all("SELECT topic FROM posts WHERE profile_id=? AND topic!=''", p.id), ...all("SELECT topic FROM hidden WHERE profile_id=?", p.id)].map((x) => x.topic.toLowerCase())), skills = skillsOf(p.id, false);
+  const how = performOf(p.id), lists = all("SELECT * FROM refs WHERE profile_id=? AND ad=0 AND study!='' AND verdict!='skip' AND archived=''", p.id).sort((a, b) => better(how.get(a.id)!, how.get(b.id)!)).map((r) => ((J(r.study, {}).ideas ?? []) as string[]).filter((t) => !have.has(t.toLowerCase())).map((topic) => ({ topic, skill_id: skills.find((s) => s.refs.includes(r.id))?.id ?? null, ref_id: r.id, why: `Built like: ${r.title}` })));
   const out: Pick[] = (all("SELECT topic, skill_id, ref_id, why FROM ideas WHERE profile_id=? ORDER BY id DESC", p.id) as Pick[]).filter((x) => !have.has(x.topic.toLowerCase())).slice(0, n);
   for (let i = 0; out.length < n && lists.some((l) => l[i]); i++) for (const l of lists) if (l[i] && out.length < n) out.push(l[i]);
   return out;
@@ -137,7 +137,7 @@ export function storedIdeas(p: any, n = 60): Pick[] {
 export const thoughtsOf = (id: number) => all("SELECT * FROM thoughts WHERE profile_id=? ORDER BY id DESC LIMIT 100", id).map((x) => ({ id: x.id, text: x.text, more: x.more, result: J(x.result, null) as write.Thought | null }));
 /** Thinks about the person's own idea. What they wrote is never changed. */
 export async function think(id: number) {
-  const t = one("SELECT * FROM thoughts WHERE id=?", id), p = one("SELECT * FROM profiles WHERE id=?", t.profile_id), skills = skillsOf(p.id), refs = all("SELECT id, title, format FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived=''", p.id);
+  const t = one("SELECT * FROM thoughts WHERE id=?", id), p = one("SELECT * FROM profiles WHERE id=?", t.profile_id), skills = skillsOf(p.id, false), refs = all("SELECT id, title, format FROM refs WHERE profile_id=? AND ad=0 AND study!='' AND verdict!='skip' AND archived=''", p.id);
   const x = await write.thinkOn(p, learned(p, `${t.text} ${t.more}`), t.text, t.more, J(t.result, null), skills, refs);
   patch("thoughts", id, { result: JSON.stringify({ ...x, ways: x.ways.map((w) => ({ ...w, skill_id: skills.some((s) => s.id === w.skill_id) ? w.skill_id : null, ref_id: refs.some((r) => r.id === w.ref_id) ? w.ref_id : null })) }) });
 }
@@ -148,7 +148,7 @@ export async function makeIdeas(p: any, focus: string) {
 }
 export async function weekPicks(p: any, n: number, focus: string): Promise<Pick[]> {
   if (!aiOn()) return storedIdeas(p, n);
-  const skills = skillsOf(p.id), refs = all("SELECT id, title, format FROM refs WHERE profile_id=? AND study!='' AND verdict!='skip' AND archived=''", p.id), topics = ['reels', 'posts', 'ideas', 'hidden'].flatMap((t) => all(`SELECT topic FROM ${t} WHERE profile_id=? AND topic!=''`, p.id)).map((x) => x.topic);
+  const skills = skillsOf(p.id, false), refs = all("SELECT id, title, format FROM refs WHERE profile_id=? AND ad=0 AND study!='' AND verdict!='skip' AND archived=''", p.id), topics = ['reels', 'posts', 'ideas', 'hidden'].flatMap((t) => all(`SELECT topic FROM ${t} WHERE profile_id=? AND topic!=''`, p.id)).map((x) => x.topic);
   const got = await write.weekTopics(p, learned(p, focus || p.pains || ""), n, focus, skills, refs, topics);
   return got.map((x) => ({ ...x, skill_id: skills.some((s) => s.id === x.skill_id) ? x.skill_id : null, ref_id: refs.some((r) => r.id === x.ref_id) ? x.ref_id : null }));
 }

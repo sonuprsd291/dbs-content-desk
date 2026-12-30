@@ -131,7 +131,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
     hub: { on: H.hubOn(), linked: !!p.hub_id, look: H.lookOnly(), ...H.hubCalendar(p) }, weeks, themes: goodThemes(p.id), reels: await Promise.all(R.reelCards(p.id).map(async (x) => ({ ...x, found: lies(await found(x)) }))), skills: L.skillsOf(p.id), jobs: L.jobsOf(), results: L.results(p.id),
-    reel: reel ? { ...R.reelFull(reel), ...(reel.ad ? { gates: AD_GATES } : {}), found: await found(reel), style: V.styleFor(reel) } : null, styles: styleList(), ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(), goals: AD_GOALS,
+    reel: reel ? { ...R.reelFull(reel), ...(reel.ad ? { gates: AD_GATES } : {}), found: await found(reel), style: V.styleFor(reel) } : null, styles: styleList(), ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), adBook: L.playbookOf(p.id, true), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(), goals: AD_GOALS,
   };
 }
 /** What lies in the folder of a video the person shoots. */
@@ -482,8 +482,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     }
     if (action === "clip") return json(res, await fromFolder(p, b));
     if (action === "refs") { const rid = await plain(() => saveRef(p, b)); if (b.link && !b.file) L.startStudy(rid); return json(res, { id: rid }); }
-    if (action === "refsfolder") return json(res, await plain(() => L.setRefsFolder(p, typeof b.path === "string" ? b.path : "")));
-    if (action === "playbook") { if (!aiOn()) throw new Bad("Updating the playbook needs Claude. Turn it on in Settings."); L.startGrow(p); return json(res, { ok: true }); }
+    if (action === "refsfolder") return json(res, await plain(() => L.setRefsFolder(p, typeof b.path === "string" ? b.path : "", b.ad === true)));
+    if (action === "playbook") { if (!aiOn()) throw new Bad("Updating the playbook needs Claude. Turn it on in Settings."); L.startGrow(p, b.ad === true); return json(res, { ok: true }); }
     if (action === "instructions") { patch("profiles", id, { instructions: str(b.text, 6000), instructions_at: new Date().toISOString() }); return json(res, { ok: true }); }
     if (action === "look") {
       const k = str(b.part, 20), v = str(b.value, 20), mine = JSON.parse(p.video_look || "{}"); if (!Object.hasOwn(LOOK, k) || (v && !Object.hasOwn(LOOK[k].of, v))) throw new Bad("Unknown choice.");
@@ -556,6 +556,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     else {
       const o: Record<string, any> = {};
       if (b.verdict !== undefined) { if (!["use", "format", "skip"].includes(b.verdict)) throw new Bad("Unknown choice."); o.verdict = b.verdict; }
+      if (b.ad !== undefined) { if (L.busy(`ref:${id}`)) throw new Bad("It is being studied. Wait until that is done."); L.moveRef(id, b.ad === true); }
       if (b.words !== undefined) o.words = str(b.words, 8000);
       if (b.title !== undefined && str(b.title)) o.title = str(b.title, 160);
       if (b.views !== undefined) o.views = count(b.views);

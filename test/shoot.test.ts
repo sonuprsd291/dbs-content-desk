@@ -44,7 +44,7 @@ test("approving a video the person shoots makes one folder with four parts and t
   const id = await film(p, "Why ads fail?", { date: "2026-01-05" }), dir = path.join(p.home, "Shoot", "2026-01-05 Why ads fail");
   assert.deepEqual(readdirSync(dir).sort(), ["Extra shots", "Music", "Raw clips", "Script and shot list.txt", "Voiceover"]);
   await F.keepShoot(id); await F.fileFinished(); assert.deepEqual(inShoot(p), ["2026-01-05 Why ads fail"], "made once"); assert.equal(await F.shootDir(id), dir);
-  assert.deepEqual(readdirSync(p.home).sort(), ["Finished", "Photos and clips", "References", "Shoot"]);
+  assert.deepEqual(readdirSync(p.home).sort(), ["Ad references", "Finished", "Photos and clips", "References", "Shoot"]);
 });
 test("clips for one video are never listed as photos and clips for posts", async () => {
   const p = add("Whole folder"), id = await film(p, "Only here"); patch("profiles", p.id, { folder: p.home }); const { folder } = await import("../src/brand.ts");

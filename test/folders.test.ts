@@ -14,16 +14,18 @@ const inDone = (p: any) => { const d = path.join(p.home, "Finished"); return exi
 const reel = (p: any, topic: string, date = "", hook = "") => { const id = R.addReel(p, { topic, date }); mkdirSync(V.dirOf(id), { recursive: true }); film(id, "one", "2026-01-02T08:00:00Z", hook); return id; };
 const film = (id: number, words: string, at: string, hook = "") => { writeFileSync(path.join(V.dirOf(id), "reel.mp4"), words); patch("reels", id, { video: JSON.stringify({ next: 1, clips: [], music: null, hook, hookUntil: "", items: [], scenes: [], ask: "", note: "", warn: "", by: "", at, length: 3, stale: false }) }); };
 
-test("a new business gets three connected folders, and two with one name stay apart", () => {
+test("a new business gets its connected folders, and two with one name stay apart", () => {
   const a = add("Test: Clinic / Delhi"), b = add("Test: Clinic / Delhi");
   assert.equal(a.home, path.join(BASE, "Test Clinic Delhi")); assert.equal(b.home, path.join(BASE, "Test Clinic Delhi 2"));
-  assert.deepEqual(readdirSync(a.home).sort(), ["Finished", "Photos and clips", "References"]);
-  assert.equal(a.folder, path.join(a.home, "Photos and clips")); assert.equal(a.refs_folder, path.join(a.home, "References"));
+  assert.deepEqual(readdirSync(a.home).sort(), ["Ad references", "Finished", "Photos and clips", "References"]);
+  assert.equal(a.ad_refs_folder, path.join(a.home, "Ad references")); assert.equal(a.folder, path.join(a.home, "Photos and clips")); assert.equal(a.refs_folder, path.join(a.home, "References"));
   assert.ok(add("../..").home.startsWith(BASE + path.sep)); assert.ok(add("///").home.startsWith(path.join(BASE, "Business")));
 });
 test("folders chosen earlier stay in use", () => {
   const p = add("Chosen", { folder: "/my/photos", refs_folder: "/my/refs" });
-  assert.equal(p.folder, "/my/photos"); assert.equal(p.refs_folder, "/my/refs"); assert.deepEqual(readdirSync(p.home), ["Finished"]);
+  assert.equal(p.folder, "/my/photos"); assert.equal(p.refs_folder, "/my/refs"); assert.deepEqual(readdirSync(p.home).sort(), ["Ad references", "Finished"]);
+  const old = add("Older"); rmSync(old.ad_refs_folder, { recursive: true }); patch("profiles", old.id, { ad_refs_folder: "" }); F.makeHomes(); assert.ok(existsSync(row(old.id).ad_refs_folder), "a business from before gets it too");
+  patch("profiles", old.id, { ad_refs_folder: "/my/ads" }); F.makeHomes(); assert.equal(row(old.id).ad_refs_folder, "/my/ads");
 });
 test("a finished Reel is saved by date and title, and a new version takes its place", async () => {
   const p = add("Reels"), id = reel(p, "Why ads fail?", "2026-01-05"); await F.fileFinished();

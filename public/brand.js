@@ -3,7 +3,7 @@ import { brandPhone } from "./start.js";
 import { act, call, h, icon, pathLine, pickFolder, send, split, toast, working } from "./common.js";
 const enc = encodeURIComponent;
 /** The parts of the Brand page, and in which one each step is. */
-const PARTS9 = [["", "Logo and design", "brand", "look"], ["cast", "Characters", "cast"], ["media", "Photos and clips", "picture", "folder"], ["refs", "Reels you like", "reel", "refs"], ["people", "Who it is for", "people", "audience"], ["about", "What you do", "ask", "niche"], ["products", "Products", "products"], ["done", "Finished work", "folder"]], WHERE = { look: "", folder: "media", shoot: "media", refs: "refs", done: "done", audience: "people", niche: "about", products: "products" };
+const PARTS9 = [["", "Logo and design", "brand", "look"], ["cast", "Characters", "cast"], ["media", "Photos and clips", "picture", "folder"], ["refs", "References", "reel", "refs"], ["people", "Who it is for", "people", "audience"], ["about", "What you do", "ask", "niche"], ["products", "Products", "products"], ["done", "Finished work", "folder"]], WHERE = { look: "", folder: "media", shoot: "media", refs: "refs", adrefs: "refs", done: "done", audience: "people", niche: "about", products: "products" };
 /** Opens the part of the Brand page where this step is. */
 export const toStep = async (c, k) => { await c.go(WHERE[k] ? `brand/${WHERE[k]}` : "brand"); document.getElementById("b-" + k)?.scrollIntoView({ block: "start" }); };
 const NAMES = { look: "Logo and design", folder: "Photos and clips", refs: "Reels you like", audience: "Who it is for", niche: "What you do" };
@@ -79,7 +79,7 @@ export function brandView(c) {
   const look = (v, t, d) => h("label", null, h("input", { type: "radio", name: "look", checked: p.look === v, onchange: act(async () => { sample = null; await save({ look: v }, true); }) }), h("span", null, h("span", null, h("b", null, t), h("small", null, d))));
   const showSample = act(async () => { sample = await call(`/api/profiles/${id}/sample`, {}); await c.refresh(true); });
 
-  const refs = s.refs;
+  const refs = s.refs.filter((r) => !r.ad), saved = s.refs.length - refs.length;
   const opens = (what, there) => (there ? h("button", { className: "btn", type: "button", onclick: act(() => call(`/api/profiles/${id}/open`, { what })) }, "Open folder") : null);
   const go = h("section", { className: "card" }, h("h2", null, "The brand is ready"), h("p", { className: "soft" }, "Your customers' questions are waiting in Ideas, under Questions."), h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => c.go("answer") }, "Answer a question")));
 
@@ -104,6 +104,9 @@ export function brandView(c) {
     card("refs", `${NAMES.refs}${refs.length ? ` (${refs.length})` : ""}`, "The folder where you save Reels you like. New ones are studied by themselves, and your scripts and editing style learn from them. The videos stay on this computer.",
       p.refs_folder ? pathLine(p.refs_folder) : null,
       h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { const to = await pickFolder("Reels you like"); if (!to) return; const x = await call(`/api/profiles/${id}/refsfolder`, to); if (!x.cancelled) toast("Saved. New Reels are picked up within a minute."); await c.refresh(true); }) }, p.refs_folder ? "Change folder" : "Choose folder"), h("button", { className: "btn", type: "button", onclick: () => c.go("learn") }, refs.length ? "See what was learned" : "Or paste a link"), opens("refs", p.refs_folder))),
+    card("adrefs", `Ads you like${saved ? ` (${saved})` : ""}`, "A separate folder for ads: videos, pictures and folders inside it. Only your ads learn from these: concept, hook, product placement, offer and editing.",
+      p.ad_refs_folder ? pathLine(p.ad_refs_folder) : null,
+      h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { const to = await pickFolder("Ads you like"); if (!to) return; const x = await call(`/api/profiles/${id}/refsfolder`, { ...to, ad: true }); if (!x.cancelled) toast("Saved. New ads are picked up within a minute."); await c.refresh(true); }) }, p.ad_refs_folder ? "Change folder" : "Choose folder"), h("button", { className: "btn", type: "button", onclick: () => c.go("learn/ads") }, saved ? "See what was learned" : "Or paste a link"), opens("adrefs", p.ad_refs_folder))),
     card("done", "Finished work", "Every finished Reel and every post you keep is saved here by date and title, ready to send. Delete one in the app and its copy goes too, unless you changed the file.",
       p.trouble ? h("p", { className: "err", role: "alert" }, "The app could not save to the business folder. Check that this Mac has free space and lets the app use your Desktop.") : null, p.done ? pathLine(p.done) : null, h("div", { className: "row" }, opens("done", p.done))),
     card("audience", NAMES.audience, "The more exact this is, the less general the posts are.",

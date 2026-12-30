@@ -18,7 +18,7 @@ export const customerQuestions = (p: any) => lines(p.asks);
 export type Step = { key: string; ok: boolean; need: string };
 
 export async function readiness(p: any): Promise<{ ready: boolean; steps: Step[]; photos: number; clips: number }> {
-  const f = await folder(p), refs = one("SELECT COUNT(*) n FROM refs WHERE profile_id=? AND archived=''", p.id).n, asks = customerQuestions(p).length;
+  const f = await folder(p), refs = one("SELECT COUNT(*) n FROM refs WHERE profile_id=? AND ad=0 AND archived=''", p.id).n, asks = customerQuestions(p).length;
   const photos = f.items.filter((x) => x.type === "photo").length, clips = f.items.length - photos;
   const steps: Step[] = [
     { key: "look", ok: !!(p.logo || p.nologo) && !!p.look, need: p.logo || p.nologo ? "Choose a design style" : "Add the logo" },
@@ -89,7 +89,7 @@ const merge = (p: any, add: string[]) => JSON.stringify([...new Set([...add, ...
 type Item = { path: string; type: "photo" | "clip"; at: number };
 const PHOTO = /\.(jpe?g|png|webp|heic)$/i, CLIP = /\.(mp4|mov|m4v)$/i;
 // "Reference" folders hold other people's posts, and "storyboard" folders hold sketches. Neither may end up in a post.
-const SKIP = /^(\.|_|node_modules$|wp-content$|reference|storyboard)/i;
+const SKIP = /^(\.|_|node_modules$|wp-content$|(ads? )?reference|storyboard)/i;
 const cache = new Map<string, { at: number; items: Item[]; error: string }>();
 export async function folder(p: any, fresh = false): Promise<{ items: Item[]; error: string }> {
   if (!p.folder) return { items: [], error: "" };
@@ -167,12 +167,12 @@ export function saveRef(p: any, b: any) {
   if (!learn && !link && !b.file) throw new Error("Paste a link or choose a video.");
   const code = /\/(?:reel|reels|p|shorts)\/([\w-]+)/.exec(link)?.[1];
   if (code && all("SELECT link FROM refs WHERE profile_id=?", p.id).some((r) => r.link.includes(`/${code}`))) throw new Error("This one is already in your references or your Archive.");
-  return insert("refs", { profile_id: p.id, title: s(b.title, 160) || learn.slice(0, 80) || "New reference", link, source: s(b.source, 80), hook: s(b.hook, 120), learn });
+  return insert("refs", { profile_id: p.id, title: s(b.title, 160) || learn.slice(0, 80) || "New reference", link, source: s(b.source, 80), hook: s(b.hook, 120), learn, ad: b.ad ? 1 : 0 });
 }
-/** The saved references closest to a topic. */
-export function closeRefs(id: number, text: string, n: number) {
+/** The saved references closest to a topic: saved ads for an ad, the others for everything else. */
+export function closeRefs(id: number, text: string, n: number, ad = false) {
   const w = words(text);
-  return refsOf(id).filter((r) => r.verdict !== "skip").map((r) => ({ r, n: [...words(`${r.title} ${r.learn} ${r.hook}`)].filter((x) => w.has(x)).length })).sort((a, b) => b.n - a.n || b.r.id - a.r.id).slice(0, n).map((x) => x.r);
+  return refsOf(id).filter((r) => !!r.ad === ad && r.verdict !== "skip").map((r) => ({ r, n: [...words(`${r.title} ${r.learn} ${r.hook}`)].filter((x) => w.has(x)).length })).sort((a, b) => b.n - a.n || b.r.id - a.r.id).slice(0, n).map((x) => x.r);
 }
 
 // ---------- how it all looks ----------

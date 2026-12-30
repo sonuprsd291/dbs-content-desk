@@ -32,7 +32,7 @@ Settings has a model for each job; every job starts on Claude Opus 5.6, except c
 | `src/questions.ts` | Starter questions |
 | `native/mediakit.swift` | Apple speech recognition and text drawing |
 | `src/measure.ts` | Cuts, sound and pace of a reference video |
-| `src/learn.ts` | References, studies, playbook, own results |
+| `src/learn.ts` | References, studies, playbook, own results. Ads and organic content each have their own references, folder and playbook, and never learn from each other |
 | `src/photos.ts` | The photos each business should take itself, and saving them under clear names |
 | `src/write.ts` | What Claude is asked for: studies, playbook, hooks, scripts, checks, shots, edits |
 | `src/reels.ts` | A Reel from idea to posted |
@@ -136,6 +136,7 @@ The loop: a reference is studied, the studies become the playbook, every script,
 - **The old Content Desk:** `npm run import:desk -- "<exported file>.json" "<folder with the videos>"`. It can be run again without doubling anything.
 
 ## How it keeps learning
+- **Ad references** have their own folder (videos and pictures, also in folders inside it) and their own playbook with parts for concept, hook, presentation, product placement, offer, proof, doubts and the ask. Only ads use it: scripts, shot plans, edit plans, the edit of the video, picture ads and carousels. Before 3 ads are studied, an ad follows the built-in ad rules, the measured pace of the saved ads and the closest one of them.
 - **References come in** from the folder chosen on the Brand page (checked every minute), from a pasted link (needs `yt-dlp`, never uses a login), or as a video or screenshots.
 - **Each one is studied once** (`study` in `src/write.ts`): cuts, sound, words, and 20 frames, including captions, movement and what makes people react.
 - **`keepLearning` in `src/learn.ts`** runs every minute. When there is something new (a reference, an instruction, repeated change requests, results), Claude gets only that and changes only the rules it is about. It waits 10 minutes between updates, and an hour after an error.

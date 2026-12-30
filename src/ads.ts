@@ -14,8 +14,8 @@ export const GOALS: Record<string, { button: string; pick: string; why: string }
 export const AD_TYPES = ["reel", "picture", "carousel"];
 export type Opening = { screen: string; line: string; why: string };
 /** `of` and `opening`: this is another version of that ad, and only its opening is different. */
-export type Ad = { goal: string; offer: string; who: string; proof: string; texts: string[]; headlines: string[]; description: string; openings: Opening[]; spend: number | null; of: number | null; opening: string };
-const NEW: Ad = { goal: "messages", offer: "", who: "", proof: "", texts: [], headlines: [], description: "", openings: [], spend: null, of: null, opening: "" };
+export type Ad = { goal: string; offer: string; who: string; proof: string; texts: string[]; headlines: string[]; description: string; openings: Opening[]; spend: number | null; of: number | null; opening: string; ref: number | null };
+const NEW: Ad = { goal: "messages", offer: "", who: "", proof: "", texts: [], headlines: [], description: "", openings: [], spend: null, of: null, opening: "", ref: null };
 export const adOf = (row: any): Ad | null => { if (!row?.ad) return null; if (typeof row.ad === "object") return row.ad; try { return { ...NEW, ...JSON.parse(row.ad) }; } catch { return null; } };
 const s = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n), list = (v: unknown, n: number) => (Array.isArray(v) ? v : []).map((x) => s(x, n)).filter(Boolean).slice(0, 5);
 /** Takes over only what was sent and what an ad has. Where a version comes from never changes. */
@@ -26,6 +26,7 @@ export function cleanAd(b: any, old: Ad = NEW): Ad {
   if (has("texts")) o.texts = list(b.texts, 1500); if (has("headlines")) o.headlines = list(b.headlines, 120); if (has("description")) o.description = s(b.description, 120);
   if (has("openings")) o.openings = (Array.isArray(b.openings) ? b.openings : []).map((x: any) => ({ screen: s(x?.screen, 120), line: s(x?.line, 300), why: s(x?.why, 200) })).filter((x: Opening) => x.screen || x.line).slice(0, 5);
   if (has("spend")) { const n = String(b.spend ?? "").replace(/[₹,\s]/g, ""); if (n && !/^\d{1,9}(\.\d+)?$/.test(n)) throw new Error("Write the amount as a number."); o.spend = n ? Number(n) : null; }
+  if (has("ref")) o.ref = Number.isInteger(b.ref) && b.ref > 0 ? b.ref : null; // the saved ad a picture or a carousel is built like
   return o;
 }
 /** Every word of an ad that people will see. */

@@ -91,7 +91,7 @@ const goalBar = (n, goal) => h("div", { className: "goal" + (n >= goal ? " full"
 const leave = (el, x, y) => (calm() ? null : Promise.race([el.animate([{}, { opacity: 0, transform: `translate(${x}px, ${y}px) scale(.96)` }], { duration: 220, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" }).finished, new Promise((r) => setTimeout(r, 300))]));
 
 // ---------- Answer ----------
-const ctx = () => ({ s, route, refresh, go, draw, openDialog, closer, dlg: () => dlg, results: resultsView, settings: () => settings(), newReel: (x) => newReel(ctx(), x), goalBar,
+const ctx = () => ({ s, route, refresh, go, draw, openDialog, closer, dlg: () => dlg, results: resultsView, settings: () => settings(), newReel: (x) => newReel(ctx(), x), newItem: (x) => newItem(ctx(), "", x), goalBar,
   sure: (title, text, yes, fn) => openDialog(h("h2", null, title), h("p", null, text), h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(async () => { await fn(); dlg?.close(); }) }, yes), h("button", { className: "btn", onclick: () => dlg.close() }, "Cancel"))),
   needClaude: (what) => openDialog(h("h2", null, `${what} needs Claude`), h("p", null, "Everything already learned still works without it. Turn Claude on in Settings when you want new writing."), h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(settings) }, "Open Settings"), closer())) });
 function answerView() {

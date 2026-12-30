@@ -6,7 +6,19 @@ import type { Facts } from "./measure.ts";
 import { LookOut, choices, lookText, type Look } from "./look.ts";
 
 // ---------- shapes ----------
-export type Study = { hook_text: string; story: string; beats?: string; visuals: string; sound: string; edit: string; captions?: string; motion?: string; engage?: string; takeaways: string[]; working: string; weak: string; borrow: string; ideas: string[]; scores: { hook: number; retention: number; visual: number; cta: number } };
+export type Study = { hook_text: string; story: string; beats?: string; visuals: string; sound: string; edit: string; captions?: string; motion?: string; engage?: string; ad?: Record<AdPart, string>; takeaways: string[]; working: string; weak: string; borrow: string; ideas: string[]; scores: { hook: number; retention: number; visual: number; cta: number } };
+/** What marketing looks at in an ad: the key, its name on the screen, and what to write about it. */
+export const AD_STUDY = [
+  ["who", "Who it is for", "whom it wants to stop, and which problem, wish or belief of theirs it starts from."],
+  ["concept", "Concept", "the one idea that carries the ad, and why it is not just a list of features."],
+  ["present", "How it is presented", "the form: a person to the camera, a demonstration, a before and after, a customer, a comparison, a scene, plain text. Who speaks, in which tone, and why that is believed."],
+  ["product", "Product or service placement", "when the product or service first appears, how it is brought into the story, how it is shown in use, how big and how long it is seen. For a service: how something that cannot be seen is made visible."],
+  ["offer", "Offer", "what they get, the price or reason to act now, and when and how it is shown."],
+  ["proof", "Proof", "what makes it believable: a number, a result, a customer, a guarantee, how it is made."],
+  ["doubt", "Doubt it answers", "which reason not to buy it takes away, and how."],
+  ["ask", "Call to action", "the one thing to do, the words, the moment, and what is on screen while it asks."],
+] as const;
+export type AdPart = (typeof AD_STUDY)[number][0];
 export type Rule = { text: string; refs: number[] };
 export type Gate = { name: string; max: number; test: string };
 export type Playbook = {
@@ -16,7 +28,7 @@ export type Playbook = {
   edit: { rules: string[]; formats: string[] };
   look?: Look; lately?: { at: string; lines: string[] }[]; results?: number;
 };
-export type Learned = { instructions: string; look: Look; book: Playbook | null; lessons: string[]; skill: any; ref: any; near: any[]; results: string[] };
+export type Learned = { instructions: string; look: Look; book: Playbook | null; lessons: string[]; skill: any; ref: any; near: any[]; results: string[]; pace?: string };
 export type Shot = { n: number; clip: string; time: string; size: string; angle: string; move: string; scene: string; action: string; comp: string; light: string; line: string; text: string; props: string; done?: boolean };
 export type Shots = { summary: string; shots: Shot[]; setups: { name: string; location: string; look: string; notes: string; shots: number[] }[]; props: string[]; wardrobe: string[]; kit: string[] };
 export type Viral = { gates: { name: string; max: number; score: number; fix: string }[]; by: string; at: string; total?: number; stale?: boolean };
@@ -34,7 +46,9 @@ export const GATES: Gate[] = [
 ];
 
 // ---------- what was learned, as text for Claude ----------
-const five = (r: any) => { const s: Study | null = r.study; return s ? `Opening: ${s.hook_text}\nStorytelling: ${s.story}\n${s.beats ? `Beats:\n${s.beats}\n` : ""}Visuals: ${s.visuals}\nMusic and sound: ${s.sound}\nEditing: ${s.edit}${s.captions ? `\nWords on screen: ${s.captions}\nMovement: ${s.motion}\nWhat makes people react: ${s.engage}` : ""}` : r.learn; };
+const five = (r: any) => { const s: Study | null = r.study; return s ? `Opening: ${s.hook_text}\nStorytelling: ${s.story}\n${s.beats ? `Beats:\n${s.beats}\n` : ""}Visuals: ${s.visuals}\nMusic and sound: ${s.sound}\nEditing: ${s.edit}${s.captions ? `\nWords on screen: ${s.captions}\nMovement: ${s.motion}\nWhat makes people react: ${s.engage}` : ""}${s.ad ? `\n${AD_STUDY.filter(([k]) => s.ad![k]).map(([k, t]) => `${t}: ${s.ad![k]}`).join("\n")}` : ""}` : r.learn; };
+/** One saved ad in full, for a picture or a carousel that is built like it. */
+export const likeAd = (r: any) => `\n<main_reference title="${r.title}">\nFollow how this ad is built: its concept, how it is presented, how the product or service is placed, its layout. Never its words, claims or numbers.\n${five(r)}\n</main_reference>`;
 const factLine = (f: Facts | null) => (f ? `${f.length}s long, ${f.cuts.length} cuts, first cut at ${f.firstCut ?? "none"}s, average shot ${f.shot}s, longest ${f.longest}s, loudness ${f.loud ?? "no sound"} LUFS` : "");
 export function lessonText(l: Learned, want: ("voice" | "viral" | "edit")[] = ["voice", "viral", "edit"]) {
   const b = l.book, list = (a: string[]) => a.map((x) => `- ${x}`).join("\n"), out: string[] = [];
@@ -46,6 +60,7 @@ export function lessonText(l: Learned, want: ("voice" | "viral" | "edit")[] = ["
     if (want.includes("edit")) out.push(`<edit_style>\n${list(b.edit.rules)}\nBy format:\n${list(b.edit.formats)}\n</edit_style>`);
   }
   if (want.includes("edit")) out.push(`<how_the_videos_look>\nThe editing style of this client. Write and plan so that it can be shown this way. Where a rule above says something else about looks, this wins.\n${lookText(l.look)}\n</how_the_videos_look>`);
+  if (l.pace && want.includes("edit")) out.push(`<how_the_saved_ads_are_cut>\nMeasured, not guessed.\n${l.pace}\n</how_the_saved_ads_are_cut>`);
   if (l.lessons.length) out.push(`<corrections_from_the_person>\nThese come before every other rule.\n${list(l.lessons)}\n</corrections_from_the_person>`);
   if (l.results.length) out.push(`<own_results>\nWhat really happened after posting, best first. Do more of what is at the top.\n${list(l.results)}\n</own_results>`);
   if (l.skill) out.push(`<format name="${l.skill.name}">\nUse when: ${l.skill.use_when}\nLength: ${l.skill.length}\nOpening formula: ${l.skill.hook}\nSteps:\n${list(l.skill.steps)}\nSkeleton:\n${l.skill.skeleton}\n</format>`);
@@ -62,8 +77,10 @@ const StudyOut = z.object({
   takeaways: z.array(z.string()), working: z.string(), weak: z.string(), borrow: z.string(), ideas: z.array(z.string()),
   scores: z.object({ hook: z.number(), retention: z.number(), visual: z.number(), cta: z.number() }),
 });
+const AdStudyOut = StudyOut.extend({ ad: z.object(Object.fromEntries(AD_STUDY.map(([k]) => [k, z.string()])) as Record<AdPart, z.ZodString>) });
+const STUDY_AD = (still: boolean) => `This one is a paid ad${still ? ", a picture without movement or sound. Where the parts below speak of a video, seconds, cuts or sound, describe the picture instead: what the eye meets first, second and last, the words, the layout. Leave out what a picture cannot have" : ""}. It is saved to learn how ads are made: how it stops a stranger, how it makes the offer clear and believable, and how it asks for the tap. Judge the ask as an ad. Ideas are ads for this profile, each with a real problem of its customers.\n\n`;
 export async function studyRef(p: any, r: any, facts: Facts | null, pics: Pic[]) {
-  const system = `You study one short video so that its craft can be used for another business. You get frames, a picture of its sound, measured facts and, when there is speech, an automatic transcript that can contain mistakes.
+  const ad = !!r.ad, still = ad && !facts, system = `${ad ? STUDY_AD(still) : ""}You study one short video so that its craft can be used for another business. You get frames, a picture of its sound, measured facts and, when there is speech, an automatic transcript that can contain mistakes.
 
 Fill every part. Give seconds. Say only what the material shows; when something cannot be seen or measured, say so.
 title: what the video is, in at most 12 words. format: for example "Two-character skit, one actor". hook: the kind of opening in a few words. structure: the build in one line.
@@ -77,13 +94,13 @@ captions: words on screen: where, how big next to the frame, kind of letters, co
 motion: what moves and how: camera, zooms, graphics, how things arrive and leave, how scenes join.
 engage: what makes people comment, save, share or watch again, with the second it happens.
 takeaways: exactly 3 lessons that can be used tomorrow. working: why it works. weak: what loses people. borrow: the one thing to take from it.
-ideas: 3 topics for this profile that use the same build, each about their own product, customer or worry.
+ideas: 3 topics for this profile that use the same build, each about their own product, customer or worry.${ad ? `\nad: the marketing of it, 1 to 3 plain sentences for each part. Say so when a part is missing.\n${AD_STUDY.map(([k, , how]) => `${k}: ${how}`).join("\n")}` : ""}
 working and weak: ${PROOF}
 verdict: use when the subject suits this profile's audience, format when only the craft is useful, skip when neither. why: one sentence.
 scores: 1 to 10, your judgement of the opening, holding attention, visuals and the ask.
 Write in plain, short English sentences. No em dashes. ${DATA_NOTE}`;
   const user = `${about(p)}\n<video title="${r.title}" from="${r.source}" likes="${r.likes ?? "unknown"}" comments="${r.comments ?? "unknown"}" performed="${r.perform ?? "Not known"}">\n${facts ? `Measured: ${factLine(facts)}. Cuts at: ${facts.cuts.join(", ") || "none"}. Sudden loud sounds at: ${facts.hits.join(", ") || "none"}. The quietest moments are ${facts.bed ?? "?"} dB under the loud ones (under 20 means something always plays under the voice, over 35 means real silence). ${facts.wide ? "It is a wide picture, not a tall one." : ""}${facts.beat ? ` Steady beat near ${facts.beat} a minute.` : ""}` : "Not measured, only screenshots or words were given."}\nWhat the person likes about it: ${r.learn || "not said"}\n<transcript>\n${r.words || "none"}\n</transcript>\n</video>`;
-  const s = await ask("study", p.id, system, user, StudyOut, pics), c = (n: number) => Math.min(10, Math.max(1, Math.round(n)));
+  const s = await ask("study", p.id, system, user, ad ? AdStudyOut : StudyOut, pics), c = (n: number) => Math.min(10, Math.max(1, Math.round(n)));
   return { ...s, scores: { hook: c(s.scores.hook), retention: c(s.scores.retention), visual: c(s.scores.visual), cta: c(s.scores.cta) } };
 }
 
@@ -95,11 +112,16 @@ const BookOut = z.object({
   edit: z.object({ rules: S, formats: S }),
   skills: z.array(z.object({ name: z.string(), length: z.string(), use_when: z.string(), hook: z.string(), steps: S, skeleton: z.string(), example: z.string(), refs: z.array(z.number()) })),
 });
-export const PARTS = ["Topics", "Hook", "Storytelling", "Storyboard", "Visuals", "Music and sound", "Editing", "Cuts", "Captions", "Engagement", "The ask", "Avoid"];
-export async function makePlaybook(p: any, refs: any[], old: Playbook | null, skills: any[], lessons: string[], results: string[]) {
-  const system = `You keep one playbook for a profile. It says how this profile's Reels should be made, learned from the references it studied and from its own results.
+export const PARTS = ["Topics", "Hook", "Storytelling", "Storyboard", "Visuals", "Music and sound", "Editing", "Cuts", "Captions", "Engagement", "The ask", "Avoid"] as const;
+/** The parts of the ads playbook: first the marketing, then the craft. */
+export const AD_PARTS = ["Concept", "Hook", "Presentation", "Product placement", "Offer", "Proof", "Doubts", "Storytelling", "Visuals", "Music and sound", "Editing", "Cuts", "Captions", "The ask", "Avoid"] as const;
+export const partsFor = (ad: boolean): readonly string[] => (ad ? AD_PARTS : PARTS);
+/** Said first when the material is ads, so that what is learned there is about ads and nothing else. */
+const BOOK_AD = `Everything here is only about the paid ads of this profile. Its organic Reels have their own playbook, which you do not see. Where the text below says Reel or video, it means an ad, and an ad can also be a picture. Learn what makes a stranger stop, understand the offer, believe it and tap: how soon the problem and the offer come, how price and proof are shown, how fast it is cut, how words stand on screen and how it ends. Concept is the idea that carries an ad and which problem, wish or belief it starts from. Presentation is how it is told: a person to the camera, a demonstration, a comparison, a customer, a scene, plain text. Product placement is when the product or service enters, how it is shown in use, how long and how big it is seen, and how a service that cannot be seen is made visible. Offer is what they get, for what price, and the moment it is said. Proof is what makes it believable. Doubts are the reasons not to act, and how they are answered. The ask is the button and the last moments. Own results are what an enquiry cost: cheaper is better.\n\n`;
+export async function makePlaybook(p: any, refs: any[], old: Playbook | null, skills: any[], lessons: string[], results: string[], ad = false) {
+  const system = `${ad ? BOOK_AD : ""}You keep one playbook for a profile. It says how this profile's Reels should be made, learned from the references it studied and from its own results.
 
-parts: exactly these, in this order: ${PARTS.join(", ")}. 4 to 10 rules each. A rule is one or two sentences, says what to do, and gives the example or the seconds behind it. refs: the ids of the references that show it. Never write a rule that no reference or result supports, except to keep one of the person's own corrections.
+parts: exactly these, in this order: ${partsFor(ad).join(", ")}. 4 to 10 rules each. A rule is one or two sentences, says what to do, and gives the example or the seconds behind it. refs: the ids of the references that show it. Never write a rule that no reference or result supports, except to keep one of the person's own corrections.
 Keep what is still true in the old playbook. Change or remove a rule when new references or own results speak against it. Own results count more than other people's likes. ${PROOF}
 viral.gates: the checks a script must pass, together 100 points. Keep the old ones unless there is a reason.
 voice: how lines should sound, from the transcripts and the profile. Do not copy long sentences from references.
@@ -121,18 +143,19 @@ Say only what the frames and the notes show. ${DATA_NOTE}`;
   return (await ask("craft", p.id, system, refs.map((r) => `<video id="${r.id}" title="${r.title}">\n${factLine(r.facts)}\nEditing: ${r.study.edit}\nVisuals: ${r.study.visuals}\n</video>`).join("\n"), CraftOut, pics)).videos;
 }
 const GrowOut = z.object({
-  changes: z.array(z.object({ part: z.enum(["Topics", "Hook", "Storytelling", "Storyboard", "Visuals", "Music and sound", "Editing", "Cuts", "Captions", "Engagement", "The ask", "Avoid"]), do: z.enum(["add", "change", "remove"]), n: z.number().nullable(), text: z.string(), refs: z.array(z.number()) })),
+  changes: z.array(z.object({ part: z.enum(PARTS), do: z.enum(["add", "change", "remove"]), n: z.number().nullable(), text: z.string(), refs: z.array(z.number()) })),
   look: LookOut, learned: z.array(z.string()),
   skills: z.array(z.object({ name: z.string(), length: z.string(), use_when: z.string(), hook: z.string(), steps: S, skeleton: z.string(), example: z.string(), refs: z.array(z.number()) })),
 });
-export type Grown = z.infer<typeof GrowOut>;
+const AdGrowOut = GrowOut.extend({ changes: z.array(GrowOut.shape.changes.element.extend({ part: z.enum(AD_PARTS) })) });
+export type Grown = z.infer<typeof GrowOut> | z.infer<typeof AdGrowOut>;
 /** The continuous part: only what is new is read, and only what changes is written. */
-export async function growPlaybook(p: any, book: Playbook, now: { refs: any[]; proof?: string[]; instructions: string; lessons: string[]; asks: string[]; results: string[]; skills: string[]; look: Look | null; others: Look[]; colours: string }, pics: Pic[]) {
-  const system = `You keep the working instructions of one client. Everything this app makes for them follows these: what to talk about, hooks, scripts, storyboards, cuts, editing, captions, sound and what makes people react. You get what is new since last time. Improve the instructions with it.
+export async function growPlaybook(p: any, book: Playbook, now: { refs: any[]; proof?: string[]; instructions: string; lessons: string[]; asks: string[]; results: string[]; skills: string[]; look: Look | null; others: Look[]; colours: string }, pics: Pic[], ad = false) {
+  const system = `${ad ? BOOK_AD : ""}You keep the working instructions of one client. Everything this app makes for them follows these: what to talk about, hooks, scripts, storyboards, cuts, editing, captions, sound and what makes people react. You get what is new since last time. Improve the instructions with it.
 
-changes: only what the new material really teaches. add a rule, change rule number n, or remove rule number n. A rule is one or two sentences that say what to do, with the seconds or the example behind it. refs: ids of the references that show it. Topics is about what to talk about and how to find it. Storyboard is about which picture goes with which line. Cuts is about when and how pictures change. Engagement is about what makes people comment, save, share or watch again. When a part has no rules yet, give it 3 to 6. At most 12 rules in a part: when it is full, change a weaker one. Own results count more than other people's likes. ${PROOF} When a rule rests only on weak references, change or remove it. If nothing new is worth it, changes is empty.
+changes: only what the new material really teaches. add a rule, change rule number n, or remove rule number n. A rule is one or two sentences that say what to do, with the seconds or the example behind it. refs: ids of the references that show it. ${ad ? "" : "Topics is about what to talk about and how to find it. Storyboard is about which picture goes with which line. "}Cuts is about when and how pictures change. ${ad ? "" : "Engagement is about what makes people comment, save, share or watch again. "}When a part has no rules yet, give it 3 to 6. At most 12 rules in a part: when it is full, change a weaker one. Own results count more than other people's likes. ${PROOF} When a rule rests only on weak references, change or remove it. If nothing new is worth it, changes is empty.
 A request the person made for one video becomes a rule only when it is clearly a lasting wish or was asked more than once.
-look: the client's own editing style, complete. It decides how every video is drawn. Build it from what the client's best and closest references really do and from the brand, not from what is common. It should be recognised with the sound off and the logo covered. bg is a background colour as #RRGGBB, very light, very dark or empty; the other colours come from the brand. hit says which brand colour marks the one thing that matters. words is how many words a caption shows at once, 1 to 6. change is how many seconds until something new is seen. punch is the zoom on a strong word, 1 to 1.3. ${now.look ? "Keep the style steady, because people should recognise it: change a choice only when the instructions, results or several references ask for it." : "This is the first one."} It must differ clearly from the styles of the other clients. why: for each main choice, what it is and the ids of the references behind it.
+${ad ? "look: how the ads of this client move. You get the look of the brand. Keep its name, colours, letters, surface and shapes exactly. Change only words, place, box, hook, enter, join, change, punch, mark and sound, and only where the saved ads show that it works. This comes before what is said next.\n" : ""}look: the client's own editing style, complete. It decides how every video is drawn. Build it from what the client's best and closest references really do and from the brand, not from what is common. It should be recognised with the sound off and the logo covered. bg is a background colour as #RRGGBB, very light, very dark or empty; the other colours come from the brand. hit says which brand colour marks the one thing that matters. words is how many words a caption shows at once, 1 to 6. change is how many seconds until something new is seen. punch is the zoom on a strong word, 1 to 1.3. ${now.look ? "Keep the style steady, because people should recognise it: change a choice only when the instructions, results or several references ask for it." : "This is the first one."} ${ad ? "" : "It must differ clearly from the styles of the other clients. "}why: for each main choice, what it is and the ids of the references behind it.
 Choices:
 ${choices()}
 learned: 1 to 4 short sentences in simple English for the person: what is different from now on. No jargon.
@@ -140,12 +163,12 @@ skills: only a new format that is clearly shown by a new reference and is not in
 
 The person's own instructions beat every reference. Never write a rule against them, and set the look to follow them.
 Plain, short sentences. No em dashes. Never invent a number. Never copy lines or claims from references. ${DATA_NOTE}`;
-  const user = `${about(p)}\n<instructions_from_the_person>\n${now.instructions || "none"}\n${now.lessons.join("\n")}\n</instructions_from_the_person>\n<rules_now>\n${PARTS.map((n) => { const r = book.parts.find((x) => x.name === n)?.rules ?? []; return `${n}:\n${r.map((x, i) => `${i + 1}. ${x.text}`).join("\n") || "(no rules yet)"}`; }).join("\n")}\n</rules_now>\n<look_now>\n${now.look ? JSON.stringify(now.look) : "none yet"}\n</look_now>\n<brand_colours>${now.colours}</brand_colours>\n<styles_of_other_clients>\n${now.others.map((x) => lookText(x)).join("\n\n") || "none"}\n</styles_of_other_clients>\n<changes_asked_for_lately>\n${now.asks.join("\n") || "none"}\n</changes_asked_for_lately>\n<own_results>\n${now.results.join("\n") || "none yet"}\n</own_results>\n<existing_formats>${now.skills.join(", ") || "none"}</existing_formats>\n<how_all_references_performed>\n${(now.proof ?? []).join("\n") || "not known"}\n</how_all_references_performed>\n<new_references>\n${now.refs.map((r) => `<reference id="${r.id}" title="${r.title}" likes="${r.likes ?? "?"}" comments="${r.comments ?? "?"}" performed="${r.perform ?? "Not known"}" use="${r.verdict || "use"}">\nFormat: ${r.format}\n${factLine(r.facts)}\n${five(r)}\nWeak: ${r.study.weak}\n</reference>`).join("\n") || "none"}\n</new_references>`;
-  return ask("grow", p.id, system, user, GrowOut, pics);
+  const user = `${about(p)}\n<instructions_from_the_person>\n${now.instructions || "none"}\n${now.lessons.join("\n")}\n</instructions_from_the_person>\n<rules_now>\n${partsFor(ad).map((n) => { const r = book.parts.find((x) => x.name === n)?.rules ?? []; return `${n}:\n${r.map((x, i) => `${i + 1}. ${x.text}`).join("\n") || "(no rules yet)"}`; }).join("\n")}\n</rules_now>\n<look_now>\n${now.look ? JSON.stringify(now.look) : "none yet"}\n</look_now>\n<brand_colours>${now.colours}</brand_colours>\n<styles_of_other_clients>\n${now.others.map((x) => lookText(x)).join("\n\n") || "none"}\n</styles_of_other_clients>\n<changes_asked_for_lately>\n${now.asks.join("\n") || "none"}\n</changes_asked_for_lately>\n<own_results>\n${now.results.join("\n") || "none yet"}\n</own_results>\n<existing_formats>${now.skills.join(", ") || "none"}</existing_formats>\n<how_all_references_performed>\n${(now.proof ?? []).join("\n") || "not known"}\n</how_all_references_performed>\n<new_references>\n${now.refs.map((r) => `<reference id="${r.id}" title="${r.title}" likes="${r.likes ?? "?"}" comments="${r.comments ?? "?"}" performed="${r.perform ?? "Not known"}" use="${r.verdict || "use"}">\nFormat: ${r.format}\n${factLine(r.facts)}\n${five(r)}\nWeak: ${r.study.weak}\n</reference>`).join("\n") || "none"}\n</new_references>`;
+  return ad ? ask("grow", p.id, system, user, AdGrowOut, pics) : ask("grow", p.id, system, user, GrowOut, pics);
 }
 /** Puts the changes in. Rule numbers are those of the old list, so removing one never shifts another. */
-export function applyGrowth(book: Playbook, g: Grown, ok: Set<number>): Playbook {
-  const parts = PARTS.map((name) => {
+export function applyGrowth(book: Playbook, g: Grown, ok: Set<number>, ad = false): Playbook {
+  const parts = partsFor(ad).map((name) => {
     const old: (Rule | null)[] = [...(book.parts.find((x) => x.name === name)?.rules ?? [])], add: Rule[] = [];
     for (const c of g.changes.filter((x) => x.part === name)) {
       const i = (c.n ?? 0) - 1, rule = { text: c.text.trim(), refs: c.refs.filter((x) => ok.has(x)) };

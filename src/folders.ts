@@ -11,7 +11,7 @@ import { newestFile, videoOf } from "./video.ts";
 import { spoken } from "./voice.ts";
 import "./brand.ts";
 
-export const PARTS = { folder: "Photos and clips", refs_folder: "References" } as const, DONE = "Finished";
+export const PARTS = { folder: "Photos and clips", refs_folder: "References", ad_refs_folder: "Ad references" } as const, DONE = "Finished";
 if (!all("PRAGMA table_info(profiles)").some((x) => x.name === "home")) db.exec("ALTER TABLE profiles ADD COLUMN home TEXT NOT NULL DEFAULT ''");
 
 /** A name that works on a Mac, on Windows and in Google Drive. */
@@ -37,6 +37,11 @@ export function makeHomes() {
       mkdirSync(path.join(home, DONE), { recursive: true });
       for (const [k, name] of Object.entries(PARTS)) if (!p[k]) mkdirSync((o[k] = path.join(home, name)));
       patch("profiles", p.id, o);
+    }
+    // Businesses from before there was a folder for ads get it too.
+    for (const p of all("SELECT * FROM profiles WHERE home!='' AND ad_refs_folder='' AND archived=''")) {
+      const dir = path.join(p.home, PARTS.ad_refs_folder); if (!mine(p.home) || !existsSync(p.home)) continue;
+      mkdirSync(dir, { recursive: true }); patch("profiles", p.id, { ad_refs_folder: dir });
     }
   } catch (e) { failed(e); }
 }
@@ -104,7 +109,7 @@ export const takeBack = (k: Kind, id: number) => line(async () => {
 /** A deleted business: only folders with nothing in them are removed. */
 export const dropHome = (home: string) => line(async () => { if (home && mine(home)) for (const d of [...Object.values(PARTS), DONE, SHOOT].map((x) => path.join(home, x)).concat(home)) await dropEmpty(d); });
 /** The folder to open in Finder. */
-export const placeOf = (p: any, what: string) => (what === "done" ? p.home && path.join(p.home, DONE) : what === "folder" ? p.folder : what === "refs" ? p.refs_folder : "") as string;
+export const placeOf = (p: any, what: string) => (what === "done" ? p.home && path.join(p.home, DONE) : what === "folder" ? p.folder : what === "refs" ? p.refs_folder : what === "adrefs" ? p.ad_refs_folder : "") as string;
 
 // ---------- videos the person shoots ----------
 export const SHOOT = "Shoot", SHEET = "Script and shot list.txt";
