@@ -240,7 +240,7 @@ async function clientRoutes(req: IncomingMessage, res: ServerResponse, url: URL)
 
 const drawIn = (x: any) => (K.DRAWS.includes(x.draw) ? x.draw as string : undefined);
 /** A pasted script without a topic is called by its first real sentence. */
-const titleOf = (t: string) => { const x = t.split("\n").map((y) => y.replace(/^\W*(HOOK|SCRIPT|ON SCREEN|OPENING)\W*:?\s*/i, "").replace(/^[\s"“”'*#\-\[\d.:s\]]+|["“”*]+$/g, "").trim()).find((y) => /\p{L}/u.test(y)) ?? ""; return x.length > 80 ? `${x.slice(0, 80).replace(/\s+\S*$/, "")}…` : x; };
+const titleOf = (t: string) => { const x = t.split("\n").map((y) => y.replace(/^\W*(HOOK|SCRIPT|ON SCREEN|OPENING|STORY|AD|CTA)\b\W*:?\s*/i, "").replace(/^[\s"“”'*#\-\[\d.:s\]]+|["“”*]+$/g, "").trim()).find((y) => /\p{L}/u.test(y)) ?? ""; return x.length > 80 ? `${x.slice(0, 80).replace(/\s+\S*$/, "")}…` : x; };
 const DATE = /^\d{4}-\d{2}-\d{2}$/, wayOf = (x: any) => (R.WAYS.includes(x.way) ? x.way as string : undefined);
 /** The last choice in a list is where the next video starts. */
 const lastWay = (p: any, list: { way?: string }[]) => { const x = list.findLast((x) => x.way); if (x) R.choseWay(p.id, x.way!); };

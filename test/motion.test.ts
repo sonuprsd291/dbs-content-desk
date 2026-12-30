@@ -88,3 +88,8 @@ test("previews are made again when the brand changes, once", async () => {
   const fs = await import("node:fs"), p = add("New colours"), read = () => one("SELECT * FROM profiles WHERE id=?", p.id); const x = K.startLookOf(p.id)!; assert.equal(K.oldPreviews(read()), false); // nothing is made that nobody has seen yet
   fs.mkdirSync(K.LOOKS, { recursive: true }); fs.writeFileSync(K.lookFile(x.id, "mp4"), "x"); K.drawnNow(read()); assert.equal(K.oldPreviews(read()), false); patch("profiles", p.id, { color: "#AA1122" }); assert.equal(K.oldPreviews(read()), true); K.drawnNow(read()); assert.equal(K.oldPreviews(read()), false);
 });
+test("words that say no themselves never get a line through them", async () => {
+  const { studioScene } = await import("../src/studio.ts"), l: any = { ...startLook(1), make: "cards", motion: { ...M.startRecipe(1), tone: "light", wrong: "strike" } }, S = skinOf(l), b = brand(COLOURS[0]);
+  const draw = (text: string, said: string) => studioScene(l, b, S.floors(b).light, "s1", { from: "1-0", to: "1-0", kind: "phrase", title: "", rows: [{ line: "1-0", text, value: "", mark: "bad", icon: "none" }], art: "", turn: false, full: true } as any, [{ id: "1-0", text: said, key: "", zoom: "none", s: 0, e: 3, words: said.split(" ").map((_, i) => i * 0.2) }] as any, { x: 80, y: 270, w: 920, h: 1130 }, 0, 3).html;
+  assert.doesNotMatch(draw("No access", "and it says he has no access."), /s1-w0-b/); assert.match(draw("More clicks", "You do not need more clicks."), /s1-w0-b/);
+});

@@ -23,3 +23,8 @@ test("everything one page file asks of another is really there", async () => {
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".js"))) for (const m of text(f).matchAll(/^import \{([^}]+)\} from "\.\/([\w-]+\.js)"/gm)) for (const n of m[1].split(",").map((x) => x.trim().split(" as ")[0]).filter(Boolean))
     assert.ok(new RegExp(`export (async )?(const|let|function) ${n}\\b|export (const|let) [^;]*\\b${n} =|export \\{[^}]*\\b${n}\\b`).test(text(m[2])), `${f} asks ${m[2]} for ${n}`);
 });
+test("every missing fact is asked once and lands in every place", async () => {
+  const fs = await import("node:fs"), src = fs.readFileSync(new URL("../public/reels.js", import.meta.url), "utf8"), part = src.slice(src.indexOf("export function blanksOf"), src.indexOf("function blankForm")).replace(/export /g, ""), { blanksOf, fillBlanks } = new Function(`${part}; return { blanksOf, fillBlanks };`)();
+  const t = 'Proof: [ADD: dates] and [ADD: orders]\nYou: "It was in [ADD: Dates]."\n[Frame one: a sheet.]', all = blanksOf(t); assert.deepEqual(all.map((x: any) => [x.name, x.n, x.line]), [["dates", 2, "It was in ____."], ["orders", 1, "Proof: ... and ____"]]);
+  assert.equal(fillBlanks(t, { dates: "June $& 1" }), 'Proof: June $& 1 and [ADD: orders]\nYou: "It was in June $& 1."\n[Frame one: a sheet.]'); assert.deepEqual(blanksOf(""), []);
+});
