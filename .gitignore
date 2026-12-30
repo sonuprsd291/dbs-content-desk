@@ -9,6 +9,7 @@ bin/
 *.db-*
 *.log
 *.mp4
+!public/styles/*.mp4
 *.mov
 
 # Private: scripts, playbook, plans and early designs stay on this computer
