@@ -255,3 +255,9 @@ dialog.still { animation: none !important; } dialog:focus { outline: 0; }
 dialog.wide { width: min(860px, calc(100vw - 32px)); } dialog .stick { position: sticky; bottom: 0; margin: 0 -24px -24px; padding: 14px 24px 20px; background: var(--bg); border-top: 1px solid var(--line); z-index: 1; } @media (max-width: 599px) { dialog.wide { width: 100vw; } .styles { grid-template-columns: repeat(2, minmax(0, 1fr)); } dialog .stick { margin: 0 -16px calc(-22px - env(safe-area-inset-bottom)); padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); } }
 .sides { max-width: 320px; margin-bottom: 16px; }
 .style.own .row { gap: 0 16px; } .style.own .btn.link { padding: 0; justify-content: flex-start; text-align: left; }
+.blanks .sentence { font-size: var(--t2); line-height: 2.3; margin: 0; } .blanks .sentence + .sentence { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.blanks .sentence input { display: inline-block; width: auto; max-width: 100%; min-height: 42px; margin: 2px 2px 2px 0; padding: 6px 12px; font-size: var(--t3); vertical-align: middle; }
+.blanks fieldset.sentence { border-width: 1px 0 0; padding-inline: 0; line-height: 1.5; } .blanks fieldset.sentence legend { float: left; width: 100%; padding: 0; margin-bottom: 4px; } .blanks fieldset.sentence .row { clear: both; } .picks .btn { font-size: var(--t3); } .picks [aria-pressed="true"] { background: var(--fill); border-color: var(--fill); color: var(--on); }
+.blanks details .sentence { font-size: var(--t3); }
+.kind { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: var(--t4); font-weight: 650; line-height: 1.5; background: var(--good-soft); color: var(--good); white-space: nowrap; width: max-content; } .kind.ad { background: var(--todo-soft); color: var(--todo); }
+.pic9 .kind { position: absolute; top: 8px; left: 8px; } .withkind, .kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }

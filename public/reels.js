@@ -1,4 +1,4 @@
-import { BLANK, WORK, act, call, calm, h, icon, mmss, send, toast, usd, useLine, working, plain } from "./common.js";
+import { kindTag, BLANK, WORK, act, call, calm, h, icon, mmss, send, toast, usd, useLine, working, plain } from "./common.js";
 import { aboutAd, costText, openingsCard, purpose, runCard, spendField, wordsCard } from "./ads.js";
 import { hideIdea } from "./archive.js";
 import { styleCard } from "./styles.js";
@@ -63,7 +63,7 @@ export function next(c, r) {
   const [done, shots] = ticks(r), left = shots - done;
   if (!r.script) return { text: c.s.ai ? "Write the script" : "Start the script", hint: c.s.ai ? "Claude writes it from your topic and your customers' worries. You can change every word." : "It starts as an outline for you to fill in.", tab: "script", run: make("script") };
   const gaps = KEYS.indexOf(r.stage) < 2 ? blanksOf(r.script) : [];
-  if (gaps.length) return { title: gaps.length === 1 ? "One fact is missing" : `${gaps.length} facts are missing`, hint: "Only you know these. Your answer goes into every place where it is needed.", tab: "script", text: "Fill in the blanks", run: at("script", ".blanks input"), form: () => blankForm(c, r, gaps) };
+  if (gaps.length) return { title: gaps.length === 1 ? "Complete this sentence" : "Complete these sentences", hint: "Type your own words into the boxes. They go straight into your script.", tab: "script", text: "Complete the script", run: at("script", ".blanks input"), form: () => blankForm(c, r, gaps) };
   if (KEYS.indexOf(r.stage) < 2 && (r.blank ?? BLANK.test(r.script))) return { text: "Fill in the blanks", hint: "Some places are marked [ADD]. Only you know these facts, so type them in.", tab: "script", run: async () => { await at("script")(); const a = document.querySelector("textarea.script"), i = a?.value.search(BLANK); a?.focus(); a?.setSelectionRange(i, a.value.indexOf("]", i) + 1); } };
   if (KEYS.indexOf(r.stage) < 2 && r.mine && !r.viral) return { text: "Approve the script", hint: "This is your own script. Nothing in it is changed. A score is optional.", tab: "script", run: approve, also: c.s.ai ? { text: "Score it first", run: make("check") } : null };
   if (KEYS.indexOf(r.stage) < 2) return !r.viral || r.viral.stale ? { text: "Score the script", hint: "This checks if the opening and the story hold people. Aim for 80 or more.", tab: "score", run: c.s.ai ? make("check") : at("score") } : strong(r.viral) ? { text: "Approve the script", hint: "The score is good. Read it once, and approve it if it sounds like you.", tab: "script", run: approve } : { text: "Fix the weak parts", hint: "The score is under 80. Fix the weak parts, or approve it if you like it as it is.", tab: "score", run: c.s.ai ? make("fix") : at("script"), also: { text: "Approve it anyway", run: approve } };
@@ -145,25 +145,54 @@ const formatPick = (c, v, on, ad = false) => h("label", { className: "field" }, 
 const refPick = (c, v, on, ad = false) => h("label", { className: "field" }, h("span", null, "Build it like"), h("select", { onchange: (e) => on(Number(e.target.value) || null) }, h("option", { value: "" }, ad ? "The closest ad you saved" : "No reference"), c.s.refs.filter((r) => (r.ad === ad && r.studied && r.verdict !== "skip") || r.id === v).map((r) => h("option", { value: r.id, selected: r.id === v }, r.title))));
 const pagePick = (c, v, on) => { const all = [...new Set([...c.s.reels, ...c.s.skills].map((x) => x.page).filter(Boolean))]; return all.length ? h("label", { className: "field" }, h("span", null, "Page"), h("select", { onchange: (e) => on(e.target.value) }, h("option", { value: "" }, "Any"), all.map((x) => h("option", { value: x, selected: x === v }, page(x))))) : null; };
 // ---------- facts that only the person knows ----------
-/** Every different [ADD: ...] of a script once, with the sentence it stands in and how often it is needed. A spoken sentence explains it best. */
+const GAP = /\[ADD\b:?\s*([^\]]*)\]/gi;
+const gapKey = (n) => (n.trim() || "the missing fact").toLowerCase();
+/** The sentences of a script that wait for a fact, each once and as pieces: words, and blanks to fill. A spoken sentence explains a fact best, so it comes first.
+ *  A line that starts with "Optional" can be skipped, and so can what is only needed for it. */
 export function blanksOf(script = "") {
-  const all = new Map();
-  for (const line of String(script ?? "").split("\n")) for (const m of line.matchAll(GAP)) {
-    const name = m[1].trim() || "the missing fact", key = name.toLowerCase(), x = all.get(key) ?? { key, name, n: 0, line: "", said: false }, said = /["“”]/.test(line);
-    x.n++; if (!x.line || (said && !x.said)) { x.said = said; x.line = line.trim().replace(/^[^":“]{1,24}:\s*(?=["“])/, "").replace(/^["“]|["”]$/g, "").replace(GAP, (t, n) => ((n.trim() || "the missing fact").toLowerCase() === key ? "____" : "...")); } all.set(key, x);
+  const lines = String(script ?? "").split("\n").filter((x) => x.match(GAP)).map((text) => ({ text, said: /["“”]/.test(text), maybe: /^\W*optional\b/i.test(text) })), keysIn = (t) => [...t.matchAll(GAP)].map((m) => gapKey(m[1]));
+  const skip = new Set(lines.filter((x) => x.maybe).flatMap((x) => keysIn(x.text)).filter((k) => !lines.some((x) => !x.maybe && x.said && keysIn(x.text).includes(k)))), seen = new Set(), out = [];
+  for (const x of [...lines].sort((a, b) => b.said - a.said)) {
+    const parts = x.text.trim().replace(/^[^":“\[]{1,24}:\s*(?=["“])/, "").split(/(?<=[.!?]["”]?)\s+(?![^\[]*\])/);
+    for (const [i, one] of parts.entries()) {
+      const keys = keysIn(one); if (!keys.some((k) => !seen.has(k))) continue; keys.forEach((k) => seen.add(k));
+      // A blank that is a whole sentence says little by itself, so the sentence before it is shown too.
+      const alone = !one.replace(GAP, "").match(/\p{L}/u), t = ((alone && i ? `${parts[i - 1]} ` : "") + one).replace(/^say:\s*/i, "").replace(/^["“]|["”]$/g, ""), pieces = []; let at = 0;
+      for (const m of t.matchAll(GAP)) { const name = m[1].trim() || "the missing fact"; pieces.push(t.slice(at, m.index), { key: gapKey(name), name }); at = m.index + m[0].length; } pieces.push(t.slice(at));
+      out.push({ pieces: pieces.filter(Boolean), maybe: keys.every((k) => skip.has(k)), claim: alone && /,?\s*\(?(only )?if (it is |it's )?true\)?$/i.test(keys[0]) });
+    }
   }
-  return [...all.values()];
+  return out;
 }
-/** Puts the answers in their places. What is still empty stays marked. */
-export const fillBlanks = (text, answers) => String(text ?? "").replace(GAP, (t, n) => answers[(n.trim() || "the missing fact").toLowerCase()]?.trim() || t);
-const GAP = /\[ADD\b:?\s*([^\]]*)\]/gi, typed = new Map();
+/** A claim that is only said when it is true, as a sentence. */
+export const claimOf = (name) => { const t = name.replace(/,?\s*\(?(only )?if (it is |it's )?true\)?$/i, "").trim(); return t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? "" : "."); };
+/** Puts the answers in their places. What is still empty stays marked. A word that already stands before the blank is not said twice, and neither is a full stop. */
+export const fillBlanks = (text, answers) => String(text ?? "").replace(GAP, (t, n, at, all) => {
+  const a = answers[gapKey(n)]; if (a === "-") return ""; let v = a?.trim(); if (!v) return t;
+  const before = all.slice(0, at).match(/([\p{L}\p{M}]+)\s+$/u)?.[1]?.toLowerCase(), [first, ...rest] = v.split(/\s+/); if (before && rest.length && first.toLowerCase() === before) v = rest.join(" ");
+  return /^[.!?,]/.test(all.slice(at + t.length)) ? v.replace(/[.!?,]+$/, "") : v;
+}).replace(/[ \t]+(?=["”]?$)/gm, "");
+/** Takes the optional lines out that nobody filled in. */
+export const dropOptional = (text, list) => { const keys = new Set(list.filter((x) => x.maybe).flatMap((x) => x.pieces.filter((p) => p.key).map((p) => p.key))); return String(text ?? "").split("\n").filter((x) => !(/^\W*optional\b/i.test(x) && x.match(GAP))).join("\n").replace(GAP, (t, n) => (keys.has(gapKey(n)) ? "not given" : t)); };
+const typed = (id) => { try { return JSON.parse(localStorage[`blanks-${id}`] ?? "{}"); } catch { return {}; } };
 function blankForm(c, r, gaps) {
-  const mine = typed.get(r.id) ?? {}; typed.set(r.id, mine);
+  const mine = typed(r.id), keep = () => { localStorage[`blanks-${r.id}`] = JSON.stringify(mine); }, must = gaps.filter((g) => !g.maybe), maybe = gaps.filter((g) => g.maybe), keysOf = (l) => l.flatMap((g) => g.pieces.filter((p) => p.key).map((p) => p.key)), done = (l) => keysOf(l).every((k) => mine[k]?.trim());
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  const box = (p) => h("input", { type: "text", maxLength: 200, value: mine[p.key] ?? "", autocomplete: "off", ariaLabel: cap(p.name), title: cap(p.name), placeholder: p.name, size: Math.min(44, Math.max(12, p.name.length + 2)), oninput: (e) => { mine[p.key] = e.target.value; keep(); for (const o of e.target.form.querySelectorAll("input[data-k]")) if (o !== e.target && o.dataset.k === p.key) o.value = e.target.value; } });
+  const row = (g) => {
+    if (g.claim) { // nothing to type: it is true or it is not
+      const p = g.pieces.find((x) => x.key), words = claimOf(p.name), pick = (v, t) => h("button", { type: "button", className: "btn", ariaPressed: String(mine[p.key] === v), onclick: (e) => { mine[p.key] = v; keep(); for (const b of e.target.parentElement.children) b.setAttribute("aria-pressed", String(b === e.target)); } }, t);
+      return h("fieldset", { className: "sentence field" }, h("legend", null, `Is this true? “${words}”`), h("div", { className: "row picks" }, pick(words, "Yes, say it"), pick("-", "No, leave it out")));
+    }
+    return h("p", { className: "sentence" }, g.pieces.map((p) => { if (!p.key) return p; const x = box(p); x.dataset.k = p.key; return x; }));
+  };
   return h("form", { className: "field gap blanks", onsubmit: act(async (e) => {
-    e.preventDefault(); const f = e.target, empty = [...f.querySelectorAll("input")].find((x) => !x.value.trim()); if (!gaps.some((g) => mine[g.key]?.trim())) return empty?.focus();
-    const topic = fillBlanks(r.topic, mine); await call(`/api/reels/${r.id}`, { script: fillBlanks(r.script, mine), ...(topic !== r.topic ? { topic } : {}) }); typed.delete(r.id); await c.refresh(true); toast(empty ? "Saved. The empty ones are still open." : "All facts are in the script.");
-  }) }, gaps.map((g) => h("label", { className: "field" }, h("span", null, g.name.charAt(0).toUpperCase() + g.name.slice(1)), h("input", { type: "text", maxLength: 200, value: mine[g.key] ?? "", autocomplete: "off", oninput: (e) => { mine[g.key] = e.target.value; } }), h("span", { className: "soft small" }, g.line === "____" || g.line === "____." ? "" : `“${g.line}”`, g.n > 1 ? `${g.line.replace(/[_.]/g, "") ? " " : ""}Used in ${g.n} places.` : ""))),
-    h("div", { className: "row" }, h("button", { className: "btn main", type: "submit" }, gaps.length === 1 ? "Put it in the script" : "Put them in the script")));
+    e.preventDefault(); const empty = [...e.target.querySelectorAll(".must input")].find((x) => !x.value.trim()); if (!keysOf(gaps).some((k) => mine[k]?.trim())) return empty?.focus();
+    const all = done(must), skip = all && !keysOf(maybe).some((k) => mine[k]?.trim()), put = (t) => fillBlanks(skip ? dropOptional(t, gaps) : t, mine), topic = put(r.topic);
+    await call(`/api/reels/${r.id}`, { script: put(r.script), ...(topic !== r.topic ? { topic } : {}) }); delete localStorage[`blanks-${r.id}`]; await c.refresh(true); toast(all ? "The script is complete." : "Saved. The empty ones are still open.");
+  }) }, h("div", { className: "must" }, must.map(row)),
+    maybe.length ? h("details", { open: !must.length || keysOf(maybe).some((k) => mine[k]?.trim()) }, h("summary", null, "Real numbers, only if you have them"), h("p", { className: "soft small" }, "You can skip this. Then this part is taken out of the script."), maybe.map(row)) : null,
+    h("div", { className: "row" }, h("button", { className: "btn main", type: "submit" }, "Save and go on")));
 }
 /** A script that is written already. It is kept word for word, and Claude is not asked. */
 const pasteBox = (value = "") => h("textarea", { className: "script", rows: 9, maxLength: 20000, value, placeholder: "Paste or type it here, just the words that are spoken. Parts like HOOK, SCRIPT and CTA are understood too." });
@@ -199,9 +228,9 @@ export function editor(c, id) {
   const can = [true, !!r.script, !!(r.way || r.video), made || KEYS.indexOf(r.stage) >= 4, r.stage === "posted"], named = { score: 0, script: 0, shots: 1, voice: 1, edit: 2, post: 3, details: 3, results: 4 }[part] ?? 0, seen = can[named] ? named : 0;
   if (seen !== named) part = "script"; else if (seen === 1) part = second;
   const has = j?.busy ? [] : [n?.text, n?.also?.text]; // the buttons in the card on top are not shown a second time below it
-  const score = scorePart(c, r, save, !!j?.busy), info = [r.ad ? (r.ad.of ? `Reel ad, opening “${r.ad.opening}”` : "Reel ad") : "", page(r.page), r.buffer ? "Spare Reel" : r.date ? day(r.date) : "No date", r.script ? stateOf(r) : ""].filter(Boolean).join(", ");
+  const score = scorePart(c, r, save, !!j?.busy), info = ["Reel", r.ad?.of ? `opening “${r.ad.opening}”` : "", page(r.page), r.buffer ? "Spare Reel" : r.date ? day(r.date) : "No date", r.script ? stateOf(r) : ""].filter(Boolean).join(", ");
   const late = made && KEYS.indexOf(r.stage) >= 4 && r.found?.ready;
-  return [h("div", { className: "titled" }, h("h2", { className: "open-title" }, plain(r.topic)), h("p", { className: "soft small" }, info)),
+  return [h("div", { className: "titled" }, h("h2", { className: "open-title" }, plain(r.topic)), h("p", { className: "soft small" }, kindTag(r.ad), " ", info)),
     waySet(r) || n?.choose ? null : h("div", { className: "wayrow" }, wayPick("way", r.way, (k, e) => { if (V0) e.target.closest(".seg").querySelector("input").checked = true; void setWay(c, r)(k); }, !!j?.busy)),
     guide(stepsOf(r), at, (i) => (can[i] ? () => { part = STEP[i]; c.draw(); } : null), seen,
       j ? working(c, `reel:${id}`) : null, j?.busy ? null : n?.choose ? [h("h2", null, "How will you make it?"), h("div", { className: "ways" }, n.choose.map((x) => h("button", { className: "btn", onclick: act(x.run) }, h("b", null, icon(x.sign), x.t), h("span", { className: "soft small block" }, x.why))))]

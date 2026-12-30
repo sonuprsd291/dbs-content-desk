@@ -1,6 +1,6 @@
 // The way through the app: five places, and one Content page where everything moves from Write to Post. The same for all kinds of content.
 import { named } from "./ads.js";
-import { act, call, h, icon, plain, tabline, toast, working } from "./common.js";
+import { kindTag, act, call, h, icon, plain, tabline, toast, working } from "./common.js";
 import { awayRow, erase, hideIdea, putAway } from "./archive.js";
 import { TYPE, fill, newItem, planForm } from "./calendar.js";
 import { canEdit, day, editor, filmView, guide, hooksView, ideaRow, nameOf, next, plus, stateOf, today, total } from "./reels.js";
@@ -105,7 +105,7 @@ function chooseBar(c, list) {
 function item(c, x) {
   const at = c.route[0], tick = () => { chosen.has(x.key) ? chosen.delete(x.key) : chosen.add(x.key); c.draw(); };
   return h("button", { className: "li", ...(chosen ? { role: "checkbox", ariaChecked: String(chosen.has(x.key)), onclick: tick } : { ariaCurrent: String(x.key === c.route[1]), onclick: () => c.go(`${at}/${x.key}`) }) },
-    thumb(x), h("span", null, h("b", null, x.title), h("span", { className: "soft small" }, [named(TYPE[x.type], x.ad), x.ad?.of ? `opening “${x.ad.opening}”` : "", x.page ? x.page[0].toUpperCase() + x.page.slice(1) : ""].filter(Boolean).join(", ")), status(c, x, at)));
+    thumb(x), h("span", null, h("b", null, x.title), h("span", { className: "soft small" }, kindTag(x.ad), " ", [TYPE[x.type], x.ad?.of ? `opening “${x.ad.opening}”` : "", x.page ? x.page[0].toUpperCase() + x.page.slice(1) : ""].filter(Boolean).join(", ")), status(c, x, at)));
 }
 const kind = {};
 /** The same steps for a post as for a Reel: where it is, and what to do now. */
@@ -151,13 +151,13 @@ export function homeView(c) {
   const film = all.filter((x) => x.on("shots") && x.raw.stage === "approved" && x.raw.shots > x.raw.done), left = film.reduce((a, x) => a + x.raw.shots - x.raw.done, 0), fest = s.plan.items.filter((x) => x.on && x.date >= now && x.date <= plus(now, 21)).slice(0, 3), posted = s.weeks.at(-1).count;
   const mine = rest.filter((x) => x.raw.way === "film"), cut = mine.filter((x) => canEdit(x.raw) && !rest.slice(0, 5).includes(x)), shoot = film.length > 1 ? [] : mine.filter((x) => x.stage === "shots"), first = (a) => (a.length > 1 ? "" : a[0].title);
   const note = (b, text, label, run) => h("div", { className: "note" }, h("span", null, h("b", null, b), text ? h("span", { className: "soft small block" }, text) : null), label ? h("button", { className: "btn", onclick: act(run) }, label) : null);
-  const line = (x) => { const m = step(c, x), j = s.jobs[x.job]; return h("article", { className: "line" }, thumb(x), h("div", { className: "field" }, h("button", { className: "name", onclick: () => c.go("open/" + x.key) }, x.title), status(c, x, x.stage)), !j?.busy && m ? h("button", { className: "btn", onclick: act(m.run) }, m.text) : null, j ? h("div", { className: "full" }, working(c, x.job)) : null); };
+  const line = (x) => { const m = step(c, x), j = s.jobs[x.job]; return h("article", { className: "line" }, thumb(x), h("div", { className: "field" }, h("button", { className: "name", onclick: () => c.go("open/" + x.key) }, x.title), h("span", { className: "kinds" }, kindTag(x.ad), status(c, x, x.stage))), !j?.busy && m ? h("button", { className: "btn", onclick: act(m.run) }, m.text) : null, j ? h("div", { className: "full" }, working(c, x.job)) : null); };
   const slot = (d, i) => {
     const on = all.filter((x) => x.date === d), t = new Date(d + "T00:00"), name = i ? day(d) : "today";
     return h("div", { className: i ? "" : "now" }, h("span", null, h("b", null, i ? t.toLocaleDateString("en-IN", { weekday: "short" }) : "Today"), t.getDate()), on.length ? h("button", { className: "slot full", ariaLabel: `${on[0].title}, ${name}${on.length > 1 ? `, and ${on.length - 1} more` : ""}`, title: on.map((x) => x.title).join("\n"), onclick: () => (on.length > 1 ? c.go("plan") : c.go("open/" + on[0].key)) }, thumb(on[0]), on.length > 1 ? h("span", { className: "n" }, on.length) : null)
       : h("button", { className: "slot", ariaLabel: `Add something for ${name}`, onclick: () => newItem(c, d) }, icon("plus")));
   };
-  const hero = top ? h("section", { className: "hero" }, thumb(top), h("div", null, h("p", null, "Do this next"), h("h2", null, top.title), n?.hint && !busy?.busy ? h("p", null, n.hint) : null, busy ? working(c, top.job) : null, busy?.busy || !n ? null : h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(n.run) }, n.text), h("button", { className: "btn", onclick: () => c.go("open/" + top.key) }, "Open it"))))
+  const hero = top ? h("section", { className: "hero" }, thumb(top), h("div", null, h("p", { className: "withkind" }, "Do this next", kindTag(top.ad)), h("h2", null, top.title), n?.hint && !busy?.busy ? h("p", null, n.hint) : null, busy ? working(c, top.job) : null, busy?.busy || !n ? null : h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(n.run) }, n.text), h("button", { className: "btn", onclick: () => c.go("open/" + top.key) }, "Open it"))))
     : h("section", { className: "hero plain" }, h("div", null, h("h2", null, "What do you want to post?"), h("p", null, spare ? `Nothing is in progress. You have ${spare} spare Reels for a day like this.` : "Nothing is in progress. Start with an idea, or plan the coming weeks."), h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => c.go(spare ? "write" : "ideas") }, spare ? "Show spare Reels" : "Find an idea"), h("button", { className: "btn", onclick: () => fill(c) }, "Plan ahead"))));
   return [h("h1", null, new Date(now + "T00:00").toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })),
     h("div", { className: "home" }, h("div", null, hero,
