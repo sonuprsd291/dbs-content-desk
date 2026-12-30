@@ -1,7 +1,7 @@
 // Every business has its own named folder: photos and clips, references, videos to shoot, and finished work ready to send.
 import { createHash } from "node:crypto";
 import { type Stats, constants, existsSync, mkdirSync } from "node:fs";
-import { copyFile, mkdir, readdir, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
+import { access, copyFile, mkdir, readdir, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { BLANK } from "./cut.ts";
 import { BASE, MEDIA, all, db, one, patch, run, setSetting, setting } from "./db.ts";
@@ -9,9 +9,10 @@ import { busy } from "./learn.ts";
 import { fullPlan } from "./reels.ts";
 import { newestFile, videoOf } from "./video.ts";
 import { spoken } from "./voice.ts";
-import "./brand.ts";
+import { DONE, doneOf, within } from "./brand.ts";
+import { sh } from "./media.ts";
 
-export const PARTS = { folder: "Photos and clips", refs_folder: "References", ad_refs_folder: "Ad references" } as const, DONE = "Finished";
+export const PARTS = { folder: "Photos and clips", refs_folder: "References", ad_refs_folder: "Ad references" } as const;
 if (!all("PRAGMA table_info(profiles)").some((x) => x.name === "home")) db.exec("ALTER TABLE profiles ADD COLUMN home TEXT NOT NULL DEFAULT ''");
 
 /** A name that works on a Mac, on Windows and in Google Drive. */
@@ -77,10 +78,11 @@ function ready(k: Kind, id: number) {
   const from = (JSON.parse(r.files) as string[]).filter((f) => !f.endsWith(".jpg")).map((f) => path.join(MEDIA, path.basename(f))); // a JPG is the cover of a clip
   return from.length ? { sig: from.map((f) => path.basename(f)).join(), name: name(r.title || r.topic, r.posted_at || r.due || local(r.created_at.replace(" ", "T") + "Z")), from } : null;
 }
-async function put(home: string, k: Kind, id: number) {
+async function put(p: any, k: Kind, id: number) {
   const x = ready(k, id), old = filed(k, id); if (!x) return;
   const sig = `${x.name}|${x.sig}`; if (old?.sig === sig) return; // also when the person moved the file away: it does not come back
-  const done = path.join(home, DONE), tmp = path.join(done, `.saving-${k}-${id}`);
+  const done = doneOf(p); if (p.done_folder && !existsSync(done)) throw new Error(`The folder for finished work is not there: ${done}`); // a disk that is not connected: never make a new folder in its place
+  const tmp = path.join(done, `.saving-${k}-${id}`);
   await rm(tmp, { recursive: true, force: true }); await mkdir(tmp, { recursive: true });
   try {
     // On a Mac disk a copy made this way takes no extra space.
@@ -94,12 +96,40 @@ async function put(home: string, k: Kind, id: number) {
 }
 export const fileFinished = () => line(async () => {
   makeHomes(); let bad: unknown = null;
-  for (const p of all("SELECT id, home FROM profiles WHERE home!='' AND archived=''").filter((x) => mine(x.home))) for (const k of ["reel", "post"] as const)
-    for (const r of all(`SELECT id FROM ${k}s WHERE profile_id=? AND archived=''`, p.id)) { await put(p.home, k, r.id).catch((e) => { bad = e; }); if (k === "reel") await shootFolder(r.id).catch((e) => { bad = e; }); }
+  for (const p of all("SELECT id, home, done_folder FROM profiles WHERE home!='' AND archived=''").filter((x) => mine(x.home) && mine(doneOf(x)))) for (const k of ["reel", "post"] as const)
+    for (const r of all(`SELECT id FROM ${k}s WHERE profile_id=? AND archived=''`, p.id)) { await put(p, k, r.id).catch((e) => { bad = e; }); if (k === "reel") await shootFolder(r.id).catch((e) => { bad = e; }); }
   if (bad) failed(bad); else if (all("SELECT 1 FROM profiles WHERE home='' AND archived=''").length === 0) trouble = "";
 });
 let timer: NodeJS.Timeout | undefined;
 export const fileSoon = () => { clearTimeout(timer); timer = setTimeout(() => void fileFinished(), 1500); timer.unref(); };
+
+/** The person chooses where finished work is saved, or goes back to the folder of the business. What the app saved before moves along; a copy they changed or moved away is theirs and stays. */
+export async function setDone(p: any, given?: string, usual = false) {
+  let dir = "";
+  if (!usual) {
+    dir = given ?? "";
+    if (!dir) try { dir = (await sh("osascript", ["-e", 'tell application "System Events" to activate', "-e", 'tell application "System Events" to return POSIX path of (choose folder with prompt "Choose the folder for your finished work")'], 5 * 60_000)).trim(); } catch (e) { if (/-128/.test(String(e))) return { cancelled: true }; throw new Error("The folder window could not open."); }
+    dir = path.resolve(dir);
+    if (!(await stat(dir).catch(() => null))?.isDirectory()) throw new Error("That folder was not found.");
+    await access(dir, constants.W_OK).catch(() => { throw new Error("The app is not allowed to save in this folder. Choose another one."); });
+    if (dir === p.folder) throw new Error("This folder holds your photos and clips. Choose another one, or make a new folder inside it.");
+    if (within(dir, p.refs_folder) || within(dir, p.ad_refs_folder)) throw new Error("The app learns from the videos in this folder, so finished work cannot go there. Choose another one.");
+    const other = all("SELECT * FROM profiles WHERE id!=?", p.id).find((o) => [o.home, o.refs_folder, o.ad_refs_folder, o.done_folder].some((x) => within(dir, x)) || dir === o.folder);
+    if (other) throw new Error(`This folder belongs to ${other.name}. Choose another one, so the work of each business stays apart.`);
+    if (dir === path.join(p.home, DONE)) dir = "";
+  }
+  if (dir === p.done_folder) return { ok: true };
+  await line(async () => {
+    patch("profiles", p.id, { done_folder: dir }); if (!dir && p.home && mine(p.home)) await mkdir(path.join(p.home, DONE), { recursive: true });
+    for (const k of ["reel", "post"] as const) for (const r of all(`SELECT id FROM ${k}s WHERE profile_id=?`, p.id)) {
+      const x = filed(k, r.id); if (!x?.files.length) continue;
+      const same = await Promise.all(x.files.map(async ({ f, size, at }) => { const s = await stat(f).catch(() => null); return s?.size === size && s.mtimeMs === at; }));
+      if (same.every(Boolean)) setSetting(key(k, r.id), JSON.stringify({ ...x, sig: "" })); // it is saved again in the new place first, and only then is the old copy removed
+    }
+  });
+  await fileFinished();
+  return { ok: true };
+}
 
 /** Deleted in the app: its copy goes too, and its shoot folder when nothing of the person's is in it. Call it after the row is gone. */
 export const takeBack = (k: Kind, id: number) => line(async () => {
@@ -109,7 +139,7 @@ export const takeBack = (k: Kind, id: number) => line(async () => {
 /** A deleted business: only folders with nothing in them are removed. */
 export const dropHome = (home: string) => line(async () => { if (home && mine(home)) for (const d of [...Object.values(PARTS), DONE, SHOOT].map((x) => path.join(home, x)).concat(home)) await dropEmpty(d); });
 /** The folder to open in Finder. */
-export const placeOf = (p: any, what: string) => (what === "done" ? p.home && path.join(p.home, DONE) : what === "folder" ? p.folder : what === "refs" ? p.refs_folder : what === "adrefs" ? p.ad_refs_folder : "") as string;
+export const placeOf = (p: any, what: string) => (what === "done" ? doneOf(p) : what === "folder" ? p.folder : what === "refs" ? p.refs_folder : what === "adrefs" ? p.ad_refs_folder : "") as string;
 
 // ---------- videos the person shoots ----------
 export const SHOOT = "Shoot", SHEET = "Script and shot list.txt";

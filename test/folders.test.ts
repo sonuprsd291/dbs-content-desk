@@ -76,3 +76,28 @@ test("a test copy never writes to, or deletes from, the real folders it knows ab
   insert("settings", { k: `filed:reel:${id}`, v: JSON.stringify({ sig: "x", dir: "", files: [{ f, size: s.size, at: s.mtimeMs }] }) }); await F.takeBack("reel", id); assert.ok(existsSync(f));
   await F.dropHome(real); assert.ok(existsSync(real)); rmSync(real, { recursive: true });
 });
+
+test("the person chooses where finished work is saved, and it moves along", async () => {
+  const p = add("Picks"), dir = path.join(BASE, "My exports"), at = (d: string) => readdirSync(d).sort(); mkdirSync(dir); writeFileSync(path.join(dir, "mine.txt"), "x");
+  const a = reel(p, "A", "2026-01-05"), b = reel(p, "B", "2026-01-06"), gone = reel(p, "C", "2026-01-07"); await F.fileFinished();
+  writeFileSync(path.join(p.home, "Finished", "2026-01-06 B.mp4"), "my own cut"); rmSync(path.join(p.home, "Finished", "2026-01-07 C.mp4"));
+  await F.setDone(p, dir);
+  assert.equal(F.placeOf(row(p.id), "done"), dir); assert.deepEqual(at(dir), ["2026-01-05 A.mp4", "mine.txt"]); assert.deepEqual(inDone(p), ["2026-01-06 B.mp4"], "a changed copy stays, one moved away does not come back");
+  reel(p, "D", "2026-01-08"); await F.fileFinished(); assert.deepEqual(at(dir), ["2026-01-05 A.mp4", "2026-01-08 D.mp4", "mine.txt"]);
+  await A.erase("reel", [a]); assert.deepEqual(at(dir), ["2026-01-08 D.mp4", "mine.txt"]);
+  await F.setDone(row(p.id), undefined, true); assert.equal(row(p.id).done_folder, ""); assert.deepEqual(at(dir), ["mine.txt"]); assert.deepEqual(inDone(p), ["2026-01-06 B.mp4", "2026-01-08 D.mp4"]);
+  assert.ok(b && gone);
+});
+test("finished work never goes where the app reads, or to another business", async () => {
+  const L = await import("../src/learn.ts"), p = add("Reads"), q = add("Neighbour"), sub = path.join(p.folder, "Done"); mkdirSync(sub);
+  for (const d of [p.folder, p.refs_folder, p.ad_refs_folder, q.home, q.folder, path.join(q.home, "Finished"), path.join(BASE, "nowhere")]) await assert.rejects(F.setDone(p, d), Error, d);
+  assert.equal(row(p.id).done_folder, "");
+  await F.setDone(p, sub); reel(p, "A", "2026-01-05"); await F.fileFinished(); writeFileSync(path.join(p.folder, "me.jpg"), "x");
+  assert.deepEqual((await B.folder(row(p.id), true)).items.map((x) => x.path), ["me.jpg"], "a finished video is never offered as a clip");
+  for (const x of [p, q]) { await assert.rejects(L.setRefsFolder(row(x.id), sub), /Finished work/); await assert.rejects(L.setRefsFolder(row(x.id), sub, true), /Finished work/); await assert.rejects(B.setFolder(row(x.id), sub), /Finished work/); }
+});
+test("a chosen folder that is gone is reported, never made again, and the old copies stay", async () => {
+  const p = add("Disk"), dir = path.join(BASE, "Disk one"); mkdirSync(dir); await F.setDone(p, dir); rmSync(dir, { recursive: true });
+  reel(p, "A", "2026-01-05"); await F.fileFinished(); assert.ok(!existsSync(dir)); assert.match(F.folderTrouble(), /not there/);
+  mkdirSync(dir); await F.fileFinished(); assert.deepEqual(readdirSync(dir), ["2026-01-05 A.mp4"]); assert.equal(F.folderTrouble(), "");
+});

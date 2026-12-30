@@ -58,10 +58,10 @@ export function startView(c) {
         async () => { await brand({ look: v.look, color: v.color || p.color, ...(p.logo ? {} : { nologo: true }) }); await next(); });
     },
     folders: () => {
-      const row = (key, title, why, set, there) => h("div", { className: "place" }, h("span", { className: "glyph" }, icon(key === "folder" ? "picture" : "reel")), h("div", null, h("b", null, title), h("p", { className: "soft small" }, why), there ? pathLine(there) : null, h("div", { className: "row" },
+      const row = (key, title, why, set, there) => h("div", { className: "place" }, h("span", { className: "glyph" }, icon({ folder: "picture", refs: "reel", done: "folder" }[key])), h("div", null, h("b", null, title), h("p", { className: "soft small" }, why), there ? pathLine(there) : null, h("div", { className: "row" },
         there ? h("button", { className: "btn", type: "button", onclick: act(() => call(`/api/profiles/${p.id}/open`, { what: key })) }, "Open folder") : null,
         h("button", { className: there ? "btn link" : "btn", type: "button", onclick: act(async () => { const to = await pickFolder(title); if (!to) return; const r = await call(`/api/profiles/${p.id}/${set}`, to); if (!r.cancelled) toast("Folder saved."); await c.refresh(true); }) }, there ? "Use another" : "Choose folder"))));
-      return page("Two folders to fill", "Drop files in now or later. The app finds them by itself.", [row("folder", "Your photos and clips", "Used in your posts. The files are never changed or sent to Claude.", "folder", p.folder), row("refs", "Reels you like", "Three or more. Your scripts and edits learn from them, without copying.", "refsfolder", p.refs_folder)], next);
+      return page("Your folders", "Fill the first two now or later. The app finds new files by itself.", [row("folder", "Your photos and clips", "Used in your posts. The files are never changed or sent to Claude.", "folder", p.folder), row("refs", "Reels you like", "Three or more. Your scripts and edits learn from them, without copying.", "refsfolder", p.refs_folder), row("done", "Your finished work", "Every finished Reel and post is saved here, ready to send.", "donefolder", p.done)], next);
     },
     claude: () => {
       const key = h("input", { type: "password", autocomplete: "off", spellcheck: false, placeholder: "sk-ant-..." });

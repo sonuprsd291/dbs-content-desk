@@ -85,6 +85,16 @@ export async function brandFile(req: IncomingMessage, p: any, kind: string, name
 }
 const merge = (p: any, add: string[]) => JSON.stringify([...new Set([...add, ...JSON.parse(p.found || "[]")])].slice(0, 12));
 
+// ---------- finished work ----------
+export const DONE = "Finished";
+/** Where the finished work of a business is saved: the folder the person chose, or the one in its own business folder. */
+export const doneOf = (p: any): string => p.done_folder || (p.home ? path.join(p.home, DONE) : "");
+export const within = (f: string, dir: string) => !!f && !!dir && (f === dir || f.startsWith(dir === path.sep ? dir : dir + path.sep));
+/** Finished work must never come back as a photo, a clip or something to learn from. */
+export function notDone(dir: string) {
+  if (all("SELECT home, done_folder FROM profiles").some((x) => within(dir, doneOf(x)))) throw new Error("Finished work is saved in this folder. Choose another one.");
+}
+
 // ---------- content folder: only read, never changed ----------
 type Item = { path: string; type: "photo" | "clip"; at: number };
 const PHOTO = /\.(jpe?g|png|webp|heic)$/i, CLIP = /\.(mp4|mov|m4v)$/i;
@@ -95,12 +105,12 @@ export async function folder(p: any, fresh = false): Promise<{ items: Item[]; er
   if (!p.folder) return { items: [], error: "" };
   const old = cache.get(p.folder);
   if (!fresh && old && Date.now() - old.at < 30_000) return old;
-  const items: Item[] = []; let error = "", looked = 0;
+  const items: Item[] = [], done = new Set(all("SELECT done_folder FROM profiles WHERE done_folder!=''").map((x) => x.done_folder)); let error = "", looked = 0;
   const walk = async (dir: string, deep: number) => {
     for (const e of await readdir(dir, { withFileTypes: true })) {
       if (++looked > 20_000 || items.length >= 3000) return;
       if (SKIP.test(e.name) || e.isSymbolicLink()) continue;
-      const f = path.join(dir, e.name); if ((e.name === "Finished" || e.name === "Shoot") && path.dirname(dir) === BASE) continue; // posts that are already made, and clips for one video only
+      const f = path.join(dir, e.name); if (done.has(f) || ((e.name === DONE || e.name === "Shoot") && path.dirname(dir) === BASE)) continue; // posts that are already made, and clips for one video only
       if (e.isDirectory()) { if (deep < 6) await walk(f, deep + 1).catch(() => {}); continue; }
       const type = PHOTO.test(e.name) ? "photo" : CLIP.test(e.name) ? "clip" : null;
       if (type) items.push({ path: path.relative(p.folder, f), type, at: (await stat(f)).mtimeMs });
@@ -121,6 +131,7 @@ export async function setFolder(p: any, given?: string) {
   }
   dir = path.resolve(dir);
   if (!(await stat(dir).catch(() => null))?.isDirectory()) throw new Error("That folder was not found.");
+  notDone(dir);
   patch("profiles", p.id, { folder: dir });
   const f = await folder({ folder: dir }, true);
   return { photos: f.items.filter((x) => x.type === "photo").length, clips: f.items.filter((x) => x.type === "clip").length };
@@ -193,7 +204,7 @@ export const isBrandFile = (name: string) => /^sample-\d+-\d\.png$/.test(name) |
 // ---------- older databases get the new columns ----------
 export function upgrade() {
   const have = new Set(all<{ name: string }>("PRAGMA table_info(profiles)").map((x) => x.name));
-  for (const c of ["niche", "pains", "asks", "cta", "website", "dark", "accent", "look", "rules", "guide_name", "guide_text", "found", "logo", "logo_dark", "font", "folder"])
+  for (const c of ["niche", "pains", "asks", "cta", "website", "dark", "accent", "look", "rules", "guide_name", "guide_text", "found", "logo", "logo_dark", "font", "folder", "done_folder"])
     if (!have.has(c)) db.exec(`ALTER TABLE profiles ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
   if (!have.has("nologo")) db.exec("ALTER TABLE profiles ADD COLUMN nologo INTEGER NOT NULL DEFAULT 0");
   if (!all<{ name: string }>("PRAGMA table_info(posts)").some((x) => x.name === "photos")) db.exec("ALTER TABLE posts ADD COLUMN photos TEXT NOT NULL DEFAULT '{}'");

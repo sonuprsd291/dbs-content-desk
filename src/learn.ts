@@ -7,7 +7,7 @@ import { DATA, all, db, insert, making, one, patch, run } from "./db.ts";
 import { ff, kit, kitReady, locales, sh, transcribe } from "./media.ts";
 import { measure, type Facts } from "./measure.ts";
 import { aiOn, explain } from "./ai.ts";
-import { brandOf, closeRefs } from "./brand.ts";
+import { brandOf, closeRefs, doneOf, notDone, within } from "./brand.ts";
 import { adResults } from "./ads.ts";
 import { apart, fixLook, startLook, type Look } from "./look.ts";
 import { worldOf } from "./world.ts";
@@ -188,10 +188,10 @@ export async function pickUp() {
   if (looking) return 0;
   looking = true; let added = 0;
   try {
-    const everyone = all("SELECT id, home, refs_folder, ad_refs_folder FROM profiles");
+    const everyone = all("SELECT id, home, refs_folder, ad_refs_folder, done_folder FROM profiles");
     for (const p of all("SELECT * FROM profiles WHERE (refs_folder!='' OR ad_refs_folder!='') AND archived=''")) for (const ad of [0, 1]) {
       const dir: string = ad ? p.ad_refs_folder : p.refs_folder, sign = ad ? "ad/" : ""; if (!dir) continue;
-      const names = await filesIn(dir, ad ? /\.(mp4|mov|m4v|jpe?g|png|webp)$/i : /\.(mp4|mov|m4v)$/i, ad ? 4 : 0, [p.refs_folder, p.folder, ...everyone.filter((o) => o.id !== p.id).flatMap((o) => [o.home, o.refs_folder, o.ad_refs_folder])]); if (!names.length) continue;
+      const names = await filesIn(dir, ad ? /\.(mp4|mov|m4v|jpe?g|png|webp)$/i : /\.(mp4|mov|m4v)$/i, ad ? 4 : 0, [p.refs_folder, p.folder, doneOf(p), ...everyone.filter((o) => o.id !== p.id).flatMap((o) => [o.home, o.refs_folder, o.ad_refs_folder, o.done_folder])]); if (!names.length) continue;
       const known = all("SELECT key, link, video, ad FROM refs WHERE profile_id=?", p.id), gone = new Set(all("SELECT k FROM settings WHERE k LIKE ?", `noref:${p.id}:%`).map((x) => x.k.slice(`noref:${p.id}:`.length)).filter((k) => k.startsWith("ad/") === !!ad).map((k) => k.slice(sign.length)));
       const sizes = new Set<number>(), sizeOf = async (f: string) => (await stat(f).catch(() => null))?.size ?? -1;
       for (const k of known) if (k.ad === ad) sizes.add(await sizeOf(k.video || (k.key ? path.join(dir, k.key.slice(sign.length)) : "")));
@@ -211,7 +211,6 @@ export async function pickUp() {
   } finally { looking = false; }
   return added;
 }
-const within = (f: string, dir: string) => !!f && !!dir && (f === dir || f.startsWith(dir === path.sep ? dir : dir + path.sep));
 /** The other business this folder belongs to, if any. What one client saves must never teach another client's videos. */
 function ownerOf(p: any, dir: string, ad: boolean) {
   return all("SELECT name, home, refs_folder, ad_refs_folder FROM profiles WHERE id!=?", p.id).find((o) => [o.home, o.ad_refs_folder].some((x) => within(dir, x)) || o.refs_folder === dir || (ad && [o.home, o.refs_folder, o.ad_refs_folder].some((x) => within(x, dir))))?.name as string | undefined;
@@ -222,6 +221,7 @@ export async function setRefsFolder(p: any, dir: string, ad = false) {
   if (!dir) try { dir = (await sh("osascript", ["-e", 'tell application "System Events" to activate', "-e", `tell application "System Events" to return POSIX path of (choose folder with prompt "${ask}")`], 5 * 60_000)).trim(); } catch (e) { if (/-128/.test(String(e))) return { cancelled: true }; throw new Error("The folder window could not open."); }
   dir = path.resolve(dir);
   if (!(await stat(dir).catch(() => null))?.isDirectory()) throw new Error("That folder was not found.");
+  notDone(dir);
   if (dir === (ad ? p.refs_folder : p.ad_refs_folder)) throw new Error(ad ? "This folder is already used for organic Reels. Choose another one for ads." : "This folder is already used for ads. Choose another one for organic Reels.");
   // Folders inside it are read as well, so a folder that holds everything would bring in files that are no ads.
   const has = (x: string) => within(x, dir), home = os.homedir();

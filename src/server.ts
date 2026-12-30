@@ -470,6 +470,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (action === "brand") { await plain(() => saveBrand(p, b)); void makeAhead(); return json(res, { ok: true }); }
     if (action === "sample") return json(res, await makeSample(p));
     if (action === "folder") { const r = await plain(() => setFolder(p, typeof b.path === "string" ? b.path : undefined)); void makeAhead(); return json(res, r); }
+    if (action === "donefolder") return json(res, await plain(() => F.setDone(p, typeof b.path === "string" ? b.path : undefined, b.usual === true)));
     if (action === "open") {
       const dir = F.placeOf(p, str(b.what, 10)); if (!dir || !(await stat(dir).catch(() => null))?.isDirectory()) throw new Bad("This folder is not there any more. Was it moved or renamed?");
       await media.sh("open", ["-a", "Finder", dir]); return json(res, { ok: true });
