@@ -1,7 +1,8 @@
 import { act, call, h, tabline, toast, working, plain } from "./common.js";
 import { aboutAd, named, purpose } from "./ads.js";
 import { planView } from "./plan.js";
-import { canEdit, newReel, stateOf, sums, today, wayField, wayMark, wayPick } from "./reels.js";
+import { drawField } from "./looks.js";
+import { canEdit, newReel, ownBox, stateOf, sums, today, wayField, wayMark, wayPick } from "./reels.js";
 
 export const TYPE = { reel: "Reel", carousel: "Carousel", picture: "Picture", story: "Story", text: "Text post", video: "Long video" };
 const WHAT = { reel: "Script, voice or filming, video", carousel: "Slides to swipe, in your design", picture: "One picture in your design", story: "3 to 5 frames for one day", text: "Words only: LinkedIn, Facebook, Threads", video: "YouTube title, script and description" };
@@ -94,11 +95,16 @@ let held = null;
 const ADS = ["reel", "picture", "carousel"];
 /** Pick the kind, say what it is about, give it a day. */
 export function newItem(c, date = "", from = {}) {
-  let type = from.type ?? (from.topic ? "reel" : "carousel"), way = from.way ?? c.s.profile.way; const how = wayField("newitem", way, (k) => { way = k; }), topic = h("textarea", { rows: 2, value: from.topic ?? "", maxLength: 300, placeholder: "One situation or one question your customer has" }), d = h("input", { type: "date", min: today(), value: date });
-  const kinds = Object.entries(TYPE).map(([k, t]) => [k, h("label", null, h("input", { type: "radio", name: "kind", checked: k === type, onchange: () => { type = k; how.hidden = k !== "reel"; } }), h("span", null, h("b", null, t), h("span", { className: "soft small block" }, WHAT[k])))]);
+  let type = from.type ?? (from.topic ? "reel" : "carousel"), way = from.way ?? c.s.profile.way; const how = wayField("newitem", way, (k) => { way = k; fit(); }), topic = h("textarea", { rows: 2, value: from.topic ?? "", maxLength: 300, placeholder: "One situation or one question your customer has" }), d = h("input", { type: "date", min: today(), value: date });
+  const kinds = Object.entries(TYPE).map(([k, t]) => [k, h("label", null, h("input", { type: "radio", name: "kind", checked: k === type, onchange: () => { type = k; fit(); } }), h("span", null, h("b", null, t), h("span", { className: "soft small block" }, WHAT[k])))]);
   // Only a Reel, a picture and a carousel can be an ad.
-  const goal = purpose(c.s, from.ad, (ad) => { for (const [k, e] of kinds) e.hidden = ad && !ADS.includes(k); if (ad && !ADS.includes(type)) { type = "reel"; how.hidden = false; kinds[0][1].querySelector("input").checked = true; } about.textContent = ad ? "Which problem does it start with?" : "What is it about?"; dated.textContent = ad ? "Start it on" : "Post it on"; }), about = h("span", null, from.ad ? "Which problem does it start with?" : "What is it about?"), dated = h("span", null, from.ad ? "Start it on" : "Post it on");
+  const goal = purpose(c.s, from.ad, (ad) => { for (const [k, e] of kinds) e.hidden = ad && !ADS.includes(k); if (ad && !ADS.includes(type)) { type = "reel"; kinds[0][1].querySelector("input").checked = true; } fit(); dated.textContent = ad ? "Start it on" : "Post it on"; }), about = h("span", null, from.ad ? "Which problem does it start with?" : "What is it about?"), dated = h("span", null, from.ad ? "Start it on" : "Post it on");
   if (from.ad) for (const [k, e] of kinds) e.hidden = !ADS.includes(k);
+  // A script that is written already goes in here, for a Reel and for an ad. It becomes the Reel at once, on its date.
+  let draw = c.s.draw; const drawn = drawField("itemdraw", draw, (k) => { draw = k; }), { mine, own } = ownBox(() => fit()), has = () => type === "reel" && own.open;
+  const main = h("button", { className: "btn main", onclick: (e) => (has() ? take : save(true))(e) }), later = h("button", { className: "btn", onclick: (e) => save(false)(e) }, "Only plan it");
+  const fit = () => { how.hidden = own.hidden = type !== "reel"; drawn.hidden = !has() || way !== "voice"; later.hidden = has(); main.textContent = has() ? "Use my script" : c.s.ai ? "Write it" : "Start it"; topic.placeholder = has() ? "Empty: the first line of your script" : "One situation or one question your customer has"; about.textContent = has() ? "A name for it, if you like" : goal.ad() ? "Which problem does it start with?" : "What is it about?"; };
+  const take = act(async () => { if (!mine.value.trim()) return mine.focus(); const { ids } = await call(`/api/profiles/${c.s.profile.id}/reels`, { ...from, topic: topic.value, date: d.value, way, draw, ad: goal.ad(), script: mine.value }); if (d.value) month = d.value.slice(0, 7); c.dlg().close(); await c.go(`reels/${ids[0]}`, "script"); });
   const save = (write) => act(async () => {
     if (!topic.value.trim()) return topic.focus();
     const ad = goal.ad();
@@ -110,10 +116,10 @@ export function newItem(c, date = "", from = {}) {
     try { if (write) await call(`/api/posts/${x.id}/write`, {}); } finally { c.dlg().close(); if (write) await c.go(`open/p${x.id}`); else await c.refresh(true); }
     if (!write) toast("Added to your calendar.");
   });
-  c.openDialog(h("h2", null, "New content"), h("fieldset", { className: "field" }, h("legend", null, "What is it for?"), goal.pick), h("fieldset", { className: "field" }, h("legend", null, "What kind?"), h("div", { className: "kinds" }, kinds.map((x) => x[1]))), how,
+  c.openDialog(h("h2", null, "New content"), h("fieldset", { className: "field" }, h("legend", null, "What is it for?"), goal.pick), h("fieldset", { className: "field" }, h("legend", null, "What kind?"), h("div", { className: "kinds" }, kinds.map((x) => x[1]))), how, own, drawn,
     h("label", { className: "field" }, about, topic), goal.more, h("label", { className: "field" }, dated, d),
-    h("div", { className: "row" }, h("button", { className: "btn main", onclick: save(true) }, c.s.ai ? "Write it" : "Start it"), h("button", { className: "btn", onclick: save(false) }, "Only plan it")));
-  how.hidden = type !== "reel";
+    h("div", { className: "row" }, main, later));
+  fit();
 }
 /** A planned item that is not written yet. */
 export function planForm(c, p) {

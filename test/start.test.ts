@@ -18,3 +18,8 @@ test("Settings and every part of the Brand page can be opened by their address",
   for (const m of brand.match(/WHERE = \{([^}]*)\}/)![1].matchAll(/: "([a-z]*)"/g)) assert.ok(parts.includes(m[1]), m[1]);
   const shown = app.match(/const show = \{([\s\S]*?)\n  return/)![1]; for (const m of app.match(/const parts = \[\[([\s\S]*?)\n  const at/)![1].matchAll(/\["?([a-z]+)", "[A-Z]/g)) assert.ok(shown.includes(`${m[1]}: () =>`), m[1]);
 });
+test("everything one page file asks of another is really there", async () => {
+  const fs = await import("node:fs"), dir = new URL("../public/", import.meta.url), text = (f: string) => fs.readFileSync(new URL(f, dir), "utf8");
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".js"))) for (const m of text(f).matchAll(/^import \{([^}]+)\} from "\.\/([\w-]+\.js)"/gm)) for (const n of m[1].split(",").map((x) => x.trim().split(" as ")[0]).filter(Boolean))
+    assert.ok(new RegExp(`export (async )?(const|let|function) ${n}\\b|export (const|let) [^;]*\\b${n} =|export \\{[^}]*\\b${n}\\b`).test(text(m[2])), `${f} asks ${m[2]} for ${n}`);
+});

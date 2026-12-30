@@ -144,6 +144,11 @@ const refPick = (c, v, on, ad = false) => h("label", { className: "field" }, h("
 const pagePick = (c, v, on) => { const all = [...new Set([...c.s.reels, ...c.s.skills].map((x) => x.page).filter(Boolean))]; return all.length ? h("label", { className: "field" }, h("span", null, "Page"), h("select", { onchange: (e) => on(e.target.value) }, h("option", { value: "" }, "Any"), all.map((x) => h("option", { value: x, selected: x === v }, page(x))))) : null; };
 /** A script that is written already. It is kept word for word, and Claude is not asked. */
 const pasteBox = (value = "") => h("textarea", { className: "script", rows: 9, maxLength: 20000, value, placeholder: "Paste or type it here, just the words that are spoken. Parts like HOOK, SCRIPT and CTA are understood too." });
+/** "I already have a script": opens the box for it, and tells the window around it. */
+export function ownBox(changed) {
+  const mine = pasteBox(), own = h("details", { ontoggle: () => { changed(own.open); if (own.open) mine.focus(); } }, h("summary", null, icon("script"), "I already have a script"), h("div", { className: "field" }, mine, h("p", { className: "soft small" }, "It stays exactly as you wrote it. No Claude credit is used.")));
+  return { mine, own };
+}
 function ownScript(c, r) {
   const area = pasteBox(r.script);
   c.openDialog(h("h2", null, "Add your script"), h("label", { className: "field" }, h("span", null, "Your script"), area), h("p", { className: "soft small" }, "It stays exactly as you wrote it. No Claude credit is used."), h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(async () => { if (!area.value.trim()) return area.focus(); await call(`/api/reels/${r.id}`, { script: area.value.trim(), mine: true }); c.dlg().close(); part = "script"; await c.refresh(true); }) }, "Use this script"), h("button", { className: "btn link", onclick: () => c.dlg().close() }, "Cancel"))); area.focus();
@@ -155,7 +160,7 @@ export function newReel(c, from = {}) {
   const goal = purpose(c.s, v.ad, (ad) => { v.skill_id = v.ref_id = null; show(ad); });
   const made = drawField("newdraw", v.draw, (k) => { v.draw = k; }); made.hidden = v.way !== "voice";
   // With a script of their own there is nothing to write, so the button takes it as it is.
-  const mine = pasteBox(), own = h("details", { ontoggle: () => { const on = own.open; build.hidden = on; first.textContent = on ? "Use my script" : write1; if (on) mine.focus(); } }, h("summary", null, icon("script"), "I already have a script"), h("div", { className: "field" }, mine, h("p", { className: "soft small" }, "It stays exactly as you wrote it. No Claude credit is used.")));
+  const { mine, own } = ownBox((on) => { build.hidden = on; first.textContent = on ? "Use my script" : write1; });
   const write1 = c.s.ai ? "Write the script" : "Start the script", first = h("button", { className: "btn main", onclick: (e) => (own.open ? take : go(true))(e) }, write1);
   const take = act(async () => { if (!mine.value.trim()) return mine.focus(); const { ids } = await call(`/api/profiles/${c.s.profile.id}/reels`, { ...v, topic: topic.value, ad: goal.ad(), script: mine.value }); c.dlg().close(); await c.go(`reels/${ids[0]}`, "script"); });
   const go = (write) => act(async () => { if (!topic.value.trim()) return topic.focus(); const { ids } = await call(`/api/profiles/${c.s.profile.id}/reels`, { ...v, topic: topic.value, ad: goal.ad(), write }); c.dlg().close(); await c.go(`reels/${ids[0]}`, "script"); });
