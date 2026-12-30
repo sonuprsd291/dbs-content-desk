@@ -48,14 +48,16 @@ const TRADES: [RegExp, string][] = [
 ];
 /** The file that builds the people, the places and the light of a world. */
 export const builderOf = (w: World) => (w.id === "toy" ? ["toy", "vinyl", "clay"][w.kind] : w.id);
-/** A brand only gets a world whose people can really be built. */
-export const ready = (w: World) => existsSync(path.join(ROOT, "characters", "worlds", `${builderOf(w)}.py`));
+/** Taken out of the choice: they made a brand look cheaper than it is. A brand that already uses one keeps it, so its old videos can still be made. In their place stands what suits the same trades. */
+const RETIRED: Record<string, string> = { grown: "fold1 stitch0", wood: "toy2 stitch0", glass: "fold2 toy1", parts: "toy1 fold2" };
+/** A brand only gets a world that is on offer and whose people can really be built. */
+export const ready = (w: World) => !RETIRED[w.id] && existsSync(path.join(ROOT, "characters", "worlds", `${builderOf(w)}.py`));
 const read = (s: string): World => ({ id: s.slice(0, -1), kind: Number(s.slice(-1)) }), key = (w: World) => `${w.id}${w.kind}`, ALL = Object.keys(WORLDS).flatMap((id) => [0, 1, 2].map((k) => `${id}${k}`));
 /** How a world feels, so the screen can say why it fits. */
 const FEEL: Record<string, string> = { toy: "Friendly and clear, good for explaining a service", fold: "Light and handmade, good for things that are planned, packed or sent", grown: "Fresh and natural", stitch: "Soft and caring", wood: "Warm, traditional and trusted", glass: "Fine and precious", parts: "Technical and exact" };
 const hits = (t: string | undefined, r: RegExp) => String(t ?? "").match(r)?.length ?? 0;
 /** The trades a brand belongs to, the clearest first. */
-const tradesOf = (p: any) => TRADES.map(([r, w], i) => ({ r, w: w.split(" "), i, n: Math.min(1, hits(p.name, r)) * 5 + Math.min(2, hits(p.niche, r)) * 3 + Math.min(4, hits(p.offers, r)) })).filter((x) => x.n).sort((a, b) => b.n - a.n || a.i - b.i);
+const tradesOf = (p: any) => TRADES.map(([r, w], i) => ({ r, w: [...new Set(w.split(" ").flatMap((x) => (RETIRED[x.slice(0, -1)] ?? x).split(" ")))], i, n: Math.min(1, hits(p.name, r)) * 5 + Math.min(2, hits(p.niche, r)) * 3 + Math.min(4, hits(p.offers, r)) })).filter((x) => x.n).sort((a, b) => b.n - a.n || a.i - b.i);
 /** The worlds that suit this business, the best first, each with the word in its description that says so. */
 export function suited(p: any): { id: string; kind: number; why: string }[] {
   const out: { id: string; kind: number; why: string }[] = [];
@@ -85,5 +87,5 @@ export function keepWorld(p: any): World { const w = worldOf(p), row = rowOf(Num
 /** For the picker: every world, which one is on, and which brand already uses it. */
 export function worldsForScreen(p: any) {
   const now = worldOf(p), used = othersOf(Number(p.id)), fit = suited(rowOf(Number(p.id)) ?? p), place = (id: string) => { const i = fit.findIndex((x) => x.id === id); return i < 0 ? 9 : i; };
-  return Object.entries(WORLDS).map(([id, w]) => ({ id, name: w.name, line: w.line, on: id === now.id, why: fit.find((x) => x.id === id)?.why ?? "", best: place(id) === 0, start: fit.find((x) => x.id === id)?.kind ?? 0, kinds: w.kinds.map((name, kind) => ({ kind, name, on: id === now.id && kind === now.kind, by: used.find((x) => x.world.id === id && x.world.kind === kind)?.name ?? "" })).filter((k) => ready({ id, kind: k.kind })) })).filter((w) => w.kinds.length).sort((a, b) => place(a.id) - place(b.id));
+  return Object.entries(WORLDS).map(([id, w]) => ({ id, name: w.name, line: w.line, on: id === now.id, why: fit.find((x) => x.id === id)?.why ?? "", best: place(id) === 0, start: fit.find((x) => x.id === id)?.kind ?? 0, kinds: w.kinds.map((name, kind) => ({ kind, name, on: id === now.id && kind === now.kind, by: used.find((x) => x.world.id === id && x.world.kind === kind)?.name ?? "" })).filter((k) => k.on || ready({ id, kind: k.kind })) })).filter((w) => w.kinds.length).sort((a, b) => place(a.id) - place(b.id));
 }

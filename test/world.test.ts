@@ -7,7 +7,7 @@ process.env.CONTENT_HUB_DATA = mkdtempSync(path.join(os.tmpdir(), "world-"));
 const { WORLDS, keepWorld, pickWorld, saveWorld, worldOf, worldsForScreen } = await import("../src/world.ts"), { insert, patch } = await import("../src/db.ts");
 const V = await import("../src/video.ts"), { startLook, partsOf, ideaOf } = await import("../src/look.ts"), { SKINS, skinOf } = await import("../src/skins.ts"), { contrast } = await import("../src/design.ts"), { lookOf } = await import("../src/learn.ts"), { plainCast, saveCast, castOfBrand } = await import("../src/cast.ts");
 
-const TRADE: [string, string][] = [["Perfume shop", "glass"], ["Carton packaging", "fold"], ["Herbal skin care", "grown"], ["Laptop repair service center", "parts"], ["Handmade clothes", "stitch"], ["Coaching classes", "wood"], ["Marketing agency", "toy"], ["Plant-based water bottles", "grown"], ["NGO for girls", "wood"], ["Jewellery", "glass"]], every = () => true;
+const TRADE: [string, string][] = [["Perfume shop", "fold"], ["Carton packaging", "fold"], ["Herbal skin care", "fold"], ["Laptop repair service center", "toy"], ["Handmade clothes", "stitch"], ["Coaching classes", "toy"], ["Marketing agency", "toy"], ["Plant-based water bottles", "fold"], ["NGO for girls", "toy"], ["Jewellery", "fold"]], every = () => true;
 test("a brand gets a world that suits its trade", () => { for (const [niche, id] of TRADE) assert.equal(pickWorld({ id: 3, name: "Asha", niche, offers: "" }, [], every).id, id, niche); });
 test("21 brands never share a world and a variation, also when they sell the same", () => {
   for (const same of [false, true]) { const used: any[] = []; for (let i = 0; i < 21; i++) used.push(pickWorld({ id: i + 1, name: `B${i}`, niche: same ? "Perfume shop" : TRADE[i % TRADE.length][0], offers: "" }, used, every)); assert.equal(new Set(used.map((w) => w.id + w.kind)).size, 21); }
@@ -17,11 +17,12 @@ test("21 brands never share a world and a variation, also when they sell the sam
 test("a world stays once something is made in it, and an old cast stays in the toy studio", () => {
   const add = (name: string, niche: string) => Number(insert("profiles", { workspace_id: 1, name, niche, kind: "business", color: "#0A7F5A", language: "english", token: name })), a = add("A", ""), old = add("Old", "Perfume shop");
   patch("profiles", old, { characters: JSON.stringify({ people: [{ name: "Kabir" }] }) }); assert.deepEqual(worldOf({ id: old }), { id: "toy", kind: 0 });
-  patch("profiles", a, { niche: "Perfume shop" }); assert.equal(worldOf({ id: a }).id, "glass"); keepWorld({ id: a }); patch("profiles", a, { niche: "Carton packaging" }); assert.equal(worldOf({ id: a }).id, "glass");
-  const b = add("B", "Perfume shop"); assert.notEqual(worldOf({ id: b }).id, "glass"); assert.throws(() => saveWorld(b, { id: "moon", kind: 0 }));
+  patch("profiles", a, { niche: "Perfume shop" }); assert.equal(worldOf({ id: a }).id, "fold"); keepWorld({ id: a }); patch("profiles", a, { niche: "Marketing agency" }); assert.equal(worldOf({ id: a }).id, "fold");
+  const b = add("B", "Perfume shop"); assert.notDeepEqual(worldOf({ id: b }), worldOf({ id: a })); assert.throws(() => saveWorld(b, { id: "moon", kind: 0 }));
   saveWorld(b, { id: "stitch", kind: 2 }); assert.deepEqual([lookOf({ id: b, workspace_id: 1 }).world, lookOf({ id: b, workspace_id: 1 }).kind], ["stitch", 2]);
   const c = saveCast(b, plainCast({ id: b, niche: "Perfume shop", name: "B" }, { main: "#5A1846", accent: "#D8B36C", dark: "" } as any), "x"); assert.ok(c); assert.equal(castOfBrand({ id: b })!.world, "stitch");
-  const s = worldsForScreen({ id: b }); assert.equal(s.filter((x) => x.on).length, 1); assert.equal(s.find((x) => x.id === "glass")!.kinds[worldOf({ id: a }).kind].by, "A");
+  const s = worldsForScreen({ id: b }); assert.equal(s.filter((x) => x.on).length, 1); assert.equal(s.find((x) => x.id === "fold")!.kinds[worldOf({ id: a }).kind].by, "A");
+  assert.deepEqual(s.map((x) => x.id).sort(), ["fold", "stitch", "toy"], "the four that were taken out are not offered"); const g = add("G", "Shop"); saveWorld(g, { id: "glass", kind: 1 }); const own = worldsForScreen({ id: g }).find((x) => x.id === "glass")!; assert.ok(own.on && own.kinds.length === 1, "who has one keeps it");
 });
 test("outside the toy studio the world decides letters, surface and corners, and Claude reads what it looks like", () => { const l = { ...startLook(1), world: "glass", kind: 0 }; assert.deepEqual(Object.keys(partsOf(l)), ["make", "place", "sound"]); assert.match(ideaOf(l), /gold/); assert.equal(Object.keys(partsOf(startLook(1))).length, 6); });
 
@@ -60,6 +61,6 @@ test("every world has its own letters, corners, cuts and arrangement", () => {
 });
 test("the style screen puts what suits the business first and says why", async () => {
   const { suited } = await import("../src/world.ts"), id = Number(insert("profiles", { workspace_id: 1, name: "M", niche: "Marketing agency for shops", kind: "business", color: "#0A7F5A", language: "english", token: "mk" }));
-  const s = worldsForScreen({ id }); assert.deepEqual(s.slice(0, 3).map((w) => w.id), ["toy", "fold", "stitch"]); assert.deepEqual(s.filter((w) => w.best).map((w) => w.id), ["toy"]); assert.match(s[0].why, /marketing/); assert.equal(s.filter((w) => !w.why).length, 4);
-  assert.equal(suited({ niche: "Dental clinic" })[0].id, "stitch"); assert.equal(suited({ niche: "Laptop repair" })[0].id, "parts"); assert.deepEqual(suited({ niche: "" }), []);
+  const s = worldsForScreen({ id }); assert.deepEqual(s.slice(0, 3).map((w) => w.id), ["toy", "fold", "stitch"]); assert.deepEqual(s.filter((w) => w.best).map((w) => w.id), ["toy"]); assert.match(s[0].why, /marketing/); assert.equal(s.length, 3);
+  assert.equal(suited({ niche: "Dental clinic" })[0].id, "stitch"); assert.equal(suited({ niche: "Laptop repair" })[0].id, "toy"); assert.deepEqual(suited({ niche: "" }), []);
 });
