@@ -116,7 +116,7 @@ export async function drawAll(work: string, frames: number, fps: number, step: (
 
 /** The whole video. Returns how long it is. */
 export async function filmStyle(o: { v: Video; dir: string; plan: Plan; lay: Lay | null; brand: Brand; seed: number; beat?: { step: number; first: number }; out: string; say?: (t: string) => void }) {
-  const { v, dir, plan, brand: b, out, say = () => {} } = o, work = path.join(dir, "drawing"), L = o.lay; plan.end = 2.2; const total = plan.length + plan.end, frames = Math.round(total * plan.fps);
+  const { v, dir, plan, brand: b, out, say = () => {} } = o, work = path.join(dir, "drawing"), L = o.lay; plan.end = plan.ad ? 3 : 2.2; const total = plan.length + plan.end, frames = Math.round(total * plan.fps);
   await rm(work, { recursive: true, force: true }); const room = await statfs(DATA), free = room.bavail * room.bsize, need = (plan.main.n + plan.shots.reduce((a, x) => a + x.frames, 0)) * 420_000 + 600e6; if (free < need) throw new Error(`Your Mac is almost full. This video needs ${Math.ceil(need / 1e8) / 10} GB free while it is made. Delete something, then try again.`);
   await mkdir(path.join(work, "keep"), { recursive: true });
   try {

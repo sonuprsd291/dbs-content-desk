@@ -26,7 +26,7 @@ import { skinOf } from "./skins.ts";
 import { keepWorld } from "./world.ts";
 import { BED, effects, tune, wav, type Mood } from "./sound.ts";
 import { filmStyle, beatOf } from "./styled.ts";
-import { STYLES, type StyleKey, choose, fromScript, isStyle, planQuiet, planTalk, talks, unfit, wordsFor } from "./styles.ts";
+import { STYLES, type StyleKey, asAd, choose, fromScript, isStyle, offerFor, planQuiet, planTalk, talks, unfit, wordsFor } from "./styles.ts";
 import { STUDIO_KINDS, backdrop, floors, pickFloor, studioCaptions, studioEnd, studioFilmed, studioHook, studioScene, type Floor } from "./studio.ts";
 import { type Pace, SERVICES, align, splice, flow, place, joined, currentService, pauses, speak, speakTurns, spoken, turnsOf, type Turn, unnamed, useService, voiceLines } from "./voice.ts";
 import { exact } from "./words.ts";
@@ -261,10 +261,15 @@ export function setStyle(id: number, pick: string, say: string[] | undefined, us
   const v = load(id), reel = one("SELECT * FROM reels WHERE id=?", id)!; if (isStyle(pick) && v.clips.length && v.clips.every((c) => c.ready)) { const no = unfit(pick, v); if (no) throw new Error(no); }
   if (v.style !== pick) v.say = undefined; v.style = pick; if (say) v.say = say; if (usual) for (const talk of [true, false]) if (!isStyle(pick) ? true : STYLES[pick].talk === talk) setSetting(usualKey(reel.profile_id, talk), pick); v.stale = !!v.at; store(id, v);
 }
+/** What an ad still needs before its video can be good. Nothing for organic content. */
+function adNotes(reel: any, v: Video): string[] | null {
+  const ad = adOf(reel); if (!ad) return null; const k = v.clips.length && v.clips.every((c) => c.ready) && !(isStyle(v.style) && unfit(v.style, v)) ? styleOf(v, reel)?.key : v.style;
+  return [ad.offer.trim() ? (offerFor(ad.offer) ? "" : "Your offer is too long to read in a video. Begin it with one short sentence, at most 60 letters.") : "This ad has no offer yet, so none is shown. Write it under \"What do you offer?\".", k === "before" ? "Meta can refuse before and after pictures of bodies, skin, hair or weight. Use it for work, places and things." : "", v.music ? "Use only a song that you may use in ads. Many popular songs are not allowed." : ""].filter(Boolean);
+}
 /** All a person needs to choose a style: what was chosen, what fits, and why a style does not. */
 export function styleFor(reel: any) {
   if (reel.way !== "film") return null; const v = videoOf(reel) ?? structuredClone(EMPTY), known = v.clips.length > 0 && v.clips.every((c) => c.ready), talk = known ? talks(v) : null, usual = usualStyles(reel.profile_id);
-  return { pick: v.style || (v.at && !v.styled ? "brand" : ""), usual, talk, auto: known ? choose(v, `${reel.topic} ${reel.script}`) : null, no: known ? Object.fromEntries((Object.keys(STYLES) as StyleKey[]).flatMap((k) => { const why = unfit(k, v); return why ? [[k, why]] : []; })) : {}, now: v.at ? v.styled ?? "brand" : "" };
+  return { pick: v.style || (v.at && !v.styled ? "brand" : ""), usual, talk, auto: known ? choose(v, `${reel.topic} ${reel.script}`) : null, no: known ? Object.fromEntries((Object.keys(STYLES) as StyleKey[]).flatMap((k) => { const why = unfit(k, v); return why ? [[k, why]] : []; })) : {}, now: v.at ? v.styled ?? "brand" : "", ad: adNotes(reel, v) };
 }
 /** Can the video be made again from what is planned already, without Claude? */
 export const planned = (id: number) => { const v = load(id); return v.items.some((x) => !x.off && find(v, x.id)) && v.clips.every((c) => c.ready); };
@@ -277,6 +282,7 @@ async function makeStyled(id: number, v: Video, p: any, reel: any, k: { key: Sty
     if (k.key === "beat" && v.music) { say("Finding the beat of your song"); beat = await beatOf(path.join(dir, v.music.file)); }
     if (!v.say) v.say = wordsFor(k.key, scriptWords(reel), v.hook, v.ask, p.language); plan = planQuiet(k.key, v, v.say, beat.step);
   }
+  const ad = adOf(reel); if (ad) { asAd(plan, v.hook, ad.offer, lay ? spokenAt(lay) : []); plan.ask ||= GOALS[ad.goal].button; }
   const len = await filmStyle({ v, dir, plan, lay, brand: b, seed: p.id, beat, out: tmp, say }); await ff("-ss", "1.2", "-i", tmp, "-frames:v", "1", "-vf", "scale=540:-2", "-q:v", "3", path.join(dir, "cover.jpg")); await rename(tmp, path.join(dir, "reel.mp4"));
   await rm(path.join(dir, "project"), { recursive: true, force: true }); Object.assign(v, { styled: k.key, why: k.why, people: "" }); return len;
 }

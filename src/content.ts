@@ -78,7 +78,12 @@ export const adWarn = (p: any, ad: Ad | null, title: string, caption: string, re
 /** Changes the goal, the offer or the words of an ad. The first main text is also its caption. */
 export function editAd(table: "posts" | "reels", id: number, b: any) {
   const row = one(`SELECT * FROM ${table} WHERE id=?`, id), old = adOf(row); if (!old) throw new Error("This is not an ad."); const ad = cleanAd(b, old);
-  if (table === "reels") return patch(table, id, { ad: JSON.stringify(ad) });
+  if (table === "reels") {
+    // The offer and the button stand in a video with an editing style, so it has to be made again when they change.
+    const v = row.video ? JSON.parse(row.video) : null, ask = GOALS[old.goal].button, moved = ad.goal !== old.goal, shown = !!v?.styled && (moved || ad.offer !== old.offer);
+    if (v && moved && v.ask === ask) v.ask = GOALS[ad.goal].button; if (shown && v.at) v.stale = true;
+    return patch(table, id, { ad: JSON.stringify(ad), ...(v && (moved || shown) ? { video: JSON.stringify(v) } : {}) });
+  }
   const caption = b.texts !== undefined ? (ad.texts[0] ?? "") : row.caption, p = one("SELECT * FROM profiles WHERE id=?", row.profile_id);
   patch(table, id, { ad: JSON.stringify(ad), caption, ...(row.status === "plan" ? {} : { warn: adWarn(p, ad, row.title, caption, JSON.parse(row.slides)).join("\n") }), ...(wordsOf(ad) !== wordsOf(old) ? { client_state: "", client_note: "" } : {}) });
 }

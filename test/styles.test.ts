@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 process.env.CONTENT_HUB_DATA = mkdtempSync(path.join(tmpdir(), "content-hub-test-"));
-const V = await import("../src/video.ts"), Y = await import("../src/styles.ts"), { beatIn } = await import("../src/styled.ts"), { db, one } = await import("../src/db.ts"); await import("../src/plan.ts"); await import("../src/content.ts");
+const V = await import("../src/video.ts"), Y = await import("../src/styles.ts"), { beatIn } = await import("../src/styled.ts"), { db, one } = await import("../src/db.ts"); await import("../src/plan.ts"); const C = await import("../src/content.ts");
 const line = (t: string, at: number) => { const words = t.split(" ").map((x, i) => ({ t: x, s: at + i * 0.4, e: at + i * 0.4 + 0.35 })); return { s: at, e: words.at(-1)!.e, text: t, words }; };
 const talk = (...t: string[]) => ({ id: 1, name: "me.mov", file: "clip-1.mp4", ready: true, length: 40, lines: t.map((x, i) => line(x, 1 + i * 4)) }), quiet = (id: number, length = 8) => ({ id, name: `${id}.mov`, file: `clip-${id}.mp4`, ready: true, length, lines: [] });
 const video = (clips: any[], items: any[] = []) => ({ next: 90, clips, music: null, hook: "Give one slice away", hookUntil: "", items, scenes: [], ask: "Save this", note: "", warn: "", by: "", at: "", length: 0, stale: false }) as any;
@@ -52,4 +52,19 @@ test("the usual style of a brand counts for new videos, one video can differ, an
   assert.equal(now(a), "straight"); V.setStyle(a.id, "cinema", undefined, true); assert.equal(now(a), "cinema"); assert.equal(now(b), "cinema"); assert.equal(now(q), "story"); assert.equal(now(old), null);
   V.setStyle(b.id, "diary", undefined, false); assert.equal(now(b), "diary"); assert.equal(now(a), "cinema"); assert.throws(() => V.setStyle(b.id, "beat", undefined, false), /Somebody talks/); V.setStyle(b.id, "brand", undefined, false); assert.equal(now(b), null);
   assert.equal(V.styleFor({ ...q, way: "voice" }), null); assert.ok(V.styleFor(q)!.no.fast);
+});
+test("every style also works as an ad: the offer comes when it is said, stays inside the video, and nothing else stands in its place", () => {
+  const v = video([talk("Keep a safe distance from 20 otters.", "Call your guide first.", "Book a free tour this Sunday.", "Then watch how they play."), quiet(2), quiet(3)]); v.items = items(v); const lay = V.layout(v), said = V.spokenAt(lay);
+  for (const k of TALK) { const p = Y.asAd(Y.planTalk(k, v, said, lay as any), v.hook, "Free tour this Sunday. Bring a friend", said); assert.equal(p.ad!.offer, "Free tour this Sunday", k); assert.ok(Math.abs(p.ad!.s - said[2].s) < 0.05, `${k} ${p.ad!.s}`); assert.ok(p.ad!.e <= p.length && p.ad!.e - p.ad!.s > 1.1, k); for (const x of [...p.labels, ...p.flash, ...p.panels]) assert.ok(x.e <= p.ad!.s || x.s >= p.ad!.e, k); }
+  for (const k of QUIET) for (const c of [[quiet(1, 5)], [quiet(1), quiet(2), quiet(3), quiet(4)]]) { const q = Y.asAd(Y.planQuiet(k, video(c), Y.wordsFor(k, "First it was empty. Now it is full.", "One room", "Save this"), 0.6), "One room", "Free tour"); assert.ok(q.ad!.e <= q.length && q.ad!.s >= 0, k); if (k === "hands") assert.equal(q.hook, "One room"); }
+});
+test("an offer is only shown when it can be read and has no blank", () => {
+  assert.equal(Y.offerFor("Free first check. Answer the same day."), "Free first check"); assert.equal(Y.offerFor("[ADD: the offer]"), ""); assert.equal(Y.offerFor("x".repeat(61)), ""); assert.equal(Y.offerFor("₹1,299 for any 4"), "₹1,299 for any 4");
+  const p = Y.asAd(Y.planQuiet("beat", video([quiet(1), quiet(2)]), ["A", "B"], 0.5), "A", ""); assert.deepEqual(p.ad, { offer: "", s: 0, e: 0 }); assert.equal(p.texts.length, 2);
+});
+test("an ad says what is missing, organic content does not, and a new offer or goal asks for a new video", () => {
+  const pid = Number(db.prepare("INSERT INTO profiles (name, kind, language, token) VALUES ('Test', 'creator', 'english', 't-ads')").run().lastInsertRowid), add = (ad: any, more = {}) => Number(db.prepare("INSERT INTO reels (profile_id, topic, way, video, ad) VALUES (?, 'A room', 'film', ?, ?)").run(pid, JSON.stringify({ ...video([quiet(1), quiet(2)]), ask: "Get quote", at: "2026-01-01", styled: "before", style: "before", ...more }), ad ? JSON.stringify(ad) : "").lastInsertRowid), row = (id: number) => one("SELECT * FROM reels WHERE id=?", id)!;
+  assert.equal(V.styleFor(row(add(null)))!.ad, null); const id = add({ goal: "leads", offer: "" }), notes = V.styleFor(row(id))!.ad!; assert.match(notes.join(), /no offer yet/); assert.match(notes.join(), /before and after/);
+  C.editAd("reels", id, { who: "shops" }); assert.equal(V.videoOf(row(id))!.stale, false); C.editAd("reels", id, { offer: "Free first check" }); assert.equal(V.videoOf(row(id))!.stale, true); assert.ok(!/offer/.test(V.styleFor(row(id))!.ad!.join()));
+  C.editAd("reels", id, { goal: "sales" }); assert.equal(V.videoOf(row(id))!.ask, "Shop now"); const brand = add({ goal: "leads", offer: "" }, { styled: undefined, style: "brand" }); C.editAd("reels", brand, { offer: "Free check" }); assert.equal(V.videoOf(row(brand))!.stale, false);
 });

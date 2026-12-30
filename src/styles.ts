@@ -92,7 +92,7 @@ export function groups(said: Said[], length: number, most: number, wide: number)
 // ---------- the plan ----------
 export type Shot = { n: number; s: number; e: number; frames: number; clip: number; from: number; speed: number; label?: Row | null; still?: string; fast?: boolean; hear?: boolean };
 type Board = { s: number; e: number; title: string; kind: string; rows: Row[] };
-export type Plan = { style: StyleKey; fps: number; length: number; end: number; hook: string; hookEnd: number; ask: string; short: Group[]; long: Group[]; shots: Shot[]; boards: Board[]; labels: { s: number; e: number; row: Row }[]; flash: { s: number; e: number; row: Row }[]; panels: { s: number; e: number; row: Row }[]; papers: { s: number; e: number; shot?: number; board?: number; words: Word[] }[]; texts: { s: number; e: number; text: string }[]; say: string[]; turn: [number, number]; main: { n: number; cuts: number[]; usual?: number[] }; hits: Hit[] };
+export type Plan = { style: StyleKey; fps: number; length: number; end: number; hook: string; hookEnd: number; ask: string; short: Group[]; long: Group[]; shots: Shot[]; boards: Board[]; labels: { s: number; e: number; row: Row }[]; flash: { s: number; e: number; row: Row }[]; panels: { s: number; e: number; row: Row }[]; papers: { s: number; e: number; shot?: number; board?: number; words: Word[] }[]; texts: { s: number; e: number; text: string }[]; say: string[]; turn: [number, number]; /** Only for an ad: the offer, and when it stands on screen. */ ad?: { offer: string; s: number; e: number }; main: { n: number; cuts: number[]; usual?: number[] }; hits: Hit[] };
 const FPS = 30, f30 = (x: number) => Math.round(x * FPS) / FPS;
 /** How many of the lines get an extra picture, and how long it stays. */
 const COVER: Partial<Record<StyleKey, [number, number]>> = { fast: [0.6, 1.3], show: [0.5, 3.2], split: [1, 3], proof: [0.5, 3.4], cinema: [0.4, 3.6], diary: [0.5, 1.9] };
@@ -170,6 +170,19 @@ export function planQuiet(k: StyleKey, v: Video, say: string[], beat = 0.5): Pla
     if (long.length >= need * 0.8) add(long, need, inside(long.length, need * 0.9, 0, 1), Math.min(0.9, long.length / need)); else { const some = clips.slice(0, Math.max(1, Math.min(clips.length, texts.length || 1))); for (const c of some) add(c, need / some.length, 0, Math.min(1, c.length / (need / some.length))); }
   } else { round(Array.from({ length: Math.max(3, Math.min(6, clips.length)) }, () => 2.2)); spread(say); }
   return { style: k, fps: FPS, length: at, end: 0, hook: k === "before" ? v.hook : "", hookEnd: 2.2, ask: v.ask, short: [], long: [], shots, boards: [], labels: [], flash: [], panels: [], papers: [], texts, say, turn, main: { n: 0, cuts: [0] }, hits: tidyHits(hits, at) };
+}
+
+// ---------- the same style as an ad ----------
+/** The offer as it can be read in a video: its first sentence. Empty when that is too long, or still has a blank. */
+export function offerFor(offer: string) { const x = offer.split(/\n|(?<=[.!?।])\s+/)[0].trim().replace(/[.,;:।]$/, ""); return /\[ADD/i.test(offer) || x.length > 60 ? "" : x; }
+/** Turns the plan of any style into the plan of an ad: the opening stays longer, the offer comes when it is said, and nothing else stands in its place. */
+export function asAd(p: Plan, hook: string, offer: string, said: Said[] = []): Plan {
+  const talk = STYLES[p.style].talk, always = p.hookEnd >= p.length; if (p.style === "hands") { p.hook = hook; p.hookEnd = 3; } if (talk && !always && p.hook) p.hookEnd = Math.min(p.length, Math.max(p.hookEnd, 3));
+  const text = offerFor(offer), from = always || !p.hook ? 0 : p.hookEnd, mine = new Set(text.split(/\s+/).filter((t) => !weak(t)).map(bare).filter(Boolean)), score = (x: Said) => new Set(x.text.split(/\s+/).map(bare).filter((t) => mine.has(t))).size;
+  const best = said.filter((x) => x.s >= from).map((x) => ({ x, n: score(x) })).sort((a, b) => b.n - a.n || b.x.s - a.x.s)[0], s = f30(best && best.n >= Math.min(2, mine.size) && mine.size ? best.x.s : Math.max(from, p.length * 0.55, talk ? 0 : p.length - 3.4)), e = f30(Math.min(p.length, s + 3.4)), shows = !!text && e - s >= 1.2;
+  p.ad = { offer: text, s: shows ? s : 0, e: shows ? e : 0 }; if (!shows) return p;
+  const free = (q: { s: number; e: number }) => q.e <= s || q.s >= e; p.labels = p.labels.filter(free); p.flash = p.flash.filter(free); p.panels = p.panels.filter(free); for (const x of p.shots) if (!free(x)) x.label = null;
+  if (p.style === "beat") p.texts = p.texts.filter(free); p.hits = tidyHits([...p.hits, { t: s, kind: "pop" }], p.length); return p;
 }
 
 // ---------- the colours and signs of the brand ----------
