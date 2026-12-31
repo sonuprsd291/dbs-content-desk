@@ -1,3 +1,4 @@
+import { coreText } from "./core.ts";
 import { withBook } from "./learn.ts";
 import { aiOn, draftDay, explain } from "./ai.ts";
 import { closeRefs, folderFile, photosFor, readiness } from "./brand.ts";
@@ -76,7 +77,7 @@ export async function makeDay(p: any, key: string) {
     let d: { slides: string[]; caption: string; photoSlide: number } = { ...sayFor(x, p.language, product, askOf(p)), photoSlide: 2 }, madeBy = "rules", note = "";
     if (aiOn()) {
       try {
-        const ai = await draftDay(withBook(p), x.name, x.date, x.moment, product, closeRefs(p.id, `${product.name} ${product.worry} ${x.name}`, 4));
+        const ai = await draftDay(withBook(p), x.name, x.date, x.moment, product, closeRefs(p.id, `${product.name} ${product.worry} ${x.name}`, 4), coreText(["carousel", "days"]));
         const slides = ai.slides.map((s) => s.trim()).filter(Boolean).slice(0, 7);
         if (slides.length >= 3) { d = { slides, caption: ai.caption, photoSlide: Math.min(Math.max(1, ai.product_slide), slides.length - 1) }; madeBy = "ai"; }
       } catch (e) { note = `Made without Claude: ${explain(e)}`; }

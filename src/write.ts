@@ -1,4 +1,5 @@
 import { AD_COPY, AD_GATES, AD_LAYOUT, AD_STORY, CopyOut, adOf, adText } from "./ads.ts";
+import { coreText } from "./core.ts";
 import { PROOF } from "./perform.ts";
 import { z } from "zod";
 import { HONEST, about, ask, type Pic } from "./ai.ts";
@@ -28,7 +29,7 @@ export type Playbook = {
   edit: { rules: string[]; formats: string[] };
   look?: Look; lately?: { at: string; lines: string[] }[]; results?: number;
 };
-export type Learned = { instructions: string; look: Look; book: Playbook | null; lessons: string[]; skill: any; ref: any; near: any[]; results: string[]; pace?: string };
+export type Learned = { core?: string; instructions: string; look: Look; book: Playbook | null; lessons: string[]; skill: any; ref: any; near: any[]; results: string[]; pace?: string };
 export type Shot = { n: number; clip: string; time: string; size: string; angle: string; move: string; scene: string; action: string; comp: string; light: string; line: string; text: string; props: string; done?: boolean };
 export type Shots = { summary: string; shots: Shot[]; setups: { name: string; location: string; look: string; notes: string; shots: number[] }[]; props: string[]; wardrobe: string[]; kit: string[] };
 export type Viral = { gates: { name: string; max: number; score: number; fix: string }[]; by: string; at: string; total?: number; stale?: boolean };
@@ -53,6 +54,7 @@ export const factLine = (f: Facts | null) => (f ? `${f.length}s long, ${f.cuts.l
 export function lessonText(l: Learned, want: ("voice" | "viral" | "edit")[] = ["voice", "viral", "edit"]) {
   const b = l.book, list = (a: string[]) => a.map((x) => `- ${x}`).join("\n"), out: string[] = [];
   if (l.instructions) out.push(`<instructions_from_the_person>\nThese come before every other rule, whatever the references show.\n${l.instructions}\n</instructions_from_the_person>`);
+  if (l.core && want.includes("voice")) out.push(l.core);
   if (b) {
     out.push(`<playbook learned_from="the references">\n${b.summary}\n${b.parts.map((p) => `${p.name.toUpperCase()}\n${list(p.rules.map((r) => r.text))}`).join("\n")}\n</playbook>`);
     if (want.includes("voice")) out.push(`<how_it_should_sound>\n${b.voice.summary}\n${list(b.voice.rules)}\nPhrases that sound natural here:\n${list(b.voice.moves)}\nNever:\n${list(b.voice.avoid)}\n</how_it_should_sound>`);
@@ -186,7 +188,7 @@ export async function weekTopics(p: any, l: Learned, n: number, focus: string, s
 The references show how a Reel can be built. Never take a topic, a claim, a story or words from their titles. A topic that would fit any other business in this field is too general; make it one only this profile would post. Spread the topics over different worries and services.
 topic: one line in the profile's language that already contains the hook idea. why: which worry, question or service of the profile it answers, in one short sentence. Mix formats. Do not repeat or reword a topic that exists. Use only ids from the lists.
 ${HONEST}\n${DATA_NOTE}`;
-  const user = `${about(p)}\n${lessonText(l, ["viral"])}\n<formats>\n${skills.map((s) => `${s.id}: ${s.name}. ${s.use_when}`).join("\n")}\n</formats>\n<references>\n${refs.map((r) => `${r.id}: ${r.title} (${r.format})`).join("\n")}\n</references>\n<topics_that_exist>\n${already.join("\n") || "none"}\n</topics_that_exist>\nFocus this time: ${focus || "the audience's most common worry"}`;
+  const user = `${about(p)}\n${l.core ?? ""}\n${lessonText(l, ["viral"])}\n<formats>\n${skills.map((s) => `${s.id}: ${s.name}. ${s.use_when}`).join("\n")}\n</formats>\n<references>\n${refs.map((r) => `${r.id}: ${r.title} (${r.format})`).join("\n")}\n</references>\n<topics_that_exist>\n${already.join("\n") || "none"}\n</topics_that_exist>\nFocus this time: ${focus || "the audience's most common worry"}`;
   return (await ask("week", p.id, system, user, Topics)).reels.slice(0, n);
 }
 const ThoughtOut = z.object({ understood: z.string(), worry: z.string(), ask: z.string(), ways: z.array(z.object({ type: z.enum(["reel", "carousel", "picture", "story", "text", "video"]), topic: z.string(), opening: z.string(), why: z.string(), skill_id: z.number().nullable(), ref_id: z.number().nullable() })) });
@@ -200,7 +202,7 @@ ask: one short question, only when the answer would really change what is made. 
 ways: exactly 3 ways to make it that differ in angle, not only in wording. Keep the person's own idea at the centre of each. type: the kind of content that suits that angle; at least one is a reel. topic: one line in the profile's language that already contains the hook idea and is clear enough to write from without anything else. opening: the first line, or the first picture. why: what makes this angle work for this audience, in at most 15 words. skill_id and ref_id: for a reel, a format and a reference from the lists that show how to build it, or null. Never take a topic, a claim or words from a reference.
 understood, worry, ask and why are in simple English.
 ${HONEST}\n${DATA_NOTE}`;
-  const user = `${about(p)}\n${lessonText(l, ["viral"])}\n<formats>\n${skills.map((s) => `${s.id}: ${s.name}. ${s.use_when}`).join("\n")}\n</formats>\n<references>\n${refs.map((r) => `${r.id}: ${r.title} (${r.format})`).join("\n")}\n</references>\n<their_idea>\n${idea}\n</their_idea>${more ? `\n<they_added>\n${more}\n</they_added>` : ""}${before ? `\n<your_last_thoughts>\n${JSON.stringify(before)}\n</your_last_thoughts>\nThink again with what they added. Give new ways where the old ones no longer fit.` : ""}`;
+  const user = `${about(p)}\n${coreText(["carousel", "picture", "story", "reel", "days", "trends"])}\n${lessonText(l, ["viral"])}\n<formats>\n${skills.map((s) => `${s.id}: ${s.name}. ${s.use_when}`).join("\n")}\n</formats>\n<references>\n${refs.map((r) => `${r.id}: ${r.title} (${r.format})`).join("\n")}\n</references>\n<their_idea>\n${idea}\n</their_idea>${more ? `\n<they_added>\n${more}\n</they_added>` : ""}${before ? `\n<your_last_thoughts>\n${JSON.stringify(before)}\n</your_last_thoughts>\nThink again with what they added. Give new ways where the old ones no longer fit.` : ""}`;
   const x = await ask("think", p.id, system, user, ThoughtOut); return { ...x, ways: x.ways.slice(0, 3) };
 }
 const HooksOut = z.object({ hooks: z.array(z.object({ text: z.string(), pattern: z.string(), why: z.string(), ref_id: z.number().nullable() })) });

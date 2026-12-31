@@ -1,3 +1,4 @@
+import { coreText } from "./core.ts";
 import os from "node:os";
 import { TOOLS } from "./toolpath.ts";
 import { mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
@@ -283,7 +284,7 @@ export function learned(p: any, topic: string, skillId?: number | null, refId?: 
   const how = performOf(p.id), weak = (r: any) => (how.get(r.id)?.level === "weak" ? 1 : 0);
   const near = closeRefs(p.id, topic, 8, ad).filter((r: any) => r.id !== refId && r.verdict !== "skip" && r.study).sort((a: any, b: any) => weak(a) - weak(b)).slice(0, 4);
   if (ad && !main) main = near.shift() ?? null;
-  return { instructions: instructionsOf(p.id), look: lookOf(p, ad), book: playbookOf(p.id, ad), pace: ad ? adPace(p.id) : "", lessons: lessonsOf(p.id).map((x) => x.text), skill: skillId ? skillsOf(p.id).find((s) => s.id === skillId) ?? null : null, ref: main ? refFull(main) : null, near: near.slice(0, 3).map(refFull), results: ad ? adResults(p.id) : results(p.id).lines };
+  return { core: coreText("reel", ad, topic), instructions: instructionsOf(p.id), look: lookOf(p, ad), book: playbookOf(p.id, ad), pace: ad ? adPace(p.id) : "", lessons: lessonsOf(p.id).map((x) => x.text), skill: skillId ? skillsOf(p.id).find((s) => s.id === skillId) ?? null : null, ref: main ? refFull(main) : null, near: near.slice(0, 3).map(refFull), results: ad ? adResults(p.id) : results(p.id).lines };
 }
 export async function updatePlaybook(p: any, ad = false) {
   const refs = taught(p.id, ad).map(refFull);

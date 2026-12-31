@@ -16,6 +16,7 @@ import * as W from "./site.ts";
 import { BRAND, brandFile, brandOf, closeRefs, folder, folderFile, isBrandFile as isOwnFile, makeSample, readiness, saveBrand, saveRef, setFolder, thumb } from "./brand.ts";
 import * as media from "./media.ts";
 import { askDay, makeAhead, makeDay, planOf, productsOf, removeProduct, saveProduct, setDay } from "./plan.ts";
+import * as Core from "./core.ts";
 import * as L from "./learn.ts";
 import { PARTS as LOOK, colours, ideaOf, partsOf } from "./look.ts";
 import * as R from "./reels.ts";
@@ -137,7 +138,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
     hub: { on: H.hubOn(), linked: !!p.hub_id, look: H.lookOnly(), ...H.hubCalendar(p) }, weeks, themes: goodThemes(p.id), reels: await Promise.all(R.reelCards(p.id).map(async (x) => ({ ...x, found: lies(await found(x)) }))), skills: L.skillsOf(p.id), jobs: L.jobsOf(), backup: backupState(), results: L.results(p.id),
-    reel: reel ? { ...R.reelFull(reel), ...(reel.ad ? { gates: AD_GATES } : {}), found: await found(reel), style: V.styleFor(reel) } : null, styles: styleList(), ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), adBook: L.playbookOf(p.id, true), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), posters: Object.entries(POSTERS).filter(([k]) => k !== "people" || C.canDrawPeople(p)).map(([k, x]) => ({ k, name: x.name, rows: x.rows, own: !!x.own })), ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(), goals: AD_GOALS,
+    reel: reel ? { ...R.reelFull(reel), ...(reel.ad ? { gates: AD_GATES } : {}), found: await found(reel), style: V.styleFor(reel) } : null, styles: styleList(), ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), adBook: L.playbookOf(p.id, true), core: Core.coreState(), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), posters: Object.entries(POSTERS).filter(([k]) => k !== "people" || C.canDrawPeople(p)).map(([k, x]) => ({ k, name: x.name, rows: x.rows, own: !!x.own })), ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(), goals: AD_GOALS,
   };
 }
 /** What lies in the folder of a video the person shoots. */
@@ -514,14 +515,24 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       const month = "strftime('%Y-%m',u.created_at,'localtime')", now = `${month}=strftime('%Y-%m','now','localtime')`, sum = "COUNT(*) n, COALESCE(SUM(u.usd),0) usd";
       const usage = {
         month: one(`SELECT ${sum} FROM ai_usage u WHERE ${now}`), work: all(`SELECT u.purpose, ${sum} FROM ai_usage u WHERE ${now} GROUP BY u.purpose ORDER BY usd DESC`),
-        profiles: all(`SELECT COALESCE(p.name,'Deleted profile') name, ${sum} FROM ai_usage u LEFT JOIN profiles p ON p.id=u.profile_id WHERE ${now} GROUP BY u.profile_id ORDER BY usd DESC`),
+        profiles: all(`SELECT CASE WHEN u.profile_id IS NULL THEN 'Every client' ELSE COALESCE(p.name,'Deleted profile') END name, ${sum} FROM ai_usage u LEFT JOIN profiles p ON p.id=u.profile_id WHERE ${now} GROUP BY u.profile_id ORDER BY usd DESC`),
         months: all(`SELECT ${month} month, ${sum} FROM ai_usage u GROUP BY 1 ORDER BY 1 DESC LIMIT 12`),
         videos: all(`SELECT r.id, r.topic, json_extract(NULLIF(r.video,''),'$.hook') hook, p.name, ${sum} FROM ai_usage u JOIN reels r ON u.made_for='reel:' || r.id LEFT JOIN profiles p ON p.id=r.profile_id GROUP BY r.id ORDER BY r.id DESC LIMIT 100`),
-        last: all("SELECT u.purpose, u.input, u.output, u.usd, u.created_at || 'Z' at, COALESCE(p.name,'Deleted profile') name FROM ai_usage u LEFT JOIN profiles p ON p.id=u.profile_id ORDER BY u.id DESC LIMIT 50"),
+        last: all("SELECT u.purpose, u.input, u.output, u.usd, u.created_at || 'Z' at, CASE WHEN u.profile_id IS NULL THEN 'Every client' ELSE COALESCE(p.name,'Deleted profile') END name FROM ai_usage u LEFT JOIN profiles p ON p.id=u.profile_id ORDER BY u.id DESC LIMIT 50"),
       };
       return json(res, { locales: l, ai: aiOn(), models: aiOn() ? M.forSettings() : null, key: keyEnd(), voice: { use: currentService(), list: servicesFor("hinglish").map(({ id, name, key }) => ({ id, name, key })) }, usage, share: setting("share") === "on" });
     }
     throw new Bad("Not found.", 404);
+  }
+  if (what === "core") {
+    const b = await body(req), go = (page = "") => L.job("core", page ? "Reading the page" : "Reading what is new", () => Core.refresh(L.step("core"), page));
+    return json(res, await plain(() => {
+      if (b.every !== undefined) Core.setEvery(Number(b.every));
+      else if (b.rule) Core.setRule(str(b.rule, 40), str(b.set, 10));
+      else if (b.now || /^https?:\/\/\S+$/i.test(str(b.teach, 2000))) { if (!aiOn()) throw new Bad("This needs Claude. Turn it on in Settings."); if (L.busy("core")) throw new Bad("It is still reading. Try again in a minute."); go(b.now ? "" : W.address(str(b.teach, 2000)).href); }
+      else Core.teach(str(b.teach, 2000), str(b.kind, 20) || "all");
+      return { ok: true };
+    }));
   }
   if (what === "upload") return json(res, await upload(req, url, need("profiles", Number(url.searchParams.get("profile"))).id));
   if (what === "clip") return json(res, await clipUpload(req, url));
@@ -754,7 +765,7 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
     if (url.pathname === "/look/gsap.js") return await sendFile(req, res, V.previewFile("gsap.js"));
     const lk = /^\/look\/(\d+)\/(font|[0-3])$/.exec(url.pathname);
     if (lk) { const p = need("profiles", Number(lk[1])); if (lk[2] === "font") return await sendFile(req, res, V.previewFile("font", p)); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); return void res.end(V.preview(p, Number(lk[2]))); }
-    if (["/app.js", "/ads.js", "/brand.js", "/plan.js", "/calendar.js", "/checks.js", "/desk.js", "/archive.js", "/learn.js", "/looks.js", "/posts.js", "/reels.js", "/start.js", "/styles.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
+    if (["/app.js", "/core.js", "/ads.js", "/brand.js", "/plan.js", "/calendar.js", "/checks.js", "/desk.js", "/archive.js", "/learn.js", "/looks.js", "/posts.js", "/reels.js", "/start.js", "/styles.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
     const lf = /^\/lookfilm\/(\d{1,9})\.(mp4|jpg)$/.exec(url.pathname); if (lf) { need("looks", Number(lf[1])); return await sendFile(req, res, K.lookFile(Number(lf[1]), lf[2] as "mp4" | "jpg")); }
     if (/^\/styles\/[a-z]+\.(mp4|jpg)$/.test(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname)); // the small films of the editing styles
     if (/^\/worlds\/[a-z]+\d\.jpg$/.test(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname)); // the pictures of the worlds
@@ -819,5 +830,9 @@ const pick = () => void L.pickUp().catch((e) => console.error("references", e)).
 const copyAll = () => { const b = backupState(); if (b.folder && due(b.last, new Date()) && !Object.values(L.jobsOf()).some((j) => j.busy)) L.job("backup", "Making the backup", () => backUp()); };
 setTimeout(copyAll, 60_000).unref();
 setInterval(copyAll, 15 * 60_000).unref();
+// The rules every client shares: when a month has passed, the app reads what is new.
+const fresh = () => { if (!L.busy("core") && Core.isDue()) L.job("core", "Reading what is new", () => Core.refresh(L.step("core"))); };
+setTimeout(fresh, 90_000).unref();
+setInterval(fresh, 3600_000).unref();
 setTimeout(pick, 5000).unref();
 setInterval(pick, 60_000).unref();

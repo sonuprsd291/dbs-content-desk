@@ -1,3 +1,4 @@
+import { coreText } from "./core.ts";
 import { withBook } from "./learn.ts";
 import { randomBytes } from "node:crypto";
 import { rm } from "node:fs/promises";
@@ -146,7 +147,7 @@ async function processAnswer(a: any) {
     let madeBy = "rules", note = "", d = plainDrafts(p, title, a.kind, lines);
     if (aiOn()) {
       try {
-        const ai = await draftPosts(withBook(p), question, a.kind, lines, m.duration, closeRefs(p.id, `${question} ${lines.map((l) => l.text).join(" ")}`, 4));
+        const ai = await draftPosts(withBook(p), question, a.kind, lines, m.duration, closeRefs(p.id, `${question} ${lines.map((l) => l.text).join(" ")}`, 4), coreText(["reel", "carousel"], false, question));
         const n = lines.length;
         for (const f of ai.fixes) if (lines[f.line] && f.text.trim()) lines[f.line].text = f.text.trim();
         const ok = ai.reels.filter((r) => (n ? r.from >= 0 && r.to < n && r.from <= r.to : true));

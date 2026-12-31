@@ -1,9 +1,10 @@
 import { awayRow } from "./archive.js";
+import { coreView } from "./core.js";
 import { act, call, h, icon, kindTag, send, tabline, toast, working, pickFolder, pathLine } from "./common.js";
 const num = (n) => (n == null ? "" : n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}K` : String(n));
 /** Ads and organic content learn apart: each has its own references, folder and playbook. */
 const forAds = (c) => c.route[1] === "ads", side = (c, ad) => c.s.refs.filter((r) => r.ad === ad);
-const tabs = (c) => tabline("Learn", [["learn", "References", c.s.refs.length], ["book", "Playbook"], ["book/style", "Video style"]], c.route[1] === "style" ? "book/style" : c.route[0], (k) => c.go(forAds(c) && k !== "book/style" ? `${k}/ads` : k));
+const tabs = (c) => tabline("Learn", [["learn", "References", c.s.refs.length], ["book", "Playbook"], ["book/style", "Video style"], ["book/core", "For every client"]], ["style", "core"].includes(c.route[1]) ? `book/${c.route[1]}` : c.route[0], (k) => c.go(forAds(c) && !k.includes("/") ? `${k}/ads` : k));
 const sides = (c) => h("div", { className: "seg sides", role: "radiogroup", ariaLabel: "Learn for" }, [[false, "Organic"], [true, "Ads"]].map(([k, t]) => h("label", null, h("input", { type: "radio", name: "side", checked: forAds(c) === k, onchange: () => c.go(k ? `${c.route[0]}/ads` : c.route[0]) }), h("span", null, t))));
 const list = (a) => h("ul", { className: "list" }, a.map((x) => h("li", null, x)));
 const cover = (r) => (r.pic ? h("img", { src: `/ref/${r.id}/cover`, alt: "", loading: "lazy" }) : h("span", { className: "nopic" }, icon("clip")));
@@ -12,7 +13,7 @@ const DID = { strong: "Strong", usual: "Usual", weak: "Weak", early: "Too new to
 
 export function learnView(c) {
   if (c.route[1] === "ref") return refView(c);
-  if (c.route[0] === "book") return [h("h1", null, "Learn"), tabs(c), ...(c.route[1] === "style" ? styleView(c) : [sides(c), ...bookView(c)])];
+  if (c.route[0] === "book") return [h("h1", null, "Learn"), tabs(c), ...(c.route[1] === "core" ? coreView(c) : c.route[1] === "style" ? styleView(c) : [sides(c), ...bookView(c)])];
   return [h("h1", null, "Learn"), tabs(c), sides(c), ...refsView(c)];
 }
 

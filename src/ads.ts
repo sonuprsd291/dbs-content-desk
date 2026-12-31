@@ -63,8 +63,8 @@ texts: exactly 3 main texts for above the ad, each from another side. The first 
 headlines: exactly 3, at most 40 letters each, each naming the offer or its result. description: at most 30 letters.`;
 export const AD_COPY = COPY;
 export const AD_HOW: Record<string, string> = {
-  picture: `one picture ad. slides: exactly 1, the words on the picture, at most 10 words: the problem or the result this person wants, not the company.`,
-  carousel: `one carousel ad. slides: 3 to 6 cards. Card 1 stops the person with their problem, at most 9 words. Then one card for each reason or step, at most 16 words. The last card is the offer and the ask.`,
+  picture: `one picture ad. slides: exactly 1, the words on the picture: the problem or the result this person wants, not the company.`,
+  carousel: `one carousel ad. slides: the cards. Card 1 stops the person with their problem. Then one card for each reason or step. The last card is the offer and the ask.`,
 };
 export const AD_RULES = RULES;
 export const CopyOut = { openings: z.array(z.object({ screen: z.string(), line: z.string(), why: z.string() })), texts: z.array(z.string()), headlines: z.array(z.string()), description: z.string() };
