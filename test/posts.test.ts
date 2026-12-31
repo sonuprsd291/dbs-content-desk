@@ -45,3 +45,8 @@ test("a carousel goes through its steps, with a photo and a clip from the folder
   } finally { srv.kill(); }
   patch("posts", id, { status: "dropped" });
 });
+test("an empty photo folder does not stop a post, a missing one does", async () => {
+  const { readiness } = await import("../src/brand.ts"), empty = path.join(data, "empty"); mkdirSync(empty);
+  const ok = async (folder: string) => (await readiness({ id: 99, folder, asks: "", audience: "", pains: "", niche: "", logo: "", nologo: 1, look: "bold", refs_folder: "" })).steps.find((x) => x.key === "folder")!.ok;
+  assert.equal(await ok(empty), true); assert.equal(await ok(""), false); assert.equal(await ok(path.join(data, "gone")), false);
+});
