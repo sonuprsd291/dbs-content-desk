@@ -17,7 +17,8 @@ import { addReel, storedIdeas, weekPicks } from "./reels.ts";
 import { newestFile } from "./video.ts";
 import { mediaFor } from "./eyes.ts";
 import { BLENDER } from "./film.ts";
-import { POSTERS, PieceOut, fixPieces, hasPeople, lastStyles, pieceWords, piecesOf, plainPieces, posterText, restyle, type Piece } from "./posters.ts";
+import { castOfBrand } from "./cast.ts";
+import { POSTERS, PieceOut, fixPieces, folkText, hasPeople, lastStyles, pieceWords, piecesOf, plainPieces, posterText, restyle, type Piece } from "./posters.ts";
 
 for (const [table, cols] of Object.entries({ posts: ["topic", "body", "hub_sent", "at_time", "hub_request", "design", "step"], reels: ["hub_sent", "at_time", "hub_request"], profiles: ["hub_id"] })) {
   const have = new Set(all<{ name: string }>(`PRAGMA table_info(${table})`).map((x) => x.name));
@@ -44,7 +45,7 @@ export const spoken = (body: string) => body.replace(/^\s*(PART|FRAME)\s*\d+\b/g
 /** One planned topic becomes a finished draft that waits in Check. With `how` it changes the draft that is there. */
 export async function writePost(id: number, how = "") {
   const post = one("SELECT * FROM posts WHERE id=?", id), p = one("SELECT * FROM profiles WHERE id=?", post.profile_id), t = TYPES[post.type], topic = post.topic || post.title, ad = adOf(post), people = canDrawPeople(p), was = piecesOf(post);
-  let d: z.infer<typeof Draft> & { design?: unknown }, copy: any = null; const drawn = t.drawn ? `\n${posterText(post.type, lastStyles(p.id, id), people)}\n` : "", before = t.drawn && was.length ? { design: was } : {};
+  let d: z.infer<typeof Draft> & { design?: unknown }, copy: any = null; const drawn = t.drawn ? `\n${posterText(post.type, lastStyles(p.id, id), people, folkText(castOfBrand(p)))}\n` : "", before = t.drawn && was.length ? { design: was } : {};
   if (aiOn() && ad) {
     const system = `You write ${AD_HOW[post.type]}
 title: what the ad is about, at most 9 words.${drawn}

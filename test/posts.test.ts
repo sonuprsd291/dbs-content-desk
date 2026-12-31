@@ -50,3 +50,7 @@ test("an empty photo folder does not stop a post, a missing one does", async () 
   const ok = async (folder: string) => (await readiness({ id: 99, folder, asks: "", audience: "", pains: "", niche: "", logo: "", nologo: 1, look: "bold", refs_folder: "" })).steps.find((x) => x.key === "folder")!.ok;
   assert.equal(await ok(empty), true); assert.equal(await ok(""), false); assert.equal(await ok(path.join(data, "gone")), false);
 });
+test("the words know who is drawn on the slides", () => {
+  const cast: any = { people: [{ part: "customer", woman: true }, { part: "brand", woman: false }] }, folk = P.folkText(cast);
+  assert.match(folk, /customer drawn there is a woman/); assert.match(folk, /brand drawn there is a man/); assert.equal(P.folkText({ ...cast, off: true }), ""); assert.ok(P.posterText("carousel", [], true, folk).includes("she and her")); assert.ok(!P.posterText("carousel", [], false, folk).includes("she and her"));
+});
