@@ -366,6 +366,8 @@ const held = gsap.timeline({ paused: true });
 held.fromTo(tl,{time:0},{time:1.05,duration:1.05,ease:"none"},0);
 held.to(tl,{time:1.2,duration:.3,ease:"power1.out"},1.05);
 held.set({},{},${END});`;
+/** Three.js with our own 3D objects, in one file. */
+const DESK3D = path.join(ROOT, "public/three/desk3d.min.js");
 /** One scene file. Styles and scripts live inside the template, as HyperFrames wants. */
 const file = (id: string, l: Look, c: ReturnType<typeof colours>, part: Part, more = "") => `<template>
 <style>#root{position:absolute;inset:0;font-family:"Brand","Hindi",sans-serif;font-weight:700}
@@ -557,7 +559,7 @@ function rootPage(b: Brand, L: ReturnType<typeof layout>, l: Look, all: number, 
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=${W}, height=${H}" />
-<script src="assets/gsap.min.js"></script>
+<script src="assets/gsap.min.js"></script>${l.motion?.objects === "solid" ? `\n<script src="assets/desk3d.min.js"></script>` : ""}
 <style>
 @font-face{font-family:"Brand";src:url("assets/fonts/brand${path.extname(b.font) || ".ttf"}");font-weight:200 900}
 @font-face{font-family:"Hindi";src:local("Kohinoor Devanagari Bold"),local("KohinoorDevanagari-Bold")}
@@ -608,7 +610,7 @@ async function build(id: number, v: Video, b: Brand, l: Look, say: Say = () => {
   if (L.length < 1) throw new Error("Nothing is left in this video. Turn at least one line back on.");
   await rm(project, { recursive: true, force: true });
   await mkdir(path.join(assets, "fonts"), { recursive: true }); await mkdir(path.join(project, "compositions"));
-  await copyFile(path.join(HF, "dist/vendor/npm/gsap@3.15.0/dist/gsap.min.js"), path.join(assets, "gsap.min.js"));
+  await copyFile(path.join(HF, "dist/vendor/npm/gsap@3.15.0/dist/gsap.min.js"), path.join(assets, "gsap.min.js")); if (l.motion?.objects === "solid") await copyFile(DESK3D, path.join(assets, "desk3d.min.js"));
   await copyFile(b.font || path.join(ROOT, "public/fonts/PlusJakartaSans.ttf"), path.join(assets, `fonts/brand${path.extname(b.font) || ".ttf"}`));
   // Both logos go along: the style decides whether the last scene is light or dark.
   const first = b.logo ?? b.logoDark, ext = first ? path.extname(first.f) : "", logo = first && existsSync(first.f) ? `assets/logo${ext}` : "";
@@ -857,7 +859,7 @@ export async function lookPreview(p: any, lookId: number, say: Say = () => {}) {
     const v: Video = { ...structuredClone(EMPTY), clips: [{ id: 1, name: "", file: "quiet.mp4", ready: true, length: SHOW, voice: { name: "", text: "" }, lines: lines.map((t, i) => { const w = t.split(" "), s = times[i], e = times[i + 1]; return { s, e, text: t, words: w.map((y, k) => ({ t: y, s: n3(s + (k / w.length) * 0.7), e: n3(s + ((k + 1) / w.length) * 0.7) })) }; }) }], items: lines.map((t, i): Item => ({ id: `1-${i}`, text: t, key: "", zoom: "none", cover: null })), hook: lines[0], hookUntil: "1-0", ask: "",
       scenes: ([{ kind: "phrase", rows: inRows(worry).map((y, i, a) => [y, i === a.length - 1 ? "key" : "none"]) }, photos[pic ?? ""] && !scr ? { kind: "photo", pic, title: own ? "Your own photo" : x.recipe.photo === "framed" ? "Photos in a frame" : "Photos cut out", rows: [] } : scr ? R.screen === "phone" ? { kind: "chat", title: "One message away", rows: [[worry, "none"], ["We can fix that", "key", "me"]] } : { kind: "search", title: "Easy to find", rows: [[b.name, "none"], ...(list.length ? list.map((y) => y.t) : ["Your website", "Your work"]).slice(0, 2).map((t, i) => [t, i ? "none" : "key"])] } : { kind: "compare", rows: [["Problem", "bad"], ["Answer", "good"]] }, { kind: "cards", ...(R.mark === "slant" || R.mark === "serif" ? { title: "What we do" } : {}), rows: list.length > 1 ? list.map((y, i) => [y.t, ["key", "none", "good"][i]]) : [["Idea", "key"], ["Style", "none"], ["Video", "good"]] }] as any[]).map((y, i): Scene => ({ from: `1-${i + 1}`, to: `1-${i + 1}`, title: "", art: "", turn: false, full: true, person: "hidden", mood: ["problem", "neutral", "answer"][i], ...y, rows: y.rows.map(([text, mark, value]: string[], k: number) => ({ line: `1-${i + 1}`, text, value: value ?? "", mark, icon: i === 2 ? list.length > 1 ? list[k].icon : ["bulb", "star", "camera"][k] : i === 1 && y.kind === "compare" ? ["no", "yes"][k] : "none" })) })) };
     const L = layout(v); L.length = SHOW; const first = b.logo ?? b.logoDark, ext = first ? path.extname(first.f) : "", logo = first && existsSync(first.f) ? `assets/logo${ext}` : ""; if (logo) await copyFile(first!.f, path.join(project, logo)); if (logo && b.logoDark && existsSync(b.logoDark.f)) await copyFile(b.logoDark.f, path.join(project, `assets/logo-dark${ext}`));
-    await copyFile(path.join(HF, "dist/vendor/npm/gsap@3.15.0/dist/gsap.min.js"), path.join(assets, "gsap.min.js")); await copyFile(b.font || path.join(ROOT, "public/fonts/PlusJakartaSans.ttf"), path.join(assets, `fonts/brand${path.extname(b.font) || ".ttf"}`));
+    await copyFile(path.join(HF, "dist/vendor/npm/gsap@3.15.0/dist/gsap.min.js"), path.join(assets, "gsap.min.js")); if (l.motion?.objects === "solid") await copyFile(DESK3D, path.join(assets, "desk3d.min.js")); await copyFile(b.font || path.join(ROOT, "public/fonts/PlusJakartaSans.ttf"), path.join(assets, `fonts/brand${path.extname(b.font) || ".ttf"}`));
     const made = pages(v, b, L, logo, l, photos); await ff("-f", "lavfi", "-i", `color=c=black:s=${W}x${H}:r=${FPS}:d=${SHOW}`, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", String(SHOW), "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", path.join(dir, "quiet.mp4"));
     L.pieces = [{ clip: v.clips[0], s: 0, e: SHOW }]; await cut(v, dir, assets, L, pickHits(made.hits, l.sound), [], { world: l.world ?? "toy", kind: l.kind ?? 0, seed: p.id, moods: made.moods ?? [] });
     // The closing card belongs to a whole video, so the preview ends before it.

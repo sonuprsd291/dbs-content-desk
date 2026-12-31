@@ -12,6 +12,7 @@
     "app": "zsh mac/build.sh",
     "release": "zsh mac/release.sh",
     "tools": "node src/tools.ts",
+    "three": "npm install --no-save three@0.188.0 && esbuild public/three/objects.js --bundle --minify --format=iife --global-name=Desk3D --target=chrome120 --legal-comments=inline --outfile=public/three/desk3d.min.js",
     "start": "node src/server.ts",
     "import:desk": "node src/import-desk.ts",
     "test": "node --test 'test/*.test.ts'",

@@ -31,6 +31,7 @@ Settings has a model for each job; every job starts on Claude Opus 5.6, except c
 | `src/backup.ts` | Copies all work to a folder every night |
 | `src/world.ts`, `src/skins.ts`, `src/studio.ts` | The world of each brand, and what its letters, cards, grounds, cuts and ending look like |
 | `src/cast.ts`, `src/film.ts` | The 3D characters of each brand, and filming them |
+| `public/three/` | 3D objects for motion graphics, drawn by Three.js and moved by GSAP (`npm run three` builds them) |
 | `characters/` | The people, places, things, light and movement of the toy studio, drawn by Blender |
 | `src/sound.ts` | The tune and the small sounds of each world, made by the app itself |
 | `src/words.ts` | When every word of a voice is spoken, for captions and lips |

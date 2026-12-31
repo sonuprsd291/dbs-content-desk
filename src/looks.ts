@@ -28,7 +28,7 @@ export const LOOKS = path.join(DATA, "looks");
 export const lookFile = (id: number, kind: "mp4" | "jpg") => path.join(LOOKS, `${id}.${kind}`);
 /** Shown in the previews of a business that has no photos in its folder yet. Never used in a real video. */
 export const lookPhoto = (pid: number) => path.join(LOOKS, `sample-${pid}.jpg`);
-const parse = (x: any): { id: number; name: string; idea: string; recipe: Recipe; refs: number[]; ad: boolean; by: string; made: string; shared: string } => ({ ...x, ad: !!x.ad, recipe: fixRecipe(JSON.parse(x.recipe), x.profile_id), refs: JSON.parse(x.refs) });
+const parse = (x: any): { id: number; name: string; idea: string; recipe: Recipe; refs: number[]; ad: boolean; by: string; made: string; shared: string } => ({ ...x, ad: !!x.ad, recipe: x.by === "house" ? fixRecipe(HOUSE.recipe, x.profile_id) : fixRecipe(JSON.parse(x.recipe), x.profile_id), refs: JSON.parse(x.refs) });
 export const looksOf = (pid: number) => all("SELECT * FROM looks WHERE profile_id=? ORDER BY by!='house', by!='start', id", pid).map(parse);
 const elsewhere = (pid: number) => all("SELECT * FROM looks WHERE profile_id!=? ORDER BY id DESC LIMIT 60", pid).map((x) => parse(x).recipe);
 /** Every business has the house look, in its own colours, letters and logo. Once it is deleted it stays away. */

@@ -75,6 +75,8 @@ export type Skin = {
   slant?: boolean;
   /** Those words are a thin serif, in the ink of the scene. */
   quote?: boolean;
+  /** Icons are 3D objects in these colours: body, second colour, light and dark. */
+  solid?: (f: Floor, b: Brand) => { a: string; b: string; w: string; k: string };
   /** Captions follow the voice word by word. */
   caption?: "spoken" | "pill";
   /** Shows how far the story is. */

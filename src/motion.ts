@@ -31,6 +31,7 @@ export const CHOICES = {
   guide: { none: "nothing shows how far the story is", line: "a thin line under the captions fills up until the end", steps: "a row of stops under the captions, and a marker that moves on with every scene", trail: "a line runs across the whole picture above the captions, and the story moves along it past one round stop" },
   screen: { none: "messages, lists and searches stand free", phone: "messages, lists and searches happen on the screen of a phone", window: "messages, lists and searches happen in a browser window" },
   icons: { one: "icons in the brand's colours only", full: "colourful icons" },
+  objects: { flat: "icons are flat drawings", solid: "icons are real 3D objects in the colours of the brand, and one large object stands under big words" },
   sound: { none: "no effects", few: "effects on big moments", each: "effects on everything that moves" },
 } as const;
 type C = typeof CHOICES;
@@ -40,7 +41,7 @@ const KEYS = Object.keys(CHOICES) as (keyof C)[];
 /** These belong to the brand, not to a look: every look of a business has the same letters, and icons in its colours. */
 const BRANDS: (keyof C)[] = ["letters", "icons"], FREE = KEYS.filter((k) => !BRANDS.includes(k));
 /** These came later. A look that was made before them stays as it was. */
-const LATER: (keyof C)[] = ["caption", "guide", "screen"];
+const LATER: (keyof C)[] = ["caption", "guide", "screen", "objects"];
 const opts = <K extends keyof C>(k: K) => Object.keys(CHOICES[k]) as Pick_[K][];
 /** The shape of one look, for Claude. */
 export const RecipeOut = z.object({ ...(Object.fromEntries(FREE.map((k) => [k, z.enum(opts(k) as [string, ...string[]])])) as unknown as Record<keyof C, z.ZodType<string>>), change: z.number() });
@@ -49,10 +50,10 @@ export const choiceText = () => FREE.map((k) => `${k}: ${Object.entries(CHOICES[
 /** The mix a brand starts with. The number of the brand decides, and no two brands that follow each other share much. */
 export function startRecipe(n: number): Recipe {
   const at = <K extends keyof C>(k: K, stride: number, from = 0): Pick_[K] => { const o = opts(k); return o[(((n * stride + from) % o.length) + o.length) % o.length]; };
-  return { tone: at("tone", 1, -1), surface: at("surface", 1), frame: at("frame", 1, -1), stand: at("stand", 1, -1), letters: at("letters", 3, -3), weight: at("weight", 1, -1), spacing: at("spacing", 1, -1), size: at("size", 1), align: at("align", 1, 1), mark: at("mark", 1, -1), words: at("words", 1, -1), things: at("things", 2, -2), join: at("join", 3, -2), feel: at("feel", 1), cards: at("cards", 2, -2), layout: at("layout", 1, 2), corner: at("corner", 1), extra: at("extra", 1, 0), photo: at("photo", 1), wrong: at("wrong", 1), top: at("top", 1, 1), caption: at("caption", 1), guide: at("guide", 2), screen: at("screen", 1, 1), icons: "one", sound: "few", change: 2.2 };
+  return { tone: at("tone", 1, -1), surface: at("surface", 1), frame: at("frame", 1, -1), stand: at("stand", 1, -1), letters: at("letters", 3, -3), weight: at("weight", 1, -1), spacing: at("spacing", 1, -1), size: at("size", 1), align: at("align", 1, 1), mark: at("mark", 1, -1), words: at("words", 1, -1), things: at("things", 2, -2), join: at("join", 3, -2), feel: at("feel", 1), cards: at("cards", 2, -2), layout: at("layout", 1, 2), corner: at("corner", 1), extra: at("extra", 1, 0), photo: at("photo", 1), wrong: at("wrong", 1), top: at("top", 1, 1), caption: at("caption", 1), guide: at("guide", 2), screen: at("screen", 1, 1), icons: "one", objects: "solid", sound: "few", change: 2.2 };
 }
 /** The look every brand has: a bold headline with a thin slanted serif line under it, night and day scenes, white cards, and one line the story runs along. It takes the colours, letters and logo of the brand. */
-export const HOUSE: { name: string; idea: string; recipe: Recipe } = { name: "Story line", idea: "A bold line and a fine slanted one, night for the problem and day for the answer, and a line that carries the story on.", recipe: { tone: "mixed", surface: "mist", frame: "full", stand: "top", letters: "brand", weight: "bold", spacing: "tight", size: "big", align: "centre", mark: "serif", words: "rise", things: "rise", join: "push", feel: "quick", cards: "plain", layout: "panel", corner: "soft", extra: "none", photo: "cut", wrong: "strike", top: "none", caption: "spoken", guide: "trail", screen: "phone", icons: "one", sound: "few", change: 1.8 } };
+export const HOUSE: { name: string; idea: string; recipe: Recipe } = { name: "Story line", idea: "A bold line and a fine slanted one, night for the problem and day for the answer, and a line that carries the story on.", recipe: { tone: "mixed", surface: "mist", frame: "full", stand: "top", letters: "brand", weight: "bold", spacing: "tight", size: "big", align: "centre", mark: "serif", words: "rise", things: "rise", join: "push", feel: "quick", cards: "plain", layout: "panel", corner: "soft", extra: "none", photo: "cut", wrong: "strike", top: "none", caption: "spoken", guide: "trail", screen: "phone", icons: "one", objects: "solid", sound: "few", change: 1.8 } };
 /** Fills holes and keeps everything inside what can be drawn. */
 export function fixRecipe(x: any, n = 1): Recipe {
   const d = startRecipe(n), out: any = {}; for (const k of KEYS) out[k] = (opts(k) as string[]).includes(x?.[k]) && !BRANDS.includes(k) ? x[k] : x && LATER.includes(k) ? opts(k)[0] : d[k]; out.icons = "one";
@@ -164,7 +165,8 @@ export function motion(l: Look): Skin {
     face: (html) => html, edge: () => "",
     frame: r.frame, stand: r.stand, edge2: (f, b) => (contrast(main(b), f.bg) > 1.35 ? main(b) : f.dark ? mix(main(b), W, 0.82) : darkOf(b)),
     strike: r.wrong === "strike" ? (b) => main(b) : undefined, topLogo: r.top === "logo",
-    slant: r.mark === "slant" || r.mark === "serif", quote: r.mark === "serif", caption: r.caption === "plain" ? undefined : r.caption, guide: r.guide === "none" ? undefined : r.guide, screen: r.screen === "none" ? undefined : r.screen,
+    slant: r.mark === "slant" || r.mark === "serif", quote: r.mark === "serif",
+    solid: r.objects === "solid" ? (f, b) => { const m = main(b), clear = contrast(m, f.bg) > 1.5; return clear ? { a: m, b: beside(b), w: W, k: NIGHT } : { a: W, b: beside(b), w: mix(m, W, 0.72), k: mix(m, NIGHT, 0.5) }; } : undefined, caption: r.caption === "plain" ? undefined : r.caption, guide: r.guide === "none" ? undefined : r.guide, screen: r.screen === "none" ? undefined : r.screen,
     photo: { cut: r.photo !== "framed", stand: r.photo === "stand", css: r.photo === "mono" || r.photo === "stand" ? "filter:grayscale(1) contrast(1.18)" : "", behind: (id, f, b, js, len) => {
       if (r.photo === "framed") return ""; const m = main(b), c = contrast(m, f.bg) > 1.5 ? (r.photo === "mono" ? m : mix(f.bg, m, 0.3)) : mix(f.bg, f.ink, 0.16);
       js.push(tween(`#${id}-bh`, "scale:0", "scale:1", d * 1.2, r.feel === "bouncy" ? "back.out(1.5)" : "power3.out", 0.02), tween(`#${id}-bh`, "rotation:0", `rotation:${r.corner === "sharp" ? 3 : 8}`, len, "none", 0)); return `<div id="${id}-bh" style="position:absolute;left:50%;top:54%;width:680px;height:680px;margin:-340px 0 0 -340px;background:${c};border-radius:${{ sharp: "0", soft: "80px", round: "50%" }[r.corner]}"></div>`; } },
