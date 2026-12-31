@@ -107,3 +107,6 @@ export function strangeNumbers(post: string, known: string): string[] {
 
 /** A part only the person can fill in: "[ADD: …]", also when it stands in the middle of a bracket. */
 export const BLANK = /\[[Aa][Dd][Dd]\b|\bADD:/;
+const PICTURES = /^(?:(?:a|an|the|your|own|real|some|short|clear|new|good|one|two|three|\d+|phone|product|shop|team|customer|before|after|and|or|\/)\s+)*(?:screen[ -]?recordings?|screen[ -]?shots?|photos?|photographs?|pictures?|images?|clips?|footage|videos?|logos?)(?=\s*(?:$|[,.;:(]|(?:of|from|with|showing|that|where|and|or|in|for|to|on)\b))/i;
+/** A picture or a recording cannot be typed into a box, so it never holds a script up. It stays in the script as a tip. A missing fact stays a blank. */
+export const freePictures = (script: string) => script.split("\n").map((l) => (/["“”]/.test(l) ? l : l.replace(/\[ADD:\s*([^\]]+)\]/gi, (all, x: string) => (PICTURES.test(x.trim()) ? `Good to have: ${x.trim().replace(/[.\s]+$/, "")}.` : all)))).join("\n");

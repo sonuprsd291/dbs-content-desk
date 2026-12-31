@@ -1,4 +1,5 @@
 // The characters of a brand: its own people or living things, in its own material, kept the same in every video.
+import type { Art } from "./looks3.ts";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
@@ -23,7 +24,7 @@ export const FULL = 8;
 const Person = z.object({ name: z.string(), role: z.string(), part: e("brand", "owner", "trouble", "customer", "helper"), plays: z.array(z.string()), woman: z.boolean(), place: e("shop", "office", "home", "street", "workshop"), wall: z.string(), body: e("person", ...BODIES), skin: z.string(), hair: e(...HAIR), hairColor: z.string(), hatColor: z.string(), beard: e("none", "moustache", "beard", "both"), glasses: e("none", "round", "square"), wide: z.number(), tall: z.number(), square: z.number(), wear: e(...WEAR), top: z.string(), top2: z.string(), low: z.string(), extra: z.array(e(...EXTRA)) });
 const CastOut = z.object({ idea: z.string(), finish: e("soft", "clay", "toy", "felt", "wood"), eyes: e("gloss", "dots", "white", "button"), nose: e(...NOSES), goods: e(...GOODS), wood: z.string(), wood2: z.string(), people: z.array(Person) });
 export type Member = z.infer<typeof Person> & { /** What this one does in the story, when the script says so. */ job?: string };
-export type Cast = z.infer<typeof CastOut> & { /** The world it lives in, and which of its cuts. */ world: string; kind: number; by?: string; at?: string; off?: boolean };
+export type Cast = z.infer<typeof CastOut> & { /** The world it lives in, and which of its cuts. */ world: string; kind: number; by?: string; at?: string; off?: boolean; /** How the chosen 3D look films them. Never saved with the cast. */ art?: Art };
 
 if (!all("PRAGMA table_info(profiles)").some((x) => x.name === "characters")) db.exec("ALTER TABLE profiles ADD COLUMN characters TEXT NOT NULL DEFAULT ''");
 if (!all("PRAGMA table_info(profiles)").some((x) => x.name === "face")) db.exec("ALTER TABLE profiles ADD COLUMN face TEXT NOT NULL DEFAULT ''");
@@ -182,7 +183,7 @@ export function whoPlays(names: { name: string; woman: boolean }[], c: Cast, sai
   return out;
 }
 export const PICS = path.join(DATA, "cast");
-export const picName = (id: number, i: number, c: Cast) => `${id}-${i}-${Date.parse(c.at ?? "") || 0}.png`;
+export const picName = (id: number, i: number, c: Cast) => `${id}-${i}-${Date.parse(c.at ?? "") || 0}-w.png`;
 export const castForScreen = (p: any) => { const c = castOfBrand(p); return c && { idea: c.idea, off: !!c.off, by: c.by, finish: FINISH[c.finish], eyes: EYES[c.eyes], full: c.people.length >= FULL, people: c.people.map((m, i) => ({ ...m, does: PARTS[m.part], pic: existsSync(path.join(PICS, picName(p.id, i, c))) ? `/cast/${picName(p.id, i, c)}` : "" })) }; };
 /** The cast as a story writer needs it: who is there, and what each one is for. */
 export const castText = (p: any) => (castOfBrand(p)?.people ?? []).map((m) => `${m.name}${m.woman ? " (woman)" : ""}, ${m.part}: ${m.role}`).join("; ");

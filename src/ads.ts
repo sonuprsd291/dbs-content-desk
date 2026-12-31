@@ -44,7 +44,7 @@ Proof: ${ad.proof || "not given. Use proof from the profile, or show how it work
 const RULES = `This is a paid ad. It is shown to people who do not know this business and did not ask for it. Every second and every word costs money.
 - One person, one problem, one offer, one thing to do. The person sees in the first 2 seconds that this is about their situation.
 - Name the offer plainly: what they get, for whom, and what happens after they press the button.
-- Every claim needs proof that was given: a number, a case, a guarantee, how it is made. Use only prices, discounts, dates, results, reviews and guarantees that stand in the ad or the profile. When one is missing and needed, write [ADD: what is missing].
+- Every claim needs proof that was given: a number, a case, a guarantee, how it is made. Use only prices, discounts, dates, results, reviews and guarantees that stand in the ad or the profile. When one is missing and needed, write [ADD: what is missing]. Never use it for photos, clips or screen recordings.
 - Answer the biggest doubt that stops this person before the ask.
 - Meta refuses some ads. Never say or suggest that you know something personal about the viewer, like their health, money trouble, religion, age or body: write "For shop owners who...", not "Are you in debt?". No promised results, no before and after bodies, no invented hurry, no shouting, no capitals for whole words.`;
 export const AD_STORY = `${RULES}

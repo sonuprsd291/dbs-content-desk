@@ -1,4 +1,5 @@
 import { dropLooks } from "./looks.ts";
+import { dropLooks3 } from "./looks3.ts";
 import { PICS, castOfBrand, picName } from "./cast.ts";
 import { rm } from "node:fs/promises";
 import path from "node:path";
@@ -22,7 +23,7 @@ function free(kind: Kind, r: any) {
     if (busy(`${kind}:${r.id}`) || (kind === "post" && r.render === "working") || ["queued", "working"].includes(a?.status)) throw new Error(WAIT);
     return;
   }
-  if (["book", "adbook", "looks", "cast", "site"].some((k) => busy(`${k}:${r.id}`)) || busy(`hooks:${r.id}`) || busy(`ideas:${r.id}`) || all("SELECT id FROM thoughts WHERE profile_id=?", r.id).some((x) => busy(`think:${x.id}`)) || one("SELECT 1 FROM answers WHERE profile_id=? AND status IN ('queued','working')", r.id)) throw new Error(WAIT);
+  if (["book", "adbook", "looks", "looks3", "cast", "site"].some((k) => busy(`${k}:${r.id}`)) || busy(`hooks:${r.id}`) || busy(`ideas:${r.id}`) || all("SELECT id FROM thoughts WHERE profile_id=?", r.id).some((x) => busy(`think:${x.id}`)) || one("SELECT 1 FROM answers WHERE profile_id=? AND status IN ('queued','working')", r.id)) throw new Error(WAIT);
   for (const k of ["reel", "post", "ref"] as const) for (const x of all(`SELECT * FROM ${TABLE[k]} WHERE profile_id=?`, r.id)) free(k, x);
 }
 /** Everything is looked at first, so a list is archived whole or not at all. */
@@ -62,7 +63,7 @@ async function eraseProfile(p: any) {
   for (const a of all("SELECT * FROM answers WHERE profile_id=?", p.id)) await eraseAnswer(a);
   for (const v of [p.logo, p.logo_dark, p.font]) if (v) await drop(path.join(BRAND, path.basename(JSON.parse(v).f)));
   for (let i = 0; i < 10; i++) await drop(path.join(BRAND, `sample-${p.id}-${i}.png`));
-  await dropLooks(p.id); const cast = castOfBrand(p); if (cast) for (const i of cast.people.keys()) await drop(path.join(PICS, picName(p.id, i, cast)));
+  await dropLooks(p.id); await dropLooks3(p.id); const cast = castOfBrand(p); if (cast) for (const i of cast.people.keys()) await drop(path.join(PICS, picName(p.id, i, cast)));
   for (const t of ["answers", "questions", "plan", "products", "playbooks", "lessons", "skills", "hooks", "asks", "hidden", "ideas", "thoughts"]) run(`DELETE FROM ${t} WHERE profile_id=?`, p.id);
   run("DELETE FROM settings WHERE k LIKE ?", `noref:${p.id}:%`);
   for (const k of ["site:", "style:", "looks_read:", "looks_alone:", "looks_face:", "noworld:"]) run("DELETE FROM settings WHERE k=? OR k LIKE ?", k + p.id, `${k}${p.id}:%`);

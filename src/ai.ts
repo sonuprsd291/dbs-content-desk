@@ -105,7 +105,7 @@ export const liked = (refs: any[]) => refs.length ? `\n<references>\n${refs.map(
 
 export const HONEST = `Never generic. Every title, slide and question must name something that belongs to this niche and this audience: their product, their situation, their worry, their words. Test each line: if any other business could post it unchanged, rewrite it.
 The references are posts this person likes. Learn how they open and how they are built. Never copy their sentences or claims.
-Use only facts that are in the recording or the profile. Never make up a number, price, result, name or quote. If a post needs a fact that is missing, write [ADD: what is needed].
+Use only facts that are in the recording or the profile. Never make up a number, price, result, name or quote. If a post needs a fact that is missing, write [ADD: what is needed]. Use it only for a missing fact inside words that are spoken, shown or in the caption, never for photos, clips or screen recordings: those are described without a bracket.
 Write the way this person talks. Short, everyday words. No hype, no emoji lists, no em dashes.`;
 
 const Posts = z.object({

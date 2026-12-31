@@ -6,4 +6,6 @@ if __name__=="__main__":
     a=sys.argv[sys.argv.index("--")+1:]; L=json.load(open(a[0])); k,n=[int(v) for v in (a[1] if len(a)>1 else "0/1").split("/")]
     for i,j in enumerate(L["jobs"]):
         if j.get("part",i%n)!=k: continue
-        W=world(j); (stage.still(W,j,j["out"]) if "still" in j else stage.film(W,j,j["out"],L.get("w",720),L.get("h",1280))); print("DONE",i,flush=True)
+        W=world(j)
+        if j.get("art"): import art; W=art.Over(W,j["art"])
+        (stage.still(W,j,j["out"]) if "still" in j else stage.film(W,j,j["out"],L.get("w",720),L.get("h",1280))); print("DONE",i,flush=True)

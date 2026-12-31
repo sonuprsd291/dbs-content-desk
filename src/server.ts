@@ -20,6 +20,7 @@ import * as Core from "./core.ts";
 import * as L from "./learn.ts";
 import { PARTS as LOOK, colours, ideaOf, partsOf } from "./look.ts";
 import * as R from "./reels.ts";
+import * as T from "./looks3.ts";
 import { AD_TYPES, GOALS as AD_GOALS, adOf, cleanAd, hasBlank } from "./ads.ts";
 import { ICON_NAMES } from "./icons.ts";
 import { LOOKS, NO, POSTERS, fixPieces, keepLook, pieceWords, piecesOf } from "./posters.ts";
@@ -136,7 +137,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
   });
   const questions = all("SELECT * FROM questions WHERE profile_id=? AND status='open' ORDER BY source!='day', id", p.id), refs = L.refCards(p.id), reel = open.reel ? one("SELECT * FROM reels WHERE id=? AND profile_id=?", open.reel, p.id) : null, ref = open.ref ? one("SELECT * FROM refs WHERE id=? AND profile_id=? AND archived=''", open.ref, p.id) : null;
   return {
-    profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), cast: castForScreen(p), castChoices: { ...CHOICES, part: PARTS }, worlds: worldsForScreen(p), worldsGone: worldsGone(p), canFilm: canFilm(), face: faceOfBrand(p.id), draw: K.usualDraw(p.id), site: W.siteOf(p.id), looksAlone: K.alone(p.id), looks: (K.startLookOf(p.id), K.lookForScreen(p.id)), teach: { organic: K.teachers(p.id, false).length, ads: K.teachers(p.id, true).length }, profile: { ...p, characters: "", guide_text: "", guide: p.guide_text.length, done: F.placeOf(p, "done"), trouble: F.folderTrouble() }, questions, refs, brand: await readiness(p), shoot: await photoList(p), products: productsOf(p.id), plan: await planOf(p),
+    profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), cast: castForScreen(p), castChoices: { ...CHOICES, part: PARTS }, worlds: worldsForScreen(p), worldsGone: worldsGone(p), canFilm: canFilm(), face: faceOfBrand(p.id), draw: K.usualDraw(p.id), site: W.siteOf(p.id), looksAlone: K.alone(p.id), looks: (K.startLookOf(p.id), K.lookForScreen(p.id)), looks3: T.looks3ForScreen(p.id), teach: { organic: K.teachers(p.id, false).length, ads: K.teachers(p.id, true).length }, profile: { ...p, characters: "", guide_text: "", guide: p.guide_text.length, done: F.placeOf(p, "done"), trouble: F.folderTrouble() }, questions, refs, brand: await readiness(p), shoot: await photoList(p), products: productsOf(p.id), plan: await planOf(p),
     like: questions[0] ? closeRefs(p.id, questions[0].text, 1)[0] ?? null : null,
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map((x) => ({ ...parsePost(x), claims: Q.postClaims(p, x) })),
@@ -403,12 +404,26 @@ async function keepLooking(now = Date.now()) {
   if (Object.values(L.jobsOf()).some((j) => j.busy)) return;
   const old = all("SELECT * FROM profiles WHERE archived='' ORDER BY id").find((p) => K.oldPreviews(p)); // free, on this Mac
   if (old) { K.drawnNow(old); L.job(`looks:${old.id}`, "Your looks get your new branding", () => showLooks(old)(K.looksOf(old.id).map((x) => x.id))); return; }
+  // Pictures of the characters at their work, and the 3D looks, are drawn on this Mac too. One business at a time, and after a problem not again for a day.
+  const next = all("SELECT * FROM profiles WHERE archived='' ORDER BY id").find((p) => now - (triedLooks.get(`3:${p.id}`) ?? 0) > 24 * 3600_000 && (castUndrawn(p) || T.oldPreviews3(p)));
+  if (next) { triedLooks.set(`3:${next.id}`, now); L.job(`looks3:${next.id}`, "Filming your characters", async () => { await drawCast(next, brandOf(next)); if (T.oldPreviews3(next)) { T.startLooks3(next.id); await show3(next)(T.looks3Of(next.id).map((x) => x.id)); T.drawnNow3(next); } triedLooks.delete(`3:${next.id}`); }); return; }
   if (!aiOn()) return;
   for (const p of all("SELECT * FROM profiles WHERE archived='' ORDER BY id")) for (const ad of [false, true]) {
     const key = `${p.id}:${ad}`; if (now - (triedLooks.get(key) ?? 0) < 24 * 3600_000 || !K.looksDue(p.id, ad)) continue;
     if (!(await mustBeReady(p.id, true).then(() => true, () => false))) continue;
     triedLooks.set(key, now); startLooks(p, ad); return;
   }
+}
+const show3 = (p: any) => async (ids: number[]) => { for (const [i, id] of ids.entries()) { L.step(`looks3:${p.id}`)(ids.length > 1 ? `Filming the previews, ${i + 1} of ${ids.length}` : "Filming the preview"); await T.look3Preview(p, id); } };
+const look3In = (pid: number, id: any) => { const x = T.looks3Of(pid).find((y) => y.id === Number(id)); if (!x) throw new Bad("That look is not there any more.", 404); return x; };
+/** The 3D looks: all on this Mac, never with Claude. */
+async function editLooks3(p: any, b: any) {
+  const key = `looks3:${p.id}`; if (b.usual) { patch("profiles", p.id, { look3_id: look3In(p.id, b.usual).id }); return { ok: true }; }
+  if (L.busy(key)) throw new Bad("Looks are being filmed. Wait a moment.");
+  if (b.drop) { await plain(async () => T.dropLook3(p.id, look3In(p.id, b.drop).id)); return { ok: true }; }
+  if (!canFilm()) throw new Bad("3D characters need Blender. It is free, from blender.org."); if (!castOfBrand(p)) throw new Bad("Make your characters first. The previews show them.");
+  if (!b.more && !b.preview) throw new Bad("Unknown step."); const ids = b.more ? await plain(async () => T.moreLooks3(p)) : b.preview === "all" ? T.looks3Of(p.id).map((x) => x.id) : [look3In(p.id, b.preview).id];
+  L.job(key, "Filming the previews", async () => { await show3(p)(ids); if (b.preview === "all") T.drawnNow3(p); }); return { ok: true };
 }
 async function editLooks(p: any, b: any) {
   const key = `looks:${p.id}`; if (typeof b.alone === "boolean") { K.setAlone(p.id, b.alone); return { ok: true }; } if (b.usual) { patch("profiles", p.id, { look_id: lookIn(p.id, b.usual).id }); return { ok: true }; }
@@ -439,6 +454,11 @@ async function editVideo(r: any, b: any) {
     patch("reels", id, { look_id: look.id }); if (b.usual) patch("profiles", r.profile_id, { look_id: look.id });
     // The scenes are planned already, so only the drawing is made again. This costs no Claude credit.
     const v = V.videoOf(r), again = !!v?.at && !v.stale && v.lookId !== look.id; if (again) L.job(key, "Making the video in this look", then(() => V.finish(id, undefined, undefined, L.step(key)))); return { ok: true, making: again };
+  }
+  if (b.look3 !== undefined) {
+    if (r.stage === "posted") throw new Bad("This one is already posted."); if (K.drawOf(r) !== "people") throw new Bad("These looks are for 3D characters."); const was = T.chosenLook3(r).id, look = look3In(r.profile_id, b.look3);
+    patch("reels", id, { look3_id: look.id }); if (b.usual) patch("profiles", r.profile_id, { look3_id: look.id });
+    const v = V.videoOf(r), again = !!v?.at && !v.stale && was !== look.id; if (again) L.job(key, "Filming the video in this look", then(() => V.finish(id, undefined, undefined, L.step(key)))); return { ok: true, making: again };
   }
   if (b.dropMusic) { await V.dropMusic(id); R.settle(id); return { ok: true }; }
   if (typeof b.tune === "boolean") {
@@ -804,6 +824,7 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
     const lk = /^\/look\/(\d+)\/(font|[0-3])$/.exec(url.pathname);
     if (lk) { const p = need("profiles", Number(lk[1])); if (lk[2] === "font") return await sendFile(req, res, V.previewFile("font", p)); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); return void res.end(V.preview(p, Number(lk[2]))); }
     if (["/app.js", "/core.js", "/ads.js", "/brand.js", "/plan.js", "/calendar.js", "/checks.js", "/desk.js", "/archive.js", "/learn.js", "/looks.js", "/posts.js", "/reels.js", "/start.js", "/styles.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
+    const l3 = /^\/look3film\/(\d{1,9})\.(mp4|jpg)$/.exec(url.pathname); if (l3) { need("looks3", Number(l3[1])); return await sendFile(req, res, T.look3File(Number(l3[1]), l3[2] as "mp4" | "jpg")); }
     const lf = /^\/lookfilm\/(\d{1,9})\.(mp4|jpg)$/.exec(url.pathname); if (lf) { need("looks", Number(lf[1])); return await sendFile(req, res, K.lookFile(Number(lf[1]), lf[2] as "mp4" | "jpg")); }
     if (/^\/styles\/[a-z]+\.(mp4|jpg)$/.test(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname)); // the small films of the editing styles
     if (/^\/elements\/[a-z]+\.jpg$/.test(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname)); // one picture for each element style
@@ -854,6 +875,7 @@ F.makeHomes();
 http.createServer({ requestTimeout: 0 }, handler(false)).listen(PORT, "127.0.0.1", () => console.log(`Content Desk is ready: http://localhost:${PORT}`));
 toggleShare().catch((e) => console.error("Phone link could not start:", e.message));
 if (!media.kitReady()) console.error("The speech helper is missing. Run: npm run build:native");
+R.freeWaiting();
 resume();
 void makeAhead();
 const link = () => void syncAll(PORT); // Marketing Hub: what is made here goes there, what was asked there comes here

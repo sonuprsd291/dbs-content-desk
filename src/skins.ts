@@ -17,6 +17,8 @@ export type Skin = {
   text?: string;
   /** Corners of pictures and frames. */
   rad: number;
+  /** Motion graphics: how a scene lies in the picture, where its words stand, and the colour around it. */
+  frame?: "full" | "window" | "side" | "base"; stand?: "middle" | "top" | "bottom"; edge2?: (f: Floor, b: Brand) => string;
   floors: (b: Brand) => Record<string, Floor>;
   moods: Record<string, string[]>;
   ground: (f: Floor, b: Brand) => string;

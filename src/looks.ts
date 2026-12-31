@@ -16,6 +16,12 @@ db.exec("CREATE TABLE IF NOT EXISTS looks (id INTEGER PRIMARY KEY, profile_id IN
 if (!all("PRAGMA table_info(looks)").some((x) => x.name === "shared")) db.exec("ALTER TABLE looks ADD COLUMN shared TEXT NOT NULL DEFAULT ''");
 for (const t of ["reels", "profiles"]) { const has = all(`PRAGMA table_info(${t})`).map((x) => x.name); if (!has.includes("draw")) db.exec(`ALTER TABLE ${t} ADD COLUMN draw TEXT NOT NULL DEFAULT ''`); if (!has.includes("look_id")) db.exec(`ALTER TABLE ${t} ADD COLUMN look_id INTEGER`); }
 
+// Looks from before a scene could be framed: the look that is used for new videos stays as it was, every other one gets its own frame, so no two of them are built alike.
+for (const x of all("SELECT * FROM looks WHERE recipe NOT LIKE '%\"frame\"%'")) {
+  const r = JSON.parse(x.recipe), first = one("SELECT look_id FROM profiles WHERE id=?", x.profile_id)?.look_id === x.id, F = ["window", "side", "full", "base"], T = ["top", "bottom", "middle"], n = all("SELECT id FROM looks WHERE profile_id=? AND id<?", x.profile_id, x.id).length + all("SELECT id FROM profiles WHERE id<?", x.profile_id).length;
+  patch("looks", x.id, { recipe: JSON.stringify({ ...r, frame: first ? "full" : F[n % 4], stand: first ? "middle" : T[n % 3] }) });
+}
+
 /** What an AI video is made of: "people" are the brand's own 3D characters, "motion" is motion graphics without characters. */
 export const DRAWS = ["people", "motion"] as const;
 export const LOOKS = path.join(DATA, "looks");
@@ -94,7 +100,7 @@ export function looksDue(pid: number, ad: boolean): boolean {
   const now = teachers(pid, ad), read = new Set<number>(was ? JSON.parse(was) : []); return was ? now.filter((r) => !read.has(r.id)).length >= NEXT : now.length >= FIRST;
 }
 /** The previews show the brand. When its colours, letters or logo change, or the app draws looks in a new way, they are made again. */
-const DRAWN = 3;
+const DRAWN = 4;
 const faceOf = (p: any) => JSON.stringify([DRAWN, p.color, p.dark, p.accent, p.logo, p.logo_dark, p.font]);
 export const drawnNow = (p: any) => setSetting(`looks_face:${p.id}`, faceOf(p));
 export const oldPreviews = (p: any) => setting(`looks_face:${p.id}`) !== faceOf(p) && looksOf(p.id).some((x) => existsSync(lookFile(x.id, "mp4")));

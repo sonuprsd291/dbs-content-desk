@@ -23,6 +23,7 @@ import { castOfBrand, castText, type Cast } from "./cast.ts";
 import { PER_SECOND, canFilm, readyCast, faceFor, filmShots, levelsOf, movesOf, playersOf, shotsOf, speechIn } from "./film.ts";
 import { ICON_NAMES } from "./icons.ts";
 import { skinOf } from "./skins.ts";
+import { artOf, chosenLook3 } from "./looks3.ts";
 import { LOOKS, chosenLook, drawOf, lookFile, lookPhoto, lookFor, lookMade, looksOf, withRecipe } from "./looks.ts";
 import { keepWorld } from "./world.ts";
 import { BED, effects, tune, wav, type Mood } from "./sound.ts";
@@ -404,7 +405,7 @@ async function filmed(id: number, v: Video, b: Brand, l: Look, p: any, L: Return
   const none: Filmed = { scenes: {}, face: "" }, list = l.make === "cards" ? scenesIn(v, L, l) : [], mine = list.filter((y) => y.x.kind === "people" && y.person === "hidden"); v.people = ""; if (!mine.length) return none;
   let c = castOfBrand({ id: p.id }); if (c?.off) return none;
   if (!canFilm()) { v.people = "The people are drawn, because the 3D characters need Blender. It is free, from blender.org."; return none; }
-  c = (await readyCast(p, b, say))!;
+  c = { ...(await readyCast(p, b, say))!, art: artOf(chosenLook3(one("SELECT * FROM reels WHERE id=?", id)).kind) };
   const dir = dirOf(id), levels = new Map<number, number[]>(); for (const k of L.pieces) if (!levels.has(k.clip.id)) levels.set(k.clip.id, await levelsOf(path.join(dir, k.clip.file)));
   const starts: number[] = []; let at = 0; for (const k of L.pieces) { starts.push(at); at += k.e - k.s; }
   const loud = (t: number) => { let i = starts.findLastIndex((s) => t >= s); if (i < 0) i = 0; const k = L.pieces[i]; return levels.get(k.clip.id)?.[Math.floor((k.s + t - starts[i]) * PER_SECOND)] ?? 0; };
@@ -815,6 +816,16 @@ async function cutOut(from: string, project: string, name: string) { const at = 
 export function outdate(id: number) { const v = load(id); if (v.at && !v.stale) { v.stale = true; store(id, v); } }
 /** Five seconds is enough to see the letters, the movement, the cards and a change of scene. */
 const SHOW = 5;
+/** Words of this business for its previews: a worry its customers told, and what it sells. Everything stands in the profile, so nothing here can be untrue. */
+export function previewWords(p: any, n: number) {
+  const cut = (t: string, most: number) => { const x = t.trim().replace(/[.!?।]+$/, ""), y = x.length <= most ? x : x.split(/,|;|:|\s(?:but|and|because|before|so|or|when|while)\s/i)[0].trim(); return y.length <= most && y.split(/\s+/).length > 2 ? y : ""; };
+  const pains = String(p.pains ?? "").split("\n").map((t) => cut(t, 46)).filter(Boolean), things = [...new Set(all("SELECT name FROM products WHERE profile_id=? ORDER BY id", p.id).map((x) => String(x.name).trim()))].filter((x) => x && x.length <= 26), at = <T,>(a: T[], i: number) => a[(((n + i) % a.length) + a.length) % a.length];
+  const icon = (t: string) => ([[/photo|video|film|camera/i, "camera"], [/web|landing|site|software|app|core|crm|laptop/i, "laptop"], [/ads?\b|awareness|market|launch/i, "megaphone"], [/lead|seo|search|track|target/i, "target"], [/brand|design|logo/i, "star"], [/content|write|idea|creat/i, "bulb"], [/invoice|account|price|gst/i, "rupee"], [/pack|inventory|product|box|kit/i, "box"], [/call|whatsapp|chat/i, "phone"]] as [RegExp, string][]).find(([r]) => r.test(t))?.[1] ?? "star";
+  const start = things.length > 3 ? (n * 3) % things.length : 0, list = things.length ? Array.from({ length: Math.min(3, things.length) }, (_, i) => things[(start + i) % things.length]) : [];
+  return { hook: pains.length ? at(pains, 0) : "", worry: pains.length > 1 ? at(pains, 1) : "", list: list.map((t) => ({ t, icon: icon(t) })) };
+}
+/** A line in two or three rows for a big scene. The last row is the strong one. */
+const inRows = (t: string) => { const w = t.split(/\s+/), k = w.length > 6 ? 3 : 2, out: string[] = []; for (let i = 0; i < k; i++) out.push(w.slice(Math.round((i * w.length) / k), Math.round(((i + 1) * w.length) / k)).join(" ")); return out.filter(Boolean); };
 /** Five seconds of a look, with the brand's own colours, logo and photo. The words only say what is seen, so nothing in them can be untrue. */
 export async function lookPreview(p: any, lookId: number, say: Say = () => {}) {
   const x = looksOf(p.id).find((y) => y.id === lookId); if (!x) return; say(`Making the preview of ${x.name}`);
@@ -822,9 +833,9 @@ export async function lookPreview(p: any, lookId: number, say: Say = () => {}) {
   try {
     const photos: Record<string, string> = {}, pic = (await folder(p)).items.filter((y) => y.type === "photo" && /\.(png|jpe?g|webp)$/i.test(y.path)).sort((m, n) => n.at - m.at)[0]?.path ?? (existsSync(lookPhoto(p.id)) ? "sample.jpg" : undefined), own = pic !== "sample.jpg";
     if (pic) { const f = own ? await folderFile(p, pic) : { full: lookPhoto(p.id) }, name = `assets/photo1${path.extname(pic).toLowerCase()}`; if (f) { await copyFile(f.full, path.join(project, name)); photos[pic] = name; const free = x.recipe.photo === "framed" ? "" : await cutOut(f.full, project, name); if (free) photos[`${pic}|free`] = free; } }
-    const lines = ["This is how your videos can look", "Big words that are easy to read", photos[pic ?? ""] ? own ? "Your own photo in the scene" : x.recipe.photo === "framed" ? "Photos stand in a frame" : "Photos are cut out and stand free" : "Problem first and then the answer", "Your idea in your own style"], times = [0, 1.3, 2.5, 3.8, SHOW];
+    const own_ = previewWords(p, lookId), worry = own_.worry || "Big words that are easy to read", list = own_.list, lines = [own_.hook || "This is how your videos can look", worry, photos[pic ?? ""] ? own ? "Your own photo in the scene" : x.recipe.photo === "framed" ? "Photos stand in a frame" : "Photos are cut out and stand free" : "Problem first and then the answer", list.length > 1 ? list.map((y) => y.t).join(", ") : "Your idea in your own style"], times = [0, 1.3, 2.5, 3.8, SHOW];
     const v: Video = { ...structuredClone(EMPTY), clips: [{ id: 1, name: "", file: "quiet.mp4", ready: true, length: SHOW, voice: { name: "", text: "" }, lines: lines.map((t, i) => { const w = t.split(" "), s = times[i], e = times[i + 1]; return { s, e, text: t, words: w.map((y, k) => ({ t: y, s: n3(s + (k / w.length) * 0.7), e: n3(s + ((k + 1) / w.length) * 0.7) })) }; }) }], items: lines.map((t, i): Item => ({ id: `1-${i}`, text: t, key: "", zoom: "none", cover: null })), hook: lines[0], hookUntil: "1-0", ask: "",
-      scenes: ([{ kind: "phrase", rows: [["Big words", "key"], ["that are easy", "none"], ["to read", "none"]] }, photos[pic ?? ""] ? { kind: "photo", pic, title: own ? "Your own photo" : x.recipe.photo === "framed" ? "Photos in a frame" : "Photos cut out", rows: [] } : { kind: "compare", rows: [["Problem", "bad"], ["Answer", "good"]] }, { kind: "cards", rows: [["Idea", "key"], ["Style", "none"], ["Video", "good"]] }] as any[]).map((y, i): Scene => ({ from: `1-${i + 1}`, to: `1-${i + 1}`, title: "", art: "", turn: false, full: true, person: "hidden", mood: ["problem", "neutral", "answer"][i], ...y, rows: y.rows.map(([text, mark]: string[], k: number) => ({ line: `1-${i + 1}`, text, value: "", mark, icon: i === 2 ? ["bulb", "star", "camera"][k] : i === 1 ? ["no", "yes"][k] : "none" })) })) };
+      scenes: ([{ kind: "phrase", rows: inRows(worry).map((y, i, a) => [y, i === a.length - 1 ? "key" : "none"]) }, photos[pic ?? ""] ? { kind: "photo", pic, title: own ? "Your own photo" : x.recipe.photo === "framed" ? "Photos in a frame" : "Photos cut out", rows: [] } : { kind: "compare", rows: [["Problem", "bad"], ["Answer", "good"]] }, { kind: "cards", rows: list.length > 1 ? list.map((y, i) => [y.t, ["key", "none", "good"][i]]) : [["Idea", "key"], ["Style", "none"], ["Video", "good"]] }] as any[]).map((y, i): Scene => ({ from: `1-${i + 1}`, to: `1-${i + 1}`, title: "", art: "", turn: false, full: true, person: "hidden", mood: ["problem", "neutral", "answer"][i], ...y, rows: y.rows.map(([text, mark]: string[], k: number) => ({ line: `1-${i + 1}`, text, value: "", mark, icon: i === 2 ? list.length > 1 ? list[k].icon : ["bulb", "star", "camera"][k] : i === 1 ? ["no", "yes"][k] : "none" })) })) };
     const L = layout(v); L.length = SHOW; const first = b.logo ?? b.logoDark, ext = first ? path.extname(first.f) : "", logo = first && existsSync(first.f) ? `assets/logo${ext}` : ""; if (logo) await copyFile(first!.f, path.join(project, logo)); if (logo && b.logoDark && existsSync(b.logoDark.f)) await copyFile(b.logoDark.f, path.join(project, `assets/logo-dark${ext}`));
     await copyFile(path.join(HF, "dist/vendor/npm/gsap@3.15.0/dist/gsap.min.js"), path.join(assets, "gsap.min.js")); await copyFile(b.font || path.join(ROOT, "public/fonts/PlusJakartaSans.ttf"), path.join(assets, `fonts/brand${path.extname(b.font) || ".ttf"}`));
     const made = pages(v, b, L, logo, l, photos); await ff("-f", "lavfi", "-i", `color=c=black:s=${W}x${H}:r=${FPS}:d=${SHOW}`, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", String(SHOW), "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", path.join(dir, "quiet.mp4"));

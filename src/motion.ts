@@ -8,6 +8,8 @@ import { NIGHT, W, capBox, floor, n3, on, pale, rgba, small, step, sway, tween, 
 export const CHOICES = {
   tone: { light: "light backgrounds, the brand colour only for the turn", dark: "dark backgrounds", brand: "the brand colour fills most scenes", mixed: "dark for the problem, light for the answer" },
   surface: { plain: "one flat colour", paper: "paper with a fine grid", dots: "fine dots", lines: "ruled lines", glow: "soft light from one side", split: "a second colour covers part of it" },
+  frame: { full: "the scene fills the whole picture", window: "the scene is a window on the brand colour", side: "a strip of the brand colour stands along the left edge", base: "everything stands on a block of the brand colour" },
+  stand: { middle: "words and things stand in the middle", top: "they start high and leave room below", bottom: "they stand low, with empty space above" },
   letters: { brand: "the brand's own clean letters", wide: "wide and bold", round: "round and friendly", narrow: "tall and narrow", poster: "very tall poster letters", heavy: "extra heavy", serif: "elegant serif", mono: "typewriter" },
   weight: { bold: "strong words are bold, the others normal", heavy: "all words are very heavy", fine: "thin words around one heavy word", even: "all words have the same medium weight" },
   spacing: { tight: "letters stand close together", normal: "letters stand normally", open: "letters have air between them" },
@@ -42,7 +44,7 @@ export const choiceText = () => FREE.map((k) => `${k}: ${Object.entries(CHOICES[
 /** The mix a brand starts with. The number of the brand decides, and no two brands that follow each other share much. */
 export function startRecipe(n: number): Recipe {
   const at = <K extends keyof C>(k: K, stride: number, from = 0): Pick_[K] => { const o = opts(k); return o[(((n * stride + from) % o.length) + o.length) % o.length]; };
-  return { tone: at("tone", 1, -1), surface: at("surface", 1), letters: at("letters", 3, -3), weight: at("weight", 1, -1), spacing: at("spacing", 1, -1), size: at("size", 1), align: at("align", 1, 1), mark: at("mark", 1, -1), words: at("words", 1, -1), things: at("things", 2, -2), join: at("join", 3, -2), feel: at("feel", 1), cards: at("cards", 2, -2), layout: at("layout", 1, 2), corner: at("corner", 1), extra: at("extra", 1, 0), photo: at("photo", 1), wrong: at("wrong", 1), top: at("top", 1, 1), icons: "one", sound: "few", change: 2.2 };
+  return { tone: at("tone", 1, -1), surface: at("surface", 1), frame: at("frame", 1, -1), stand: at("stand", 1, -1), letters: at("letters", 3, -3), weight: at("weight", 1, -1), spacing: at("spacing", 1, -1), size: at("size", 1), align: at("align", 1, 1), mark: at("mark", 1, -1), words: at("words", 1, -1), things: at("things", 2, -2), join: at("join", 3, -2), feel: at("feel", 1), cards: at("cards", 2, -2), layout: at("layout", 1, 2), corner: at("corner", 1), extra: at("extra", 1, 0), photo: at("photo", 1), wrong: at("wrong", 1), top: at("top", 1, 1), icons: "one", sound: "few", change: 2.2 };
 }
 /** Fills holes and keeps everything inside what can be drawn. */
 export function fixRecipe(x: any, n = 1): Recipe {
@@ -50,11 +52,11 @@ export function fixRecipe(x: any, n = 1): Recipe {
   out.change = typeof x?.change === "number" && Number.isFinite(x.change) ? Math.min(4, Math.max(1, x.change)) : d.change; return out;
 }
 /** What the eye notices first. Two looks are the same look when most of these are the same. */
-const SEEN = ["tone", "surface", "letters", "weight", "mark", "words", "things", "join", "cards", "layout", "extra"] as const;
+const SEEN = ["tone", "surface", "frame", "stand", "letters", "weight", "mark", "words", "things", "join", "cards", "layout", "extra"] as const;
 export const alike = (a: Recipe, b: Recipe) => SEEN.filter((k) => a[k] === b[k]).length;
 /** Moves a look away from the ones that are there already, one choice at a time, until it is clearly another one. */
 export function apartFrom(r: Recipe, others: Recipe[], most = 5): Recipe {
-  const out: any = { ...r }; const turn = ["extra", "join", "things", "surface", "layout", "cards", "words", "mark", "tone"] as const;
+  const out: any = { ...r }; const turn = ["frame", "stand", "extra", "join", "things", "surface", "layout", "cards", "words", "mark", "tone"] as const;
   for (let i = 0; i < turn.length * 3 && others.some((o) => alike(out, o) > most); i++) { const k = turn[i % turn.length], o = opts(k) as string[], used = others.filter((x) => alike(out, x) > most).map((x) => x[k] as string); if (used.includes(out[k])) out[k] = o.find((v, j) => j > o.indexOf(out[k]) && !used.includes(v)) ?? o.find((v) => !used.includes(v)) ?? out[k]; }
   return out;
 }
@@ -146,6 +148,7 @@ export function motion(l: Look): Skin {
     caps: (cl, b) => `${capBox(cl)}\n.g.f-pic span{background:#fff;color:${NIGHT};padding:.22em .6em .3em;border-radius:${Math.min(rad, 18)}px;box-shadow:0 10px 30px -14px rgba(8,12,30,.5)}\n.g{color:#fff;font-weight:700}\n.g.f-light,.g.f-pale{color:${NIGHT}}${r.tone === "light" ? `\n.g.f-glow{color:${NIGHT}}` : ""}${on(main(b)) === W ? "" : `\n.g.f-blue,.g.f-burst${r.tone === "brand" || r.tone === "mixed" ? ",.g.f-glow" : ""}{color:${NIGHT}}`}\n.g i{${r.mark === "box" ? `background:currentColor;padding:0 .22em .06em;border-radius:${Math.min(rad, 14)}px` : "text-decoration:underline;text-decoration-thickness:.09em;text-underline-offset:.16em"}}${r.mark === "box" ? `\n.g i{background:#fff;color:${NIGHT}}\n.g.f-light i,.g.f-pale i{background:${NIGHT};color:#fff}` : ""}`,
     capIn: (s, t) => [tween(s, "y:14", "y:0", 0.16, "power3.out", t)],
     face: (html) => html, edge: () => "",
+    frame: r.frame, stand: r.stand, edge2: (f, b) => (contrast(main(b), f.bg) > 1.35 ? main(b) : f.dark ? mix(main(b), W, 0.82) : darkOf(b)),
     strike: r.wrong === "strike" ? (b) => main(b) : undefined, topLogo: r.top === "logo",
     photo: { cut: r.photo !== "framed", stand: r.photo === "stand", css: r.photo === "mono" || r.photo === "stand" ? "filter:grayscale(1) contrast(1.18)" : "", behind: (id, f, b, js, len) => {
       if (r.photo === "framed") return ""; const m = main(b), c = contrast(m, f.bg) > 1.5 ? (r.photo === "mono" ? m : mix(f.bg, m, 0.3)) : mix(f.bg, f.ink, 0.16);
