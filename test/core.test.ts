@@ -41,7 +41,7 @@ test("the app updates itself when a month has passed, and nothing about a client
   insert("profiles", { workspace_id: 1, name: "Secret Client", niche: "Dental", kind: "business", color: "#0A7F5A", language: "english", token: "a" });
   setSetting("ai", "on"); const later = Date.now() + 40 * 86400_000; assert.equal(C.isDue(later), true); assert.equal(C.isDue(later + 3600_000), false, "a failure is not tried again within a day");
   replies = [{ stop_reason: "pause_turn", content: [{ type: "web_search_tool_result", tool_use_id: "t", content: [{ type: "web_search_result", url: page, title: "x", encrypted_content: "e" }] }], usage: { input_tokens: 1000, output_tokens: 100, server_tool_use: { web_search_requests: 3 } } }, say("Notes: " + page), say({ learned: [], changes: [change({ text: "Put the price on the second card when it was given." })] })];
-  const lines = await C.refresh(); assert.equal(lines.length, 1); assert.equal(asked.length, 3); assert.equal(asked[0].tools[0].type, "web_search_20260318"); assert.equal(asked[1].messages.length, 2, "a paused search goes on");
+  const lines = await C.refresh(); assert.equal(lines.length, 1); assert.deepEqual(C.coreState().news[0].read, [page]); assert.match(C.coreState().news[0].notes!, /Notes/); assert.equal(C.coreState().news[0].left, 0); assert.equal(asked.length, 3); assert.equal(asked[0].tools[0].type, "web_search_20260318"); assert.equal(asked[1].messages.length, 2, "a paused search goes on");
   assert.doesNotMatch(JSON.stringify(asked), /Secret Client|Dental/); const usd = all("SELECT SUM(usd) usd FROM ai_usage WHERE purpose='core'")[0].usd; assert.ok(usd > 0.03, "searches are counted"); assert.ok(C.coreState().usd! > 0.03);
 });
 test("a page that could not be read changes nothing", async () => {
