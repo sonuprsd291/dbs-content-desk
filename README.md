@@ -23,7 +23,11 @@ Settings has a model for each job; every job starts on Claude Opus 5.6, except c
 | `src/cut.ts` | Caption lines, pause cutting, number check |
 | `src/media.ts` | ffmpeg work and carousel images |
 | `src/verify.ts` | Looks at every finished file: pictures, movement, colours, loudness, sound and the closing card |
-| `src/pace.ts` | Finds weak seconds: nothing happens, the picture stays the same, or words go too fast to read |
+| `src/pace.ts` | Finds weak seconds: nothing happens, the picture stays the same, words go too fast to read, or nothing changes in the first two seconds |
+| `src/beat.ts` | The beats under a video, and which cuts, captions and cards move onto them |
+| `src/lettering.ts` | Caption size, one line each, and only one thing arriving at a time |
+| `src/claims.ts` | Finds facts and promises, and the words that need proof, for each kind of trade |
+| `src/prompt.ts` | The teleprompter and the filming checklist on the phone link |
 | `src/backup.ts` | Copies all work to a folder every night |
 | `src/world.ts`, `src/skins.ts`, `src/studio.ts` | The world of each brand, and what its letters, cards, grounds, cuts and ending look like |
 | `src/cast.ts`, `src/film.ts` | The 3D characters of each brand, and filming them |
@@ -139,6 +143,11 @@ The loop: a reference is studied, the studies become the playbook, every script,
 - **The brand's tune:** it plays softly under the voice, so nothing is silent. Your own song takes its place. Turn it off under Clips and music.
 - **The check of a finished video:** the app measures the file itself, on this Mac. What it finds is shown in plain words with one fix or "Keep anyway". Until one of the two is pressed, the video cannot be sent to Marketing Hub. Videos made before this check get a "Check this video" button.
 - **Weak seconds:** shown as marks along the video. Shorten cuts a quiet part out (0.4 seconds stay), a card can be added, or the moment is kept. These never stop you from posting.
+- **On the beat:** in the fourteen filmed styles, cuts, captions and cards move to the nearest beat of the music when it is within 0.12 seconds, never into a spoken word. Learn, "Follow the music" turns it off for a brand. Drawn videos keep following the voice.
+- **First two seconds:** a script gets points only when something visible happens by second two, and the finished file is checked for it too.
+- **Filming:** for a video you shoot, the phone link has a teleprompter (speed, letter size, mirror) and a checklist with what to say, what to show, the framing, takes and a star for the best one. Claude looks at the starred take first. Lines turn green once the clips were listened to on the Mac. The link shows the script of videos that are being filmed, so share it only with people who may read it.
+- **Captions of drawn videos:** capitals are 5 to 8 percent of the width, one size in a look, in letters without serifs. A line that is too long is made shorter by the small Claude model, or split at a comma when Claude is off. A caption waits when a word of the scene arrives in the same 0.3 seconds.
+- **Facts and promises:** brands in medicine, supplements, money or teaching get a list of every claim with room for its source. Words like guaranteed, cures, 100% or best in India stop scheduling and "I posted it" until "I have proof" is ticked for that exact sentence. Everything is found on this Mac. Brand, What you do, changes the rules or turns them off. It is a help, not legal advice.
 - **The closing card** stands still for its last second. The tune fades out under it and no new sound is heard after the last word.
 - **Edit by hand:** opens the HyperFrames editor on this Mac. "Use my edit" keeps that work; changing lines in Content Desk afterwards replaces it.
 - **Video files:** `data/edits/<reel>/`. The first upload is replaced by a clean copy, so keep the originals. Deleting the Reel deletes this folder.

@@ -21,6 +21,10 @@ export function sound(w: string) {
 }
 const far = (a: string, b: string) => { let row = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; } return row[b.length]; };
 type W = { t: string; k: string };
+export type Sounded = W;
+export const sounded = (t: string): W => ({ t: plain(t), k: sound(t) });
+/** Over zero: the same word, also when it is spelled in another way or in Hindi letters. */
+export const alike = (a: W, b: W) => same(a, b);
 const same = (a: W, b: W) => { if (a.t && a.t === b.t) return 1; if (!a.k || !b.k) return -0.7; if (a.k === b.k) return 0.9; const n = Math.max(a.k.length, b.k.length), r = 1 - far(a.k, b.k) / n; return n >= 3 && r >= 0.6 ? r * 0.8 : -0.7; };
 
 type Line = { s: number; e: number; text: string };

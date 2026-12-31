@@ -8,10 +8,11 @@ import os from "node:os";
 import path from "node:path";
 import { DATA, ROOT } from "./db.ts";
 import type { Brand } from "./design.ts";
-import { ff, hasSound, kit } from "./media.ts";
+import { ff, hasSound, kit, probe } from "./media.ts";
+import { gridOf } from "./beat.ts";
 import { loudOf } from "./verify.ts";
-import { BED, RATE, type Stereo, effects, loudness, tune, wav } from "./sound.ts";
-import { type Plan, type StyleKey, coloursOf, signs } from "./styles.ts";
+import { BED, RATE, type Stereo, effects, loudness, stepOf, tune, wav } from "./sound.ts";
+import { type Beats, type Plan, STYLES, type StyleKey, coloursOf, signs } from "./styles.ts";
 import { BROWSER, findBrowser } from "./toolpath.ts";
 import type { Video, layout } from "./video.ts";
 
@@ -47,6 +48,13 @@ export function beatIn(x: Float32Array, rate: number): { step: number; first: nu
   // Finer than one hundredth: the beat that fits the whole song.
   let step = best, first = 0, high = -Infinity; for (let l = best - 0.6; l <= best + 0.6; l += 0.02) for (let o = 0; o < l; o++) { let s = 0; for (let t = o; t < n; t += l) s += up[Math.round(t)] ?? 0; s /= n / l; if (s > high) { high = s; step = l; first = o; } } return { step: step / 100, first: first / 100 };
 }
+/** The beats under a video: of the person's own song, or of the brand's tune. None where only the clips themselves are heard. */
+export async function beatsFor(k: StyleKey, v: Video, dir: string, seed: number): Promise<Beats | undefined> {
+  if (k === "beat") return; const own = v.music && path.join(dir, v.music.file);
+  if (own) { const b = await beatOf(own), song = Number((await probe(own).catch(() => null))?.duration) || Infinity; return (length) => gridOf(b.step, b.first, length, song); }
+  if ((k === "hands" || k === "eyes") && (await Promise.all(v.clips.map((c) => hasSound(path.join(dir, c.file))))).some(Boolean)) return;
+  if (STYLES[k].talk && v.tune === false) return; const [world, kind] = MUSIC[k]; return (length) => gridOf(stepOf(world, kind, seed, length), 0, length);
+}
 const VOICE = "highpass=f=90,afftdn=nr=10:nf=-40:tn=1,equalizer=f=240:t=q:w=1:g=-1.5,equalizer=f=3200:t=q:w=1.2:g=2,acompressor=threshold=-24dB:ratio=2.6:attack=6:release=130:makeup=2";
 async function mixSound(v: Video, dir: string, work: string, plan: Plan, L: Lay | null, brand: { seed: number }, beat: { step: number; first: number }) {
   const all = plan.length + plan.end, args: string[] = [], g: string[] = [], bus: string[] = []; let n = 0; const add = (...a: string[]) => { args.push(...a); return n++; };
@@ -66,7 +74,7 @@ async function mixSound(v: Video, dir: string, work: string, plan: Plan, L: Lay 
     under = true; g.push(L ? `[bed]volume=${louder}dB,highpass=f=90,equalizer=f=2200:t=q:w=1.1:g=-4[soft];[soft][duck]sidechaincompress=threshold=0.06:ratio=2.2:attack=25:release=350[low]` : `[bed]volume=${real ? -8 : 0}dB[low]`); bus.push("[low]");
   }
   if (L && !under) g.push("[duck]anullsink");
-  if (plan.hits.length && !real) { const f = path.join(work, "fx.wav"); await wav(f, effects(world, kind, brand.seed, plan.hits, all)); g.push(`[${add("-i", f)}:a]volume=${L ? 0 : -3}dB[fx]`); bus.push("[fx]"); }
+  if (plan.hits.length && !real) { const f = path.join(work, "fx.wav"); await wav(f, effects(world, kind, brand.seed, plan.hits, all, true)); g.push(`[${add("-i", f)}:a]volume=${L ? 0 : -3}dB[fx]`); bus.push("[fx]"); }
   g.push(`${bus.join("")}${bus.length > 1 ? `amix=inputs=${bus.length}:duration=first:normalize=0,` : ""}loudnorm=I=-14.5:TP=-1.5:LRA=9,aresample=48000,alimiter=limit=0.84:level=false[o]`);
   await ff(...args, "-filter_complex", g.join(";"), "-map", "[o]", "-t", n3(all), path.join(work, "mix.wav"));
   // One pass is not exact on short music, so the finished mix is measured and brought to its place.

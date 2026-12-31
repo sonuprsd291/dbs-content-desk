@@ -132,7 +132,8 @@ function worldCard(c) {
   const last = looking.id === id && s.worlds.find((w) => w.id === looking.world && w.kinds.some((k) => k.kind === looking.kind)); if (last) show(last, looking.kind, false);
   return h("section", { className: "card" }, h("h2", null, `The world of ${s.profile.name}`), h("p", { className: "soft" }, "Characters, sets, letters, movement and tune all come from it. No two brands share one."), working(c, `cast:${id}`),
     known ? [h("p", null, "These suit what this business does. The best one comes first."), h("div", { className: "worlds" }, near), far.length ? h("details", { open: far.some((t) => t.ariaPressed === "true") && !near.some((t) => t.ariaPressed === "true") }, h("summary", null, `Other styles, ${far.length}`), h("div", { className: "worlds" }, far)) : null]
-      : [h("p", null, "Write what this business does under Brand, and the app puts the styles that suit it first."), h("div", { className: "worlds" }, tiles)], more);
+      : [h("p", null, "Write what this business does under Brand, and the app puts the styles that suit it first."), h("div", { className: "worlds" }, tiles)], more,
+    h("label", { className: "row tick" }, h("input", { type: "checkbox", checked: s.profile.follow !== 0, onchange: act(async (e) => { await call(`/api/profiles/${id}/brand`, { follow: e.target.checked }); await c.refresh(true); toast("Saved. It counts for the next video."); }) }), h("span", { className: "grow" }, "Follow the music", h("span", { className: "soft small block" }, "In filmed videos, cuts, captions and cards come with the beat when one is close."))));
 }
 
 // ---------- the editing style ----------

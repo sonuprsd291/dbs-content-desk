@@ -1,5 +1,6 @@
 // The fourteen editing styles for videos that people film themselves: what they are, which one fits, and the plan of one video in its style.
 // Everything here is plain rules, without Claude. The pictures are drawn from the plan by src/styles/film.js.
+import { moved, snap } from "./beat.ts";
 import { ICONS } from "./icons.ts";
 import { contrast, darkOf, mix, readable, type Brand } from "./design.ts";
 import type { Hit, Said, Scene } from "./scenes.ts";
@@ -92,7 +93,9 @@ export function groups(said: Said[], length: number, most: number, wide: number)
 // ---------- the plan ----------
 export type Shot = { n: number; s: number; e: number; frames: number; clip: number; from: number; speed: number; label?: Row | null; still?: string; fast?: boolean; hear?: boolean };
 type Board = { s: number; e: number; title: string; kind: string; rows: Row[] };
-export type Plan = { style: StyleKey; fps: number; length: number; end: number; hook: string; hookEnd: number; ask: string; short: Group[]; long: Group[]; shots: Shot[]; boards: Board[]; labels: { s: number; e: number; row: Row }[]; flash: { s: number; e: number; row: Row }[]; panels: { s: number; e: number; row: Row }[]; papers: { s: number; e: number; shot?: number; board?: number; words: Word[] }[]; texts: { s: number; e: number; text: string }[]; say: string[]; turn: [number, number]; /** Only for an ad: the offer, and when it stands on screen. */ ad?: { offer: string; s: number; e: number }; main: { n: number; cuts: number[]; usual?: number[] }; hits: Hit[] };
+export type Plan = { style: StyleKey; fps: number; length: number; end: number; hook: string; hookEnd: number; ask: string; short: Group[]; long: Group[]; shots: Shot[]; boards: Board[]; labels: { s: number; e: number; row: Row }[]; flash: { s: number; e: number; row: Row }[]; panels: { s: number; e: number; row: Row }[]; papers: { s: number; e: number; shot?: number; board?: number; words: Word[] }[]; texts: { s: number; e: number; text: string }[]; say: string[]; turn: [number, number]; /** Only for an ad: the offer, and when it stands on screen. */ ad?: { offer: string; s: number; e: number }; /** The beats that this video follows. */ grid?: number[]; main: { n: number; cuts: number[]; usual?: number[] }; hits: Hit[] };
+/** The beats of the music under a video of this length. Empty when nothing is to follow. */
+export type Beats = (length: number) => number[];
 const FPS = 30, f30 = (x: number) => Math.round(x * FPS) / FPS;
 /** How many of the lines get an extra picture, and how long it stays. */
 const COVER: Partial<Record<StyleKey, [number, number]>> = { fast: [0.6, 1.3], show: [0.5, 3.2], split: [1, 3], proof: [0.5, 3.4], cinema: [0.4, 3.6], diary: [0.5, 1.9] };
@@ -100,7 +103,7 @@ const COVER: Partial<Record<StyleKey, [number, number]>> = { fast: [0.6, 1.3], s
 const taker = (clips: Pick<Clip, "id" | "length">[]) => { const used = new Map<number, number>(); return (id: number, d: number) => { const len = clips.find((c) => c.id === id)?.length ?? 0, was = used.get(id) ?? Math.min(0.3, Math.max(0, len - d)); let from = was; if (from + d > len) from = Math.max(0, was > d ? (len - d) * 0.37 : 0); used.set(id, from + d + 0.3); return Math.round(from * 1000) / 1000; }; };
 const shot = (n: number, s: number, e: number, clip: number, from: number, speed = 1): Shot => ({ n, s: f30(s), e: f30(e), frames: Math.max(1, Math.round((f30(e) - f30(s)) * FPS)), clip, from, speed });
 
-export function planTalk(k: StyleKey, v: Video, said: Said[], lay: L, stills: Record<string, string> = {}): Plan {
+export function planTalk(k: StyleKey, v: Video, said: Said[], lay: L, stills: Record<string, string> = {}, beats?: Beats): Plan {
   const length = f30(lay.length), voice = own(v), alone = new Set(v.items.filter((x) => !x.off).map((x) => Number(x.id.split("-")[0]))), extra = silent(v).filter((c) => !alone.has(c.id)), take = taker(v.clips), notes = said.map((x, i) => noteOf(x, said[i + 1])), next = (i: number) => said[i + 1]?.s ?? length, shots: Shot[] = [];
   const cuts: number[] = []; { let at = 0; for (const p of lay.pieces) { cuts.push(f30(at)); at += p.e - p.s; } for (const x of said) if (cuts.every((c) => c > x.s || x.s - c > 3) && cuts.every((c) => c < x.s || c - x.s > 1)) { cuts.push(f30(x.s)); cuts.sort((a, b) => a - b); } }
   // Which lines get an extra picture: the ones that were chosen, and then more, spread out, until the style has enough.
@@ -133,9 +136,21 @@ export function planTalk(k: StyleKey, v: Video, said: Said[], lay: L, stills: Re
     const s = i ? x.s : 0, e = next(i), words = x.text.split(/\s+/).filter(Boolean).map((t, n) => ({ t, s: x.words[n] ?? x.s, key: keyed(t, x.key) })), pic = shots.find((q) => Math.abs(q.s - f30(s)) < 0.05), b = boards.findIndex((q) => x.s >= q.s - 0.01 && x.s < q.e - 0.01), last = papers.at(-1);
     if (pic) { pic.e = f30(e); pic.frames = Math.max(1, Math.round((pic.e - pic.s) * FPS)); papers.push({ s, e, shot: pic.n, words: [] }); } else if (b >= 0) { if (last?.board === b) last.e = e; else papers.push({ s, e, board: b, words: [] }); } else if (last && last.words.length && last.words.length + words.length <= 14 && (last.e - last.s < 1.7 || !ends(last.words.at(-1)!.t))) { last.words.push(...words); last.e = e; } else papers.push({ s, e, words }); });
   const until = lay.placed.find((q) => q.item.id === v.hookUntil)?.e, keep = k === "straight" || k === "build", hookEnd = keep ? length : Math.min(length, k === "proof" ? length : Math.max(1.8, Math.min(until ?? 2.4, 3)));
+  const short = groups(said, length, k === "fast" ? 3 : 4, k === "split" ? 22 : 18), long = groups(said, length, 7, 34), grid = beats?.(length) ?? [];
+  if (grid.length) {
+    const words = said.flatMap((x) => x.words), pieces: number[] = []; { let at = 0; for (const p of lay.pieces) { if (at) pieces.push(f30(at)); at += p.e - p.s; } }
+    const seen = snap([...shots, ...panels, ...papers].flatMap((q) => [q.s, q.e]).concat(cuts.filter((c) => !pieces.includes(c))), grid, length, { words, fixed: pieces }), edges = (q: { s: number; e: number }) => { q.s = moved(seen, q.s); q.e = moved(seen, q.e); };
+    for (const q of shots) { edges(q); q.frames = Math.max(1, Math.round((q.e - q.s) * FPS)); } panels.forEach(edges); papers.forEach(edges); cuts.forEach((c, i) => { if (!pieces.includes(c)) cuts[i] = moved(seen, c); }); cuts.sort((a, b) => a - b);
+    // A card pops up with its sound, so what belongs to it moves along.
+    const pops = new Set([...rows, ...boards.flatMap((b) => b.rows)]), cards = snap([...pops].map((r) => r.at), grid, length); for (const q of labels) { q.s = moved(cards, q.s); q.e = Math.min(q.e, ...shots.filter((x) => x.s > q.s).map((x) => x.s)); }
+    for (const q of flash) { const d = moved(cards, q.row.at) - q.row.at; q.s += d; q.e += d; } for (const r of pops) r.at = moved(cards, r.at);
+    for (const list of [short, long]) onBeat(list, grid, length);
+  }
   const H = (kind: Hit["kind"], ...t: number[]) => t.map((q): Hit => ({ t: q, kind })), hits = ({ fast: () => [...H("whoosh", ...shots.map((q) => q.s), ...flash.map((q) => q.s)), ...H("pop", ...rows.map((r) => r.at))], build: () => boards.flatMap((b) => b.rows.flatMap((r) => [...H("pop", r.at), ...H("pen", r.at + 0.2, r.at + 0.36)])), show: () => [...H("whoosh", ...shots.flatMap((q) => [q.s, q.e])), ...H("tick", ...labels.map((q) => q.s))], split: () => [...H("whoosh", ...shots.map((q) => q.s)), ...H("pop", ...panels.map((q) => q.s))], proof: () => [...H("whoosh", ...papers.map((q) => q.s)), ...H("pen", ...papers.flatMap((q) => q.words.filter((w) => w.key).map((w) => w.s))), ...H("thud", ...boards.flatMap((b) => (b.rows.length === 1 ? [b.rows[0].at] : [])))], diary: () => H("pen", ...[...shots, ...labels].map((q) => q.s + 0.1)) } as Partial<Record<StyleKey, () => Hit[]>>)[k]?.() ?? [];
-  return { style: k, fps: FPS, length, end: 0, hook: v.hook, hookEnd, ask: v.ask, short: groups(said, length, k === "fast" ? 3 : 4, k === "split" ? 22 : 18), long: groups(said, length, 7, 34), shots, boards, labels, flash, panels, papers, texts: [], say: [], turn: [0, 0], main: { n: Math.round(length * FPS), cuts }, hits: tidyHits(hits, length) };
+  return { style: k, fps: FPS, length, end: 0, hook: v.hook, hookEnd, ask: v.ask, short, long, ...(grid.length ? { grid } : {}), shots, boards, labels, flash, panels, papers, texts: [], say: [], turn: [0, 0], main: { n: Math.round(length * FPS), cuts }, hits: tidyHits(hits, length) };
 }
+/** Words on screen that follow each other: a new one comes with the beat. */
+function onBeat(list: { s: number; e: number }[], grid: number[], length: number) { const m = snap(list.map((q) => q.s), grid, length), was = list.map((q) => q.s); list.forEach((q, i) => { q.s = moved(m, q.s); if (i && Math.abs(list[i - 1].e - was[i]) < 0.02) list[i - 1].e = q.s; else if (i) list[i - 1].e = Math.min(list[i - 1].e, q.s); }); }
 /** Never two sounds at once, and none for the very first picture. */
 const tidyHits = (h: Hit[], length: number) => { const out: Hit[] = []; for (const x of h.filter((q) => q.t > 0.15 && q.t < length - 0.1).sort((a, b) => a.t - b.t)) if (!out.length || x.t - out.at(-1)!.t >= 0.12) out.push(x); return out.slice(0, 120); };
 
@@ -149,7 +164,7 @@ export function wordsFor(k: StyleKey, script: string, hook: string, ask: string,
 }
 /** The best guess for one good moment of a clip: not the start, where the camera still moves, and not the end. */
 const inside = (len: number, d: number, i: number, n: number) => (len <= d ? 0 : Math.round(Math.min(len - d, Math.max(Math.min(0.4, len - d), (len - d) * ((i + 0.5) / n))) * 1000) / 1000);
-export function planQuiet(k: StyleKey, v: Video, say: string[], beat = 0.5): Plan {
+export function planQuiet(k: StyleKey, v: Video, say: string[], beat = 0.5, beats?: Beats): Plan {
   const row = v.items.filter((x) => !x.off).map((x) => Number(x.id.split("-")[0])), left = silent(v), clips = row.length ? [...new Set(row)].flatMap((id) => left.find((c) => c.id === id) ?? []) : left, shots: Shot[] = [], uses = new Map<number, number>(), texts: Plan["texts"] = []; if (!clips.length) throw new Error("Add your clips first."); let at = 0, turn: [number, number] = [0, 0], hits: Hit[] = [];
   const add = (c: Clip, d: number, from: number, speed = 1, more: Partial<Shot> = {}) => { const x = { ...shot(shots.length, at, at + d, c.id, from, speed), ...more }; shots.push(x); at = x.e; return x; };
   /** Clips in turn, each time at another moment. */
@@ -169,7 +184,14 @@ export function planQuiet(k: StyleKey, v: Video, say: string[], beat = 0.5): Pla
     const time = (t: string) => Math.max(2.3, Math.min(5.5, 1.3 + t.length * 0.062)); let s = 0; for (const text of say) { const d = time(text); texts.push({ s: f30(s), e: f30(s + d), text }); s += d; } const need = Math.max(5, s), long = [...clips].sort((a, b) => b.length - a.length)[0];
     if (long.length >= need * 0.8) add(long, need, inside(long.length, need * 0.9, 0, 1), Math.min(0.9, long.length / need)); else { const some = clips.slice(0, Math.max(1, Math.min(clips.length, texts.length || 1))); for (const c of some) add(c, need / some.length, 0, Math.min(1, c.length / (need / some.length))); }
   } else { round(Array.from({ length: Math.max(3, Math.min(6, clips.length)) }, () => 2.2)); spread(say); }
-  return { style: k, fps: FPS, length: at, end: 0, hook: k === "before" ? v.hook : "", hookEnd: 2.2, ask: v.ask, short: [], long: [], shots, boards: [], labels: [], flash: [], panels: [], papers: [], texts, say, turn, main: { n: 0, cuts: [0] }, hits: tidyHits(hits, at) };
+  // The beat style is built from beats, so there is nothing left to move.
+  const grid = k === "beat" ? [] : beats?.(at) ?? [];
+  if (grid.length) {
+    const was = shots.map((x) => x.s), m = snap(was, grid, at); shots.forEach((x, i) => { x.s = moved(m, x.s); if (i) shots[i - 1].e = x.s; });
+    for (const x of shots) { x.frames = Math.max(1, Math.round((x.e - x.s) * FPS)); const len = clips.find((c) => c.id === x.clip)!.length; x.from = Math.max(0, Math.min(x.from, Math.round((len - (x.e - x.s) * x.speed) * 1000) / 1000)); }
+    const late = (t: number) => { const i = was.findLastIndex((s) => s <= t + 1e-3); return i < 0 ? 0 : shots[i].s - was[i]; }; hits = hits.map((h) => ({ ...h, t: h.t + late(h.t) })); if (turn[1]) { const d = late(turn[0]); turn = [turn[0] + d, turn[1] + d]; } onBeat(texts, grid, at);
+  }
+  return { ...(grid.length ? { grid } : {}), style: k, fps: FPS, length: at, end: 0, hook: k === "before" ? v.hook : "", hookEnd: 2.2, ask: v.ask, short: [], long: [], shots, boards: [], labels: [], flash: [], panels: [], papers: [], texts, say, turn, main: { n: 0, cuts: [0] }, hits: tidyHits(hits, at) };
 }
 
 // ---------- the same style as an ad ----------
@@ -179,7 +201,7 @@ export function offerFor(offer: string) { const x = offer.split(/\n|(?<=[.!?।]
 export function asAd(p: Plan, hook: string, offer: string, said: Said[] = []): Plan {
   const talk = STYLES[p.style].talk, always = p.hookEnd >= p.length; if (p.style === "hands") { p.hook = hook; p.hookEnd = 3; } if (talk && !always && p.hook) p.hookEnd = Math.min(p.length, Math.max(p.hookEnd, 3));
   const text = offerFor(offer), from = always || !p.hook ? 0 : p.hookEnd, mine = new Set(text.split(/\s+/).filter((t) => !weak(t)).map(bare).filter(Boolean)), score = (x: Said) => new Set(x.text.split(/\s+/).map(bare).filter((t) => mine.has(t))).size;
-  const best = said.filter((x) => x.s >= from).map((x) => ({ x, n: score(x) })).sort((a, b) => b.n - a.n || b.x.s - a.x.s)[0], s = f30(best && best.n >= Math.min(2, mine.size) && mine.size ? best.x.s : Math.max(from, p.length * 0.55, talk ? 0 : p.length - 3.4)), e = f30(Math.min(p.length, s + 3.4)), shows = !!text && e - s >= 1.2;
+  const best = said.filter((x) => x.s >= from).map((x) => ({ x, n: score(x) })).sort((a, b) => b.n - a.n || b.x.s - a.x.s)[0], near = f30(best && best.n >= Math.min(2, mine.size) && mine.size ? best.x.s : Math.max(from, p.length * 0.55, talk ? 0 : p.length - 3.4)), s = p.grid ? moved(snap([near], p.grid, p.length), near) : near, e = f30(Math.min(p.length, s + 3.4)), shows = !!text && e - s >= 1.2;
   p.ad = { offer: text, s: shows ? s : 0, e: shows ? e : 0 }; if (!shows) return p;
   const free = (q: { s: number; e: number }) => q.e <= s || q.s >= e; p.labels = p.labels.filter(free); p.flash = p.flash.filter(free); p.panels = p.panels.filter(free); for (const x of p.shots) if (!free(x)) x.label = null;
   if (p.style === "beat") p.texts = p.texts.filter(free); p.hits = tidyHits([...p.hits, { t: s, kind: "pop" }], p.length); return p;

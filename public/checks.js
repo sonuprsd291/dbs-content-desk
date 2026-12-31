@@ -12,7 +12,18 @@ function findings(r, busy, fix, keep) {
     h("div", { className: "row" }, h("button", { className: "btn", disabled: busy, onclick: act(fix) }, again ? "Make it again" : "Fix it"), h("button", { className: "btn link", disabled: busy, onclick: act(keep) }, "Keep anyway")),
     h("p", { className: "soft small" }, again ? "The video is drawn again, which takes a few minutes. No Claude credit is used." : "Only the file is written again. The pictures stay as they are.")];
 }
-const KIND = { dead: "Nothing happens", flat: "The picture stays the same", rushed: "Too fast to read" };
+/** Every fact and promise, with room for its source. Strong words hold the piece back until the person has proof. */
+export function claimsCard(c, url, x, busy, soften) {
+  if (!x?.list.length) return null; const hard = x.list.filter((y) => y.hard.length), rest = x.list.filter((y) => !y.hard.length), send = (b) => act(async () => { await call(`${url}/claim`, b); await c.refresh(true); });
+  const strong = (y) => h("span", null, y.text.split(new RegExp(`(${y.hard.map((z) => z.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") || "$^"})`, "iu")).map((z) => (y.hard.includes(z.toLowerCase()) ? h("mark", null, z) : z)));
+  const row = (y) => h("div", { className: "claim" }, h("p", null, strong(y), h("span", { className: "soft small block" }, `${y.where}. ${y.promise ? "A promise" : "A fact"}`)),
+    h("input", { type: "text", value: y.source, maxLength: 300, placeholder: "Source?", ariaLabel: `Source for: ${y.text}`, onchange: (e) => send({ key: y.key, source: e.target.value })() }), y.hard.length ? h("label", { className: "row tick" }, h("input", { type: "checkbox", checked: y.proof, onchange: (e) => send({ key: y.key, proof: e.target.checked })() }), h("span", { className: "grow" }, "I have proof")) : null);
+  return h("section", { className: "card claims", id: "claims" }, h("h2", null, x.open ? (x.open === 1 ? "One line needs proof" : `${x.open} lines need proof`) : "Facts and promises"), h("p", { className: "soft" }, `${x.tip}${x.open ? " It cannot be scheduled until you tick I have proof, or change the marked words." : ""}`),
+    hard.map(row), x.open && soften ? h("div", { className: "row" }, h("button", { className: "btn", disabled: busy, onclick: soften(`Take the marked words out and say what is really true instead, without a new fact. Change only these lines: ${hard.filter((y) => !y.proof).map((y) => `"${y.text}" (${y.hard.join(", ")})`).join("; ")}`.slice(0, 1000)) }, "Change these lines")) : null,
+    rest.length ? (hard.length || rest.length > 4 ? h("details", { ontoggle: (e) => { shown = e.target.open; }, open: shown }, h("summary", null, `${rest.length} more to check`), h("div", { className: "field" }, rest.map(row))) : rest.map(row)) : null, h("p", { className: "soft small" }, `Rules for: ${x.rule}. You can change this in Brand, under What you do.`));
+}
+let shown = false;
+const KIND = { dead: "Nothing happens", flat: "The picture stays the same", rushed: "Too fast to read", opening: "A slow start" };
 /** For a Reel: `to` sends a request to its video and shows the new state. */
 export function reelChecks(c, r, busy, to) {
   const v = r.video, weak = (v.weak ?? []).map((x, n) => ({ ...x, n })).filter((x) => !x.kept), posted = r.stage === "posted"; if (v.stale || posted) return null;
@@ -20,7 +31,7 @@ export function reelChecks(c, r, busy, to) {
   const jump = (t) => () => { const p = document.querySelector("video.player"); if (!p) return; p.currentTime = Math.max(0, t - 0.5); p.scrollIntoView({ block: "center" }); void p.play().catch(() => {}); };
   const answer = (x, how, label) => h("button", { className: how === "keep" ? "btn link" : "btn", disabled: busy, onclick: act(to({ weak: x.n, answer: how })) }, label);
   const moments = weak.length ? [h("h2", null, weak.length === 1 ? "One weak moment" : `${weak.length} weak moments`), h("div", { className: "moments", role: "group", ariaLabel: "Where they are in the video" }, weak.map((x) => h("button", { className: x.kind, ariaLabel: `Play from ${mmss1(x.s)}`, title: `${mmss1(x.s)} ${KIND[x.kind]}`, style: { left: `${(x.s / v.length) * 100}%`, width: `${Math.max(1.5, ((x.e - x.s) / v.length) * 100)}%` }, onclick: jump(x.s) }))),
-    weak.map((x) => h("div", { className: "note moment" }, h("span", null, h("button", { className: "name", onclick: jump(x.s) }, `${mmss1(x.s)}  ${KIND[x.kind]}`), h("span", { className: "soft small block" }, x.why)), h("span", { className: "row" }, x.trim ? answer(x, "shorten", "Shorten") : null, x.line ? answer(x, "card", "Add a card here") : null, answer(x, "keep", x.kind === "rushed" ? "Keep it" : "Keep as a rest")))),
+    weak.map((x) => h("div", { className: "note moment" }, h("span", null, h("button", { className: "name", onclick: jump(x.s) }, `${mmss1(x.s)}  ${KIND[x.kind]}`), h("span", { className: "soft small block" }, x.why)), h("span", { className: "row" }, x.trim ? answer(x, "shorten", "Shorten") : null, x.line ? answer(x, "card", "Add a card here") : null, answer(x, "keep", x.kind === "rushed" || x.kind === "opening" ? "Keep it" : "Keep as a rest")))),
     weak.some((x) => x.trim || x.line) ? h("p", { className: "soft small" }, "Shorten and Add a card make the video again. No Claude credit is used.") : null] : null;
   if (!isOpen(v.report) && !moments) return h("p", { className: "ok", id: "checks" }, v.report.ok ? "Checked: movement, colours, sound and ending are right." : "Checked. You kept it as it is.");
   return h("section", { className: "card", id: "checks" }, isOpen(v.report) ? findings(v.report, busy, to({ fixProblems: true }), to({ keepProblems: true })) : null, moments);

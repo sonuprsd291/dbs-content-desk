@@ -1,4 +1,4 @@
-import { backupCard, postChecks } from "./checks.js";
+import { backupCard, claimsCard, postChecks } from "./checks.js";
 import { costText, named, openingsCard, runCard, spendField, wordsCard } from "./ads.js";
 import { archiveView, putAway } from "./archive.js";
 import { designStep, isDrawn, slideFiles, slidePic, toStep as postStep, wordsStep } from "./posts.js";
@@ -162,15 +162,16 @@ function postView(p) {
   if (editing === p.id) return editView(p);
   const ad = p.ad && ["check", "kept", "posted"].includes(p.status) ? h("div", { className: "pair" }, h("div", null, p.status === "kept" ? runCard(ctx(), p) : null, openingsCard(ctx(), "posts", p, p.slides[0])), h("div", null, wordsCard(ctx(), "posts", p))) : null;
   if (p.status === "posted") return [h("section", { className: "card" }, resultRow(p)), ad];
-  if (p.status === "kept") return [h("article", { className: "card" }, media(p), p.ad ? null : h("p", { className: "caption" }, p.caption), h("hr"), ready(p, true)), ad];
+  if (p.status === "kept") return [h("article", { className: "card" }, media(p), p.ad ? null : h("p", { className: "caption" }, p.caption), h("hr"), ready(p, true)), proof(p), ad];
   if (s.jobs[`post:${p.id}`]?.busy) return h("section", { className: "card" }, h("h2", null, p.title), working2(p));
   const decide = (status, text, x, y) => act(async () => { await call(`/api/posts/${p.id}`, { status }); await leave(card, x, y); await refresh(true); toast(text, "Undo", async () => { await post(p.id, { status: "check" }); await go(`open/p${p.id}`); }); });
   const card = h("article", { className: "card review" + (p.type === "reel" && p.render === "ready" ? "" : " wide") }, media(p),
     h("div", { className: "body" }, h("span", { className: "tag" }, `${named(TYPE[p.type], p.ad)}${p.length ? `, ${mmss(p.length)}` : ""}`), p.due ? h("p", { className: "soft" }, `${p.day_name ? `For ${p.day_name}. ` : ""}${p.ad ? "Start" : "Post"} it on ${dayText(p.due)}.`) : null, p.type === "video" ? h("h2", null, p.title) : null, postChecks(ctx(), p), p.warn.map((w) => h("p", { className: "warn" }, w)), p.ad ? null : h("p", { className: "caption" }, p.caption), p.type === "story" && p.body ? h("p", { className: "soft caption" }, `Stickers\n${p.body}`) : null, working2(p),
       h("div", { className: "row actions" }, h("button", { className: "btn main grow", disabled: p.render !== "ready", onclick: decide("kept", p.ad ? "Kept. Next: run it in Ads Manager." : "Kept. Next: schedule it, or post it.", 0, 60) }, "Keep"),
         h("button", { className: "btn", onclick: isDrawn(p) ? postStep(ctx(), p, "design") : () => { editing = p.id; draw(); scrollTo(0, 0); } }, "Change"))));
-  return ad ? [card, ad] : card;
+  return [card, proof(p), ad];
 }
+const proof = (p) => claimsCard(ctx(), `/api/posts/${p.id}`, p.claims, !!s.jobs[`post:${p.id}`]?.busy, s.ai && p.status === "check" && !p.answer_id ? (how) => act(async () => { await call(`/api/posts/${p.id}/write`, { how }); await refresh(true); }) : null);
 const working2 = (p) => (s.jobs[`post:${p.id}`] ? working1(ctx(), `post:${p.id}`) : null);
 function ready(p, main) {
   const thumb = null, dl = p.type === "reel" || p.type === "picture" ? p.files[0] : p.files.at(-1);

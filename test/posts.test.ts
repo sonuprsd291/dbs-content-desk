@@ -18,6 +18,7 @@ test("only what can be drawn is kept", () => {
 });
 test("a post keeps to one element style on every slide, with several elements", () => {
   const slides = ["Your phone is quiet", "Call them", "It costs money", "Ask us"], mixed = P.fixPieces([{ style: "check", rows: [{ text: "x" }, { text: "y" }] }, { style: "people", who: "brand" }, { style: "cut", art: "money", arts: ["clock", "phone", "star", "nonsense"] }, { style: "words" }], slides);
+  assert.deepEqual(P.piecesOf({ design: JSON.stringify([{ style: "cut", sub: "", art: "phone", rows: [] }]) })[0].arts, [], "a post from an older version still opens");
   assert.equal(P.lookOf(mixed), ""); for (const [k, l] of Object.entries(P.LOOKS)) { const x = P.inLook(mixed, slides, k); assert.ok(x.every((y) => l.of.includes(y.style)), k); assert.equal(x.length, 4); }
   assert.deepEqual(mixed[2].arts, ["clock", "phone"]); assert.equal(P.inLook(mixed, slides, "cards")[0].style, "check"); for (const k of Object.keys(P.LOOKS)) assert.ok(P.POSTERS[P.inLook(mixed, slides, k)[0].style].rows || k === "chat", `the list is not lost in ${k}`); assert.equal(P.inLook(mixed, slides, "cut")[1].art, "ring"); assert.throws(() => P.inLook(mixed, slides, "people", false));
   for (let n = 0; n < 6; n++) assert.notEqual(P.lookOf(P.plainPieces(slides, n, true)), "", "also without Claude"); const said = P.posterText("carousel", ["Chat"], true, "", "cut"); assert.match(said, /The person chose cut/); assert.doesNotMatch(said, /- people/); assert.match(P.posterText("carousel", ["Chat"], true), /Two looks are never mixed/);

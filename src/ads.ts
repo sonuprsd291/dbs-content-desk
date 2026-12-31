@@ -68,10 +68,13 @@ export const AD_HOW: Record<string, string> = {
 };
 export const AD_RULES = RULES;
 export const CopyOut = { openings: z.array(z.object({ screen: z.string(), line: z.string(), why: z.string() })), texts: z.array(z.string()), headlines: z.array(z.string()), description: z.string() };
+/** Asked of every script, organic or ad. The finished file is checked for the same thing in src/pace.ts. */
+export const SECOND: Gate = { name: "Something happens by second two", max: 10, test: "Within the first 2 seconds something visible changes (a number, a card, a photo, a cut) that belongs to the hook. A greeting, a logo or a plain title first scores 0." };
 export const AD_GATES: Gate[] = [
-  { name: "Stops the right person", max: 20, test: "Within 2 seconds this buyer sees their own situation. A company name, a greeting or a general statement scores 0." },
+  { name: "Stops the right person", max: 15, test: "Within 2 seconds this buyer sees their own situation. A company name, a greeting or a general statement scores 0." },
+  SECOND,
   { name: "The problem is felt", max: 15, test: "It is a moment they have lived, with what it costs them. Not a word like stress or quality." },
-  { name: "Clear offer", max: 20, test: "A stranger can say what they get, for whom, and what happens after they press the button." },
+  { name: "Clear offer", max: 15, test: "A stranger can say what they get, for whom, and what happens after they press the button." },
   { name: "Real proof", max: 15, test: "Every claim has a number, a case or a demonstration that was given by the business. An invented or missing proof scores 0." },
   { name: "Doubt answered", max: 10, test: "The biggest reason not to act is named and answered." },
   { name: "One ask", max: 10, test: "One thing to do, the same as the button, said once and plainly." },

@@ -79,7 +79,7 @@ export function fixPieces(x: unknown, slides: string[], people = true): Piece[] 
     return p;
   });
 }
-export const piecesOf = (post: any): Piece[] => { let x: any = []; try { x = JSON.parse(post.design || "[]"); } catch {} return x; };
+export const piecesOf = (post: any): Piece[] => { let x: any = []; try { x = JSON.parse(post.design || "[]"); } catch {} return x.map((p: any) => ({ ...NO, ...p })); }; // a design from an older version lacks what came later
 /** Every word that stands on a slide besides its headline. */
 export const pieceWords = (x: Piece[]) => x.flatMap((p) => [p.sub, ...(POSTERS[p.style]?.rows || POSTERS[p.style]?.texts ? p.rows.flatMap((r) => [r.text, r.value]) : [])]).filter(Boolean);
 

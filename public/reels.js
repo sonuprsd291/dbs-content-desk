@@ -1,5 +1,5 @@
-import { isOpen, reelChecks } from "./checks.js";
-import { kindTag, BLANK, WORK, act, call, calm, h, icon, mmss, send, toast, usd, useLine, working, plain } from "./common.js";
+import { claimsCard, isOpen, reelChecks } from "./checks.js";
+import { kindTag, BLANK, WORK, act, call, calm, h, icon, mmss, send, toast, usd, useLine, working, plain, SIZE, takesRow } from "./common.js";
 import { aboutAd, costText, openingsCard, purpose, runCard, spendField, wordsCard } from "./ads.js";
 import { hideIdea } from "./archive.js";
 import { styleCard } from "./styles.js";
@@ -239,7 +239,7 @@ export function editor(c, id) {
         : n ? [n.title ? h("h2", null, n.title) : null, n.wait ? h("p", { className: "busy", role: "status" }, n.wait) : null, n.hint ? h("p", null, n.hint) : null, n.form ? n.form() : h("div", { className: "row" }, h("button", { className: n.wait ? "btn" : "btn main", onclick: act(n.run) }, n.text), n.also ? h("button", { className: "btn", onclick: act(n.also.run) }, n.also.text) : null)] : h("p", null, "All steps are done. The next scripts learn from these numbers."),
       late && !j?.busy ? h("div", { className: "note" }, h("span", null, h("b", null, `New in your folder: ${low(r.found.text)}`), h("span", { className: "soft small block" }, r.found.n > 1 ? "They are not in this video yet." : "It is not in this video yet.")), h("button", { className: "btn", onclick: () => c.sure("Make the video again?", "The new files are taken in, and the words and cuts are made new. Your changes to the lines are replaced.", "Make it again", async () => { await call(`/api/reels/${id}/shoot`, { edit: true }); part = "edit"; await c.refresh(true); }) }, r.found.n > 1 ? "Use them" : "Use it")) : null,
       sentLine(r.sent), !s.ai && at < 1 ? h("p", { className: "soft small" }, "Claude is off. Turn it on in Settings to get full scripts, checks and plans written from everything learned.") : null),
-    ...[() => [h("div", { className: `pair${part === "score" ? " score" : ""}` }, h("div", null, scriptPart(c, r, save, !!j?.busy)), h("div", null, score, built(c, r, save))), r.ad && r.script ? openingsCard(c, "reels", r, firstOf(r)) : null], () => (second === "voice" ? voicePart : shotsPart)(c, r, save, !!j?.busy, has), () => videoPart(c, r, save, !!j?.busy, has), () => [postPart(c, r, save), r.ad ? h("div", { className: "pair" }, h("div", null, runCard(c, r), openingsCard(c, "reels", r, firstOf(r))), h("div", null, wordsCard(c, "reels", r))) : null], () => [resultsPart(c, r, save), r.ad ? openingsCard(c, "reels", r, firstOf(r)) : null]][seen](),
+    ...[() => [h("div", { className: `pair${part === "score" ? " score" : ""}` }, h("div", null, scriptPart(c, r, save, !!j?.busy)), h("div", null, claims(c, r, !!j?.busy), score, built(c, r, save))), r.ad && r.script ? openingsCard(c, "reels", r, firstOf(r)) : null], () => (second === "voice" ? voicePart : shotsPart)(c, r, save, !!j?.busy, has), () => videoPart(c, r, save, !!j?.busy, has), () => [postPart(c, r, save), r.ad ? h("div", { className: "pair" }, h("div", null, runCard(c, r), openingsCard(c, "reels", r, firstOf(r))), h("div", null, wordsCard(c, "reels", r))) : null], () => [resultsPart(c, r, save), r.ad ? openingsCard(c, "reels", r, firstOf(r)) : null]][seen](),
     h("section", { className: "card fold" }, h("details", null, h("summary", null, "Topic, date and notes"), h("div", { className: "field" }, detailsPart(c, r, save))))];
 }
 /** The first words on screen of this ad. */
@@ -298,14 +298,19 @@ function frame(x) {
   if (x.move && !/static|locked|none|still/i.test(x.move)) svg.append(el("path", { d: "M34 148h22m-5-4 5 4-5 4", stroke: "#2563EB", "stroke-width": 2.5, fill: "none" }));
   return svg;
 }
-const SIZE = { ECU: "Detail", CU: "Close", MCU: "Medium close", MS: "Medium", MWS: "Medium wide", MLS: "Medium wide", WS: "Wide", FS: "Full", LS: "Wide", EWS: "Very wide" };
 /** One shot: tick it when it is filmed, open it for the framing, or change it. */
 function shotCard(id, x, after) {
   const f = {}, inp = (k, t) => h("label", { className: "field" }, h("span", null, t), (f[k] = h(k === "action" || k === "comp" ? "textarea" : "input", { ...(k === "action" || k === "comp" ? { rows: 2 } : { type: "text" }), value: x[k] ?? "" })));
   const line = (t, v) => (v ? h("p", { className: "small" }, h("b", null, `${t}: `), v) : null);
   return h("article", { className: "item shot" + (x.done ? " did" : "") }, frame(x), h("div", null, h("label", { className: "row tick" }, h("input", { type: "checkbox", checked: !!x.done, onchange: act(async (e) => { await call(`/api/reels/${id}/shot`, { n: x.n, done: e.target.checked }); await after(); }) }), h("b", { className: "grow" }, `${x.n}. ${x.clip}`), h("span", { className: "soft small" }, x.time ? `${x.time}s` : "")),
-    h("p", { className: "soft small" }, [SIZE[x.size] ?? x.size, x.angle && `${x.angle}`, x.move].filter(Boolean).join(", ")), h("p", null, x.action), line("Say", x.line), line("On screen", x.text),
-    h("details", null, h("summary", null, "Framing, light and changes"), h("div", { className: "field" }, line("Framing", x.comp), line("Light", x.light), line("Place", x.scene), line("Props", x.props), h("details", null, h("summary", null, "Change this shot"), h("div", { className: "field" }, inp("action", "What happens"), inp("line", "Say"), inp("text", "On screen"), inp("size", "Size"), inp("angle", "Angle"), inp("move", "Camera move"), inp("comp", "Framing"), inp("light", "Light"), h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { await call(`/api/reels/${id}/shot`, { n: x.n, ...Object.fromEntries(Object.entries(f).map(([k, e]) => [k, e.value])) }); document.activeElement?.blur(); await after(); toast("Saved."); }) }, "Save"))))))));
+    h("p", { className: "soft small" }, [SIZE[x.size] ?? x.size, x.angle && `${x.angle}`, x.move].filter(Boolean).join(", ")), h("p", null, x.action), line("Say", x.line), line("On screen", x.text), line("Framing", x.comp),
+    takesRow(x, async (b) => { await call(`/api/reels/${id}/shot`, { n: x.n, ...b }); await after(); }),
+    h("details", null, h("summary", null, "Light, place and changes"), h("div", { className: "field" }, line("Light", x.light), line("Place", x.scene), line("Props", x.props), h("details", null, h("summary", null, "Change this shot"), h("div", { className: "field" }, inp("action", "What happens"), inp("line", "Say"), inp("text", "On screen"), inp("size", "Size"), inp("angle", "Angle"), inp("move", "Camera move"), inp("comp", "Framing"), inp("light", "Light"), h("div", { className: "row" }, h("button", { className: "btn", onclick: act(async () => { await call(`/api/reels/${id}/shot`, { n: x.n, ...Object.fromEntries(Object.entries(f).map(([k, e]) => [k, e.value])) }); document.activeElement?.blur(); await after(); toast("Saved."); }) }, "Save"))))))));
+}
+/** The script in big letters, here or on the phone. It is the same private page that shows posts to approve. */
+function prompter(c, r) {
+  if (!filming(r)) return null; const at = `/c/${c.s.profile.token}#film/${r.id}`, sh = c.s.share, url = sh?.on && sh.host ? `http://${sh.host}:${sh.port}${at}` : "";
+  return h("div", { className: "field" }, h("div", { className: "row" }, h("a", { className: "btn", href: at, target: "_blank" }, "Open the teleprompter"), url ? h("button", { className: "btn link", onclick: act(async () => { await navigator.clipboard.writeText(url); toast("Link copied. Open it on the phone."); }) }, "Copy the phone link") : null), h("p", { className: "soft small" }, url ? "The phone link works on the same Wi-Fi as this Mac." : "To read it from your phone, turn on phone links in Settings."));
 }
 function shotsPart(c, r, save, busy, has) {
   const folder = filming(r) ? h("section", { className: "card" }, h("h2", null, "Your folder"), folderPart(c, r, !has.includes(OPEN), !!r.shots)) : null;
@@ -314,7 +319,7 @@ function shotsPart(c, r, save, busy, has) {
   const shot = (x) => shotCard(r.id, x, () => c.refresh(true));
   const get = (n) => p.shots.find((x) => x.n === n), done = p.shots.filter((x) => x.done).length;
   const need = [["Props", p.props], ["Clothes", p.wardrobe], ["Kit", p.kit]].filter(([, a]) => a?.length);
-  return [folder, h("section", { className: "card" }, h("h2", null, `${done} of ${p.shots.length} shots filmed`), p.summary ? h("p", null, p.summary) : null,
+  return [folder, h("section", { className: "card" }, h("h2", null, `${done} of ${p.shots.length} shots filmed`), p.summary ? h("p", null, p.summary) : null, prompter(c, r),
     p.shots.length > 1 ? h("div", { className: "seg" }, [["film", "Filming order"], ["video", "Video order"]].map(([k, t]) => h("label", null, h("input", { type: "radio", name: "order", checked: order === k, onchange: () => { order = k; c.draw(); } }), h("span", null, t)))) : null,
     need.length ? h("details", null, h("summary", null, icon("check"), "What to bring"), h("div", { className: "field" }, need.map(([t, a]) => h("div", null, h("b", null, t), h("ul", { className: "list" }, a.map((x) => h("li", null, x))))))) : null),
     order === "film" && p.setups.length > 1 && matchMedia("(min-width: 900px)").matches ? [h("div", { className: "row" }, h("h2", { className: "grow" }, "Shoot order"), h("span", { className: "soft small" }, "Film each setup back to back. This is not the order in the video.")),
@@ -382,7 +387,7 @@ function videoPart(c, r, save, busy, has) {
   return [h("section", { className: "card two" }, h("video", { className: "player", src: `/cut/${r.id}/video?${v.at}`, poster: `/cut/${r.id}/cover?${v.at}`, controls: true, playsInline: true, preload: "metadata" }),
       h("div", { className: "field" }, h("h2", null, `Your video, ${mmss(v.length)}`), r.spent.length ? h("details", null, h("summary", null, `Claude credit used: ${usd(r.spent.reduce((a, x) => a + x.usd, 0))}`), r.spent.map((x) => useLine(WORK[x.purpose] ?? x.purpose, x))) : null, v.note ? h("p", null, v.note) : null, v.warn ? h("p", { className: "warn" }, v.warn) : null, v.people ? h("p", { className: "soft" }, v.people) : null, v.stale ? h("p", { className: "warn" }, "The voice, clips or music changed after this video was made. Make it again.") : null,
         c.s.ai ? [h("label", { className: "field" }, h("span", null, "Ask for a change"), how), h("label", { className: "row tick" }, keep, h("span", { className: "grow" }, "Remember this for every video")), h("div", { className: "row" }, h("button", { className: "btn", disabled: busy || v.stale, onclick: act(async () => { if (!how.value.trim()) return how.focus(); how.blur(); await to({ how: how.value, remember: keep.checked })(); }) }, "Change it"))] : null)),
-    reelChecks(c, r, busy, to), styleCard(c, r, busy), drawCard(c, r, busy),
+    reelChecks(c, r, busy, to), claims(c, r, busy), styleCard(c, r, busy), drawCard(c, r, busy),
     more(v.items.length ? inside(say ? "Words and clips" : "Lines, captions and scenes", lines) : null, r.way === "film" && r.found ? inside("Your folder", folderPart(c, r, true)) : null, inside(V0 ? "Your clips and music" : "Clips and music", clips), inside("Edit plan", planPart(c, r, save, busy)), v.styled ? null : inside("Edit by hand", hand),
       h("div", { className: "row off" }, h("a", { className: "btn", href: `/cut/${r.id}/video?dl` }, "Download"), h("button", { className: "btn link", disabled: busy, style: { marginBlock: "8px" }, onclick: () => c.sure("Start the edit again?", "Your changes to the lines and any work in the full editor are replaced.", "Start again", to({})) }, "Start the edit again")))];
 }
@@ -394,10 +399,12 @@ function planPart(c, r, save, busy) {
   return [h("div", { className: "field" }, kids, h("details", null, h("summary", null, "Change the plan"), area), h("div", { className: "row" }, h("button", { className: "btn", onclick: copy(() => area.value) }, "Copy"), h("button", { className: "btn link", disabled: busy, onclick: () => c.sure("Plan the edit again?", "The plan you see now is replaced.", "Plan again", make("edit")) }, "Plan it again")))];
 }
 const saver = (c, r, save) => (k, label, props, fix = (x) => x) => h("label", { className: "field" }, h("span", null, label), h(props.rows ? "textarea" : "input", { value: r[k] ?? "", ...props, onchange: act2(async (e) => { await save({ [k]: fix(e.target.value) }); await c.refresh(); toast("Saved."); }) }));
+/** Once a video is made its words are spoken, so then only the person changes them. */
+const claims = (c, r, busy) => claimsCard(c, `/api/reels/${r.id}`, r.claims, busy, c.s.ai && !r.video?.at && !r.video?.clips.length ? (how) => act(maker(c, r)("change", { how, script: r.script })) : null);
 /** Watch it once more, and say when it goes out. */
 function postPart(c, r, save) {
   const v = r.video, f = saver(c, r, save);
-  return [h("section", { className: "card two" }, v?.at ? h("video", { className: "player", src: `/cut/${r.id}/video?${v.at}`, poster: `/cut/${r.id}/cover?${v.at}`, controls: true, playsInline: true, preload: "metadata" }) : null,
+  return [r.stage === "posted" ? null : claims(c, r, !!c.s.jobs[`reel:${r.id}`]?.busy), h("section", { className: "card two" }, v?.at ? h("video", { className: "player", src: `/cut/${r.id}/video?${v.at}`, poster: `/cut/${r.id}/cover?${v.at}`, controls: true, playsInline: true, preload: "metadata" }) : null,
     h("div", { className: "field" }, h("h2", null, v?.at ? `Watch it, ${mmss(v.length)}` : r.ad ? "The ad" : "Post it"), v?.stale ? h("p", { className: "warn" }, "Something changed after this video was made. Make it again.") : isOpen(v?.report) ? h("p", { className: "warn" }, "The check found something in this video.") : null, aiOf(v) ? h("p", { className: "soft" }, (r.ad ? "Say in Ads Manager that it is made with AI, if it asks." : "Turn on Instagram's AI label when you post.")) : null, r.stage === "posted" ? f("url", "Link to the post", { type: "text" }) : f("date", r.ad ? "Start it on" : "Post it on", { type: "date" }),
       h("div", { className: "row" }, v?.at ? h("a", { className: "btn", href: `/cut/${r.id}/video?dl` }, "Download") : null, v?.at ? h("button", { className: "btn link", onclick: () => { part = "edit"; c.draw(); } }, "Change the video") : null)))];
 }

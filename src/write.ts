@@ -1,4 +1,4 @@
-import { AD_COPY, AD_GATES, AD_LAYOUT, AD_STORY, CopyOut, adOf, adText } from "./ads.ts";
+import { AD_COPY, AD_GATES, AD_LAYOUT, AD_STORY, CopyOut, SECOND, adOf, adText } from "./ads.ts";
 import { coreText } from "./core.ts";
 import { PROOF } from "./perform.ts";
 import { z } from "zod";
@@ -30,7 +30,7 @@ export type Playbook = {
   look?: Look; lately?: { at: string; lines: string[] }[]; results?: number;
 };
 export type Learned = { core?: string; instructions: string; look: Look; book: Playbook | null; lessons: string[]; skill: any; ref: any; near: any[]; results: string[]; pace?: string };
-export type Shot = { n: number; clip: string; time: string; size: string; angle: string; move: string; scene: string; action: string; comp: string; light: string; line: string; text: string; props: string; done?: boolean };
+export type Shot = { n: number; clip: string; time: string; size: string; angle: string; move: string; scene: string; action: string; comp: string; light: string; line: string; text: string; props: string; done?: boolean; /** How often it was filmed, and the best one of them. */ takes?: number; best?: number };
 export type Shots = { summary: string; shots: Shot[]; setups: { name: string; location: string; look: string; notes: string; shots: number[] }[]; props: string[]; wardrobe: string[]; kit: string[] };
 export type Viral = { gates: { name: string; max: number; score: number; fix: string }[]; by: string; at: string; total?: number; stale?: boolean };
 
@@ -45,6 +45,9 @@ export const GATES: Gate[] = [
   { name: "Spoken voice", max: 10, test: "Sounds like a person talking. No written lines, no slogans." },
   { name: "Comment trigger", max: 5, test: "A reason to comment: a keyword that delivers something, a question or a debate." },
 ];
+
+/** The checks a person can tick without Claude. */
+export const byHand = (book: Playbook | null, ad: boolean): Gate[] => { if (ad) return AD_GATES; const own = book?.viral.gates ?? GATES; return own.some((g) => g.name === SECOND.name) ? own : [...own, SECOND]; };
 
 // ---------- what was learned, as text for Claude ----------
 const five = (r: any) => { const s: Study | null = r.study; return s ? `Opening: ${s.hook_text}\nStorytelling: ${s.story}\n${s.beats ? `Beats:\n${s.beats}\n` : ""}Visuals: ${s.visuals}\nMusic and sound: ${s.sound}\nEditing: ${s.edit}${s.captions ? `\nWords on screen: ${s.captions}\nMovement: ${s.motion}\nWhat makes people react: ${s.engage}` : ""}${s.ad ? `\n${AD_STUDY.filter(([k]) => s.ad![k]).map(([k, t]) => `${t}: ${s.ad![k]}`).join("\n")}` : ""}` : r.learn; };
@@ -238,6 +241,7 @@ const buildOf = (reel: any) => (adOf(reel) ? `${AD_LAYOUT}\n${AD_STORY}` : `${LA
 const askedOf = (reel: any) => { const ad = adOf(reel); return ad ? `\n${adText(ad)}` : ""; };
 /** Asked of every script, also when the playbook has its own checks. */
 export const STAY: Gate[] = [
+  SECOND,
   { name: "Whole story", max: 15, test: "Read it as a stranger. You can say who the person is, what they wanted, how it came to this, what it cost, what they did about it and how it ended. Name every part that is missing or only hinted at. An opening question that is not answered plainly scores at most 5." },
   { name: "Pain in the first line", max: 10, test: "The first line is a moment that hurts, which this audience has lived or fears. A topic, a greeting or a general statement scores 0." },
   { name: "Reason to finish", max: 15, test: "One question opens in the first 3 seconds and is only answered in the last third. Name the second at which it is answered. Every beat makes it worse or turns it." },

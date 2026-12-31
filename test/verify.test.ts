@@ -38,3 +38,7 @@ test("a post video leaves the app without a finding, filmed or only spoken", asy
   await m.ff("-f", "lavfi", "-i", "color=c=0x806040:s=1080x1920:r=30:d=3", "-f", "lavfi", "-i", "sine=f=300:r=48000:d=3", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", src);
   await Promise.all([true, false].map(async (video) => { const out = path.join(dir, `post-${video}.mp4`); await m.renderReel({ src, video, duration: 3, lines: [{ s: 0, e: 3, text: "One question more" }] as any, title: "Leads", brand, cta: "Message us", cutPauses: true, out, cover: path.join(dir, `${video}.jpg`) }); assert.deepEqual((await verify(out, false)).problems, []); }));
 });
+test("something new has to come in the first two seconds", () => {
+  const calm = Array.from({ length: 60 }, () => 0.06), at = (i: number, v = 0.3) => calm.map((x, n) => (n === i ? v : x)); assert.equal(P.opening(calm, 6)?.kind, "opening"); assert.equal(P.opening(at(12), 6), null); assert.equal(P.opening(at(2), 6)?.kind, "opening", "the title coming in does not count"); assert.equal(P.opening(at(19), 6)?.kind, "opening", "two seconds is the end"); assert.equal(P.opening(calm, 1.5), null);
+  assert.deepEqual(P.weakIn(calm, [{ s: 0, e: 6 }], [], 6).map((x) => x.kind), ["opening"]);
+});

@@ -20,7 +20,7 @@ import * as Core from "./core.ts";
 import * as L from "./learn.ts";
 import { PARTS as LOOK, colours, ideaOf, partsOf } from "./look.ts";
 import * as R from "./reels.ts";
-import { AD_GATES, AD_TYPES, GOALS as AD_GOALS, adOf, cleanAd, hasBlank } from "./ads.ts";
+import { AD_TYPES, GOALS as AD_GOALS, adOf, cleanAd, hasBlank } from "./ads.ts";
 import { ICON_NAMES } from "./icons.ts";
 import { LOOKS, NO, POSTERS, fixPieces, pieceWords, piecesOf } from "./posters.ts";
 import * as C from "./content.ts";
@@ -36,7 +36,9 @@ import { backUp, backupState, chooseBackup, due } from "./backup.ts";
 import { encodeAgain, verify, type Report } from "./verify.ts";
 import * as K from "./looks.ts";
 import { PACES, SERVICES, currentService, hasKey, removeVoiceKey, rolesOf, saveVoiceKey, servicesFor, useService } from "./voice.ts";
-import { GATES } from "./write.ts";
+import { byHand } from "./write.ts";
+import { filming, markShot, toFilm } from "./prompt.ts";
+import * as Q from "./claims.ts";
 import { addQuestions, goodThemes, newName, resume, warnings, work } from "./pipeline.ts";
 
 const PORT = Number(process.env.PORT || 4310);
@@ -137,9 +139,10 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
     profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), cast: castForScreen(p), castChoices: { ...CHOICES, part: PARTS }, worlds: worldsForScreen(p), canFilm: canFilm(), face: faceOfBrand(p.id), draw: K.usualDraw(p.id), site: W.siteOf(p.id), looksAlone: K.alone(p.id), looks: (K.startLookOf(p.id), K.lookForScreen(p.id)), teach: { organic: K.teachers(p.id, false).length, ads: K.teachers(p.id, true).length }, profile: { ...p, characters: "", guide_text: "", guide: p.guide_text.length, done: F.placeOf(p, "done"), trouble: F.folderTrouble() }, questions, refs, brand: await readiness(p), shoot: await photoList(p), products: productsOf(p.id), plan: await planOf(p),
     like: questions[0] ? closeRefs(p.id, questions[0].text, 1)[0] ?? null : null,
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
-    posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
+    posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map((x) => ({ ...parsePost(x), claims: Q.postClaims(p, x) })),
     hub: { on: H.hubOn(), linked: !!p.hub_id, look: H.lookOnly(), ...H.hubCalendar(p) }, weeks, themes: goodThemes(p.id), reels: await Promise.all(R.reelCards(p.id).map(async (x) => ({ ...x, found: lies(await found(x)) }))), skills: L.skillsOf(p.id), jobs: L.jobsOf(), backup: backupState(), results: L.results(p.id),
-    reel: reel ? { ...R.reelFull(reel), ...(reel.ad ? { gates: AD_GATES } : {}), found: await found(reel), style: V.styleFor(reel) } : null, styles: styleList(), ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), adBook: L.playbookOf(p.id, true), core: Core.coreState(), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), posters: Object.entries(POSTERS).filter(([k]) => k !== "people" || C.canDrawPeople(p)).map(([k, x]) => ({ k, name: x.name, rows: x.rows, own: !!x.own, texts: !!x.rows || !!x.texts })), postLooks: Object.entries(LOOKS).filter(([k]) => k !== "people" || C.canDrawPeople(p)).map(([k, x]) => ({ k, name: x.name, line: x.line, of: x.of })), things: ICON_NAMES, ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(), goals: AD_GOALS,
+    rules: { now: Q.ruleOf(p), auto: Q.ruleOf({ ...p, claims: "" }), list: Object.entries(Q.RULES).map(([k, x]) => ({ k, name: x.name })) },
+    reel: reel ? { ...R.reelFull(reel), claims: Q.reelClaims(p, reel, V.videoOf(reel)), gates: byHand(L.playbookOf(p.id), !!reel.ad), found: await found(reel), style: V.styleFor(reel) } : null, styles: styleList(), ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), adBook: L.playbookOf(p.id, true), core: Core.coreState(), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), posters: Object.entries(POSTERS).filter(([k]) => k !== "people" || C.canDrawPeople(p)).map(([k, x]) => ({ k, name: x.name, rows: x.rows, own: !!x.own, texts: !!x.rows || !!x.texts })), postLooks: Object.entries(LOOKS).filter(([k]) => k !== "people" || C.canDrawPeople(p)).map(([k, x]) => ({ k, name: x.name, line: x.line, of: x.of })), things: ICON_NAMES, ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(), goals: AD_GOALS,
   };
 }
 /** What lies in the folder of a video the person shoots. */
@@ -211,6 +214,7 @@ function editPost(post: any, b: any) {
     if (!["check", "kept", "posted"].includes(b.status)) throw new Bad("Unknown status.");
     if (["kept", "posted"].includes(b.status) && (hasBlank(adOf(post)) || BLANK.test([o.title ?? post.title, o.caption ?? post.caption, o.slides ?? post.slides, o.design ?? post.design, o.body ?? post.body].join(" ")))) throw new Bad("Fill in the part marked [ADD] first.");
     o.status = b.status;
+    if (b.status === "posted" && post.status !== "posted") proven("posts", { ...post, ...o });
     if (b.status === "posted") o.posted_at = post.posted_at || localDay(new Date());
     else o.posted_at = null;
   }
@@ -236,9 +240,15 @@ async function clientRoutes(req: IncomingMessage, res: ServerResponse, url: URL)
   if (what === "state") return json(res, {
     name: p.name, color: p.color, language: p.language, ink: media.inkOn(p.color),
     questions: (await readiness(p)).ready ? all("SELECT id, text FROM questions WHERE profile_id=? AND status='open' ORDER BY id", p.id) : [],
+    films: toFilm(p.id),
     posts: visible().map(parsePost).filter((x) => x.render === "ready").map(({ id, type, title, caption, body, files, client_state, client_note }) => ({ id, type, title, caption, body: type === "video" ? body : "", files, client_state, client_note })),
   });
   if (req.method !== "POST") throw new Bad("Not found.", 404);
+  if (what === "shot") { // ticks, takes and stars of a video that is being filmed, nothing else
+    const b = await body(req), r = filming(p.id, Number(id)), plan = r && R.reelFull(r).shots, s = plan?.shots.find((x: { n: number }) => x.n === Number(b.n)); if (!r || !s) throw new Bad("That shot is no longer there. Refresh the page.", 404);
+    try { markShot(s, b); } catch (e) { throw new Bad((e as Error).message); }
+    patch("reels", r.id, { shots: JSON.stringify(plan) }); return json(res, { ok: true });
+  }
   if (what === "upload") return json(res, await upload(req, url, p.id));
   if (what === "posts") {
     const post = visible().find((x) => x.id === Number(id));
@@ -262,8 +272,12 @@ const lastWay = (p: any, list: { way?: string }[]) => { const x = list.findLast(
 /** What the person said about a new ad. A mistake in it is shown in plain words. */
 const newAd = (x: any) => { try { return cleanAd(x); } catch (e) { throw new Bad(explain(e)); } };
 /** The words of an ad, another version of it, for a Reel and a post. Answers null when something else was asked. */
+/** The facts and promises of a post or Reel. Null when its trade has no rules. */
+const claimsOf = (table: "posts" | "reels", row: any) => { const p = one("SELECT * FROM profiles WHERE id=?", row.profile_id); return table === "reels" ? Q.reelClaims(p, row, V.videoOf(row)) : Q.postClaims(p, row); };
+const proven = (table: "posts" | "reels", row: any) => { if (claimsOf(table, row)?.open) throw new Bad(Q.STOP); };
 async function adAction(table: "posts" | "reels", row: any, action: string, b: any) {
   if (action === "ad") { await plain(() => C.editAd(table, row.id, b)); return { ok: true }; }
+  if (action === "claim") { await plain(async () => Q.answer(table, row, claimsOf(table, row)?.list ?? [], b)); return { ok: true }; }
   if (action === "opening") return { id: await plain(() => C.otherOpening(table, row.id, Number(b.n))) };
   return null;
 }
@@ -289,7 +303,7 @@ function schedule(table: "posts" | "reels", row: any, b: any) {
   if (!need("profiles", row.profile_id).hub_id) throw new Bad("Link this profile to a Marketing Hub client first.");
   const sent = H.sentOf(row.hub_sent); if (sent && !sent.full && !sent.again) throw new Bad("It is already in Marketing Hub. Change it there."); if (sent?.status === "published") throw new Bad("It is already posted.");
   const report = table === "reels" ? V.videoOf(row)?.report : reportOf(row); if (report?.problems.some((x) => !report.kept?.includes(x.code))) throw new Bad("The check found something in this video. Fix it, or choose Keep anyway, then send it.");
-  if (L.busy(key)) throw new Bad("Wait until it is finished.");
+  proven(table, row); if (L.busy(key)) throw new Bad("Wait until it is finished.");
   L.job(key, "Sending it to Marketing Hub", async () => { await C.sendOn(table, row.id, date, time, L.step(key)); patch(table, row.id, table === "reels" ? { date, at_time: time, stage: "scheduled" } : { due: date, at_time: time }); });
 }
 async function editReel(r: any, action: string, b: any) {
@@ -317,12 +331,12 @@ async function editReel(r: any, action: string, b: any) {
     if (cur.video?.stale) throw new Bad("Make the video again first."); schedule("reels", r, b); return { ok: true };
   }
   if (action === "scores") { // the person's own check
-    const gates = (r.ad ? AD_GATES : L.playbookOf(r.profile_id)?.viral.gates ?? GATES).map((g) => ({ name: g.name, max: g.max, score: b.yes?.includes(g.name) ? g.max : 0, fix: b.yes?.includes(g.name) ? "" : g.test }));
+    const gates = byHand(L.playbookOf(r.profile_id), !!r.ad).map((g) => ({ name: g.name, max: g.max, score: b.yes?.includes(g.name) ? g.max : 0, fix: b.yes?.includes(g.name) ? "" : g.test }));
     patch("reels", id, { viral: JSON.stringify({ by: "you", at: new Date().toISOString(), gates }) }); return { ok: true };
   }
   if (action === "shot") {
     const s = cur.shots?.shots.find((x) => x.n === Number(b.n)); if (!s) throw new Bad("That shot is no longer there. Refresh the page.");
-    if (b.done !== undefined) s.done = !!b.done;
+    try { markShot(s, b); } catch (e) { throw new Bad((e as Error).message); }
     for (const k of ["clip", "time", "size", "angle", "move", "scene", "action", "comp", "light", "line", "text", "props"] as const) if (b[k] !== undefined) s[k] = str(b[k], 1000);
     patch("reels", id, { shots: JSON.stringify(cur.shots) }); return { ok: true };
   }
@@ -351,7 +365,7 @@ async function editReel(r: any, action: string, b: any) {
       if (BLANK.test(cur.script)) throw new Bad("Fill in the part marked [ADD] first.");
     }
     if (b.stage === "posted" && r.ad && hasBlank(adOf(r))) throw new Bad("Fill in the part marked [ADD] in the words of the ad first.");
-    if (b.stage === "scheduled" && !(o.date ?? r.date)) throw new Bad("Choose the date first.");
+    if (b.stage === "scheduled" && !(o.date ?? r.date)) throw new Bad("Choose the date first."); if (["scheduled", "posted"].includes(b.stage) && b.stage !== r.stage) proven("reels", { ...r, ...o });
     o.stage = b.stage; o.posted_at = b.stage === "posted" ? r.posted_at || localDay(new Date()) : null;
   }
   patch("reels", id, o);
@@ -761,7 +775,7 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
       if (req.method !== "GET" && req.headers.origin && !ok.some((h) => req.headers.origin === "http://" + h)) throw new Bad("Not allowed.", 403);
     }
     if (url.pathname.startsWith("/c/")) return await clientRoutes(req, res, url);
-    if (["/app.css", "/client.js", "/common.js", "/fonts/PlusJakartaSans.ttf", "/fonts/Inter.woff2", "/dbs-mark.svg", "/icon.svg"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
+    if (["/app.css", "/client.js", "/common.js", "/film.js", "/fonts/PlusJakartaSans.ttf", "/fonts/Inter.woff2", "/dbs-mark.svg", "/icon.svg"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
     if (publicSide) throw new Bad("Not found.", 404);
     if (url.pathname === "/") return await sendFile(req, res, path.join(PUBLIC, "index.html"));
     if (url.pathname === "/hub/back") { let bad = "", look = false, from = ""; try { from = await H.finishHub(url.searchParams); look = await H.hubCan().then((c) => !c.write, () => false); void syncAll(PORT); } catch (e) { bad = (e as Error).message; } res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" }); return void res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Marketing Hub</title><link rel="stylesheet" href="/app.css"><main><h1>${bad ? "Not connected" : look ? "One box was not ticked" : "Marketing Hub is connected"}</h1><p>${bad || (look ? "This app can look, but not send. Open Content Desk, press Connect again, and tick the yellow box “Also let Claude make changes” before you allow." : from ? "It can look and send. Now choose the day and the time." : "It can look and send. Next, check that your clients are linked.")}</p><p><a class="btn main" href="/#${bad ? "plan" : from || (look ? "plan" : "plan/clients")}">${from && !bad ? "Go back to your post" : "Open Content Desk"}</a></p></main>`); }

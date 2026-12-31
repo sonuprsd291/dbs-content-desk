@@ -113,6 +113,8 @@ const SONGS: Record<string, Song> = {
 };
 /** The few notes that end every video of this brand. */
 export function motif(seed: number) { const r = dice(seed * 7919 + 17), shapes = [[0, 2, 4], [4, 2, 5], [2, 4, 5, 7], [0, 4, 2, 5], [5, 4, 7], [0, 2, 1, 5], [4, 5, 2, 7], [2, 0, 4, 5], [0, 5, 4, 7], [7, 4, 5]]; return shapes[Math.floor(r() * shapes.length)]; }
+/** The time between two beats of a brand's tune in a video of this length. A bar always ends with the last word. */
+export function stepOf(world: string, kind: number, seed: number, length: number) { const s = SONGS[world] ?? SONGS.toy, bpm = s.bpm[0] + (s.bpm[1] - s.bpm[0]) * dice(seed * 104729 + kind * 31 + 5)(), want = (60 / bpm) * s.beats; return length / Math.max(1, Math.round(length / want)) / s.beats; }
 /** The tune under one video. It changes with the story at the next bar, stops with the last word and closes with the brand's own notes. */
 export function tune(world: string, kind: number, seed: number, length: number, end: number, moods: Mood[] = [], sign = true): Stereo {
   const s = SONGS[world] ?? SONGS.toy, r = dice(seed * 104729 + kind * 31 + 5), o: Out = { s: blank(length + end), rnd: dice(seed + 99) }, bpm = s.bpm[0] + (s.bpm[1] - s.bpm[0]) * r(), key = s.key + Math.floor(r() * 7) - 3, set = Math.floor(r() * 4), line = Array.from({ length: 16 }, () => 0); let at = 2 + Math.floor(r() * 3);
@@ -155,11 +157,14 @@ const EFFECTS: Record<string, Fx> = {
 /** How loud each small sound is at its loudest moment, the same in every world. */
 const HEARD: Record<Effect, number> = { tick: -35, pop: -29, thud: -23, whoosh: -30, pen: -34 };
 const loudest = (s: Stereo) => { let top = -99; for (let t = 0; t + 0.4 <= s.l.length / RATE; t += 0.1) top = Math.max(top, loudness(s, 0.4, t)); return top; };
+/** The first moment that can be heard: a tenth of the loudest. */
+const onset = (s: Stereo) => { let top = 0; for (const x of s.l) top = Math.max(top, Math.abs(x)); return Math.max(0, s.l.findIndex((x) => Math.abs(x) > top * 0.1)); };
 /** All effects of one video in one track. */
-export function effects(world: string, kind: number, seed: number, hits: { t: number; kind: Effect }[], length: number): Stereo {
+/** contact: every sound starts exactly when its thing appears. Without it, a whoosh swells up a little before. */
+export function effects(world: string, kind: number, seed: number, hits: { t: number; kind: Effect }[], length: number, contact = false): Stereo {
   const s = SONGS[world] ?? SONGS.toy, r = dice(seed * 104729 + kind * 31 + 5); r(); const key = s.key + Math.floor(r() * 7) - 3, all = blank(length), rnd = dice(seed + 7), fx = EFFECTS[world] ?? EFFECTS.toy, gain: Partial<Record<Effect, number>> = {}, LEAD = 0.2;
   hits.forEach((h, i) => {
-    if (h.t >= length) return; const o: Out = { s: blank(1.8), rnd }; fx[h.kind](o, LEAD, hz(step(key, s.scale, i % 3))); const k = (gain[h.kind] ??= 10 ** ((HEARD[h.kind] - loudest(o.s)) / 20)), at = Math.round((h.t - LEAD) * RATE);
+    if (h.t >= length) return; const o: Out = { s: blank(1.8), rnd }; fx[h.kind](o, LEAD, hz(step(key, s.scale, i % 3))); const k = (gain[h.kind] ??= 10 ** ((HEARD[h.kind] - loudest(o.s)) / 20)), at = Math.round(h.t * RATE) - (contact ? onset(o.s) : Math.round(LEAD * RATE));
     for (let n = Math.max(0, -at); n < o.s.l.length && at + n < all.l.length; n++) { all.l[at + n] += o.s.l[n] * k; all.r[at + n] += o.s.r[n] * k; }
   });
   room(all, s.wet * 0.45, s.size * 0.9); for (let i = 0; i < all.l.length; i++) { all.l[i] = Math.max(-0.9, Math.min(0.9, all.l[i])); all.r[i] = Math.max(-0.9, Math.min(0.9, all.r[i])); } return all;

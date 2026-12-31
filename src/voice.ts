@@ -142,7 +142,7 @@ export async function speakTurns(p: any, id: string, turns: Turn[], cast: Record
 }
 
 export type Turn = { who: string; lines: string[] };
-const ROLE = /^(\p{Lu}[\p{Lu} ]{1,20}):\s*(.+)$/u;
+export const ROLE = /^(\p{Lu}[\p{Lu} ]{1,20}):\s*(.+)$/u;
 /** A scene is written as "OWNER: words". A line without a name belongs to the one before. Empty when there are no names. */
 export function turnsOf(text: string): Turn[] {
   const out: Turn[] = [];
