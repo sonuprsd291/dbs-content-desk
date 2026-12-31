@@ -11,7 +11,7 @@ import { BLANK } from "./cut.ts";
 import { MEDIA, all, db, insert, one, patch } from "./db.ts";
 import { hubCan, refOf, sendToHub, type Media } from "./hub.ts";
 import { ff } from "./media.ts";
-import { refFull, withBook } from "./learn.ts";
+import { busy, refFull, withBook } from "./learn.ts";
 import { likeAd } from "./write.ts";
 import { askOf, warnings, work } from "./pipeline.ts";
 import { addReel, storedIdeas, weekPicks } from "./reels.ts";
@@ -133,6 +133,7 @@ export const designOf = (post: any, p: any): Piece[] => { const x = piecesOf(pos
 export function editAd(table: "posts" | "reels", id: number, b: any) {
   const row = one(`SELECT * FROM ${table} WHERE id=?`, id), old = adOf(row); if (!old) throw new Error("This is not an ad."); const ad = cleanAd(b, old);
   if (table === "reels") {
+    if (busy(`reel:${id}`)) throw new Error("Wait until it is finished."); // the video that is being made would be saved over this
     // The offer and the button stand in a video with an editing style, so it has to be made again when they change.
     const v = row.video ? JSON.parse(row.video) : null, ask = GOALS[old.goal].button, moved = ad.goal !== old.goal, shown = !!v?.styled && (moved || ad.offer !== old.offer);
     if (v && moved && v.ask === ask) v.ask = GOALS[ad.goal].button; if (shown && v.at) v.stale = true;

@@ -15,7 +15,7 @@ import { learned, lookOf } from "./learn.ts";
 import { hear, type Check } from "./hear.ts";
 import { ff, hasSound, keepParts, kit, normalise, probe, sh, transcribe } from "./media.ts";
 import { askOf, pickLocale } from "./pipeline.ts";
-import { FONTS, KINDS, art, baseCss, captionCss, captionFits, ending, esc, ground as floor, hook as opening, n3, scene as drawScene, type Hit, type Part, type Said, type Scene } from "./scenes.ts";
+import { FONTS, KINDS, art, baseCss, captionCss, captionFits, ending, esc, ground as floor, hook as opening, n3, n6, scene as drawScene, type Hit, type Part, type Said, type Scene } from "./scenes.ts";
 import { ACTS } from "./acts.ts";
 import { likeScript } from "./spell.ts";
 import { FACES, PLACES, castOf, person, whoIs } from "./people.ts";
@@ -331,9 +331,11 @@ export async function cut(v: Video, dir: string, out: string, L: ReturnType<type
   const g: string[] = [], pic = (c: Clip) => at(path.join(dir, c.file));
   L.pieces.forEach((p, i) => {
     const k = pic(p.clip), d = p.e - p.s;
-    g.push(`[${k}:v]trim=${n3(p.s)}:${n3(p.e)},setpts=PTS-STARTPTS[v${i}]`, `[${k}:a]atrim=${n3(p.s)}:${n3(p.e)},asetpts=PTS-STARTPTS,afade=t=in:d=0.012,afade=t=out:st=${n3(Math.max(0, d - 0.012))}:d=0.012[a${i}]`);
+    g.push(`[${k}:v]trim=${n6(p.s)}:${n6(p.e)},setpts=PTS-STARTPTS[v${i}]`, `[${k}:a]atrim=${n6(p.s)}:${n6(p.e)},asetpts=PTS-STARTPTS,afade=t=in:d=0.012,afade=t=out:st=${n3(Math.max(0, d - 0.012))}:d=0.012[a${i}]`);
   });
-  g.push(`${L.pieces.map((_, i) => `[v${i}][a${i}]`).join("")}concat=n=${L.pieces.length}:v=1:a=1[c0][voice0]`);
+  g.push(`${L.pieces.map((_, i) => `[v${i}][a${i}]`).join("")}concat=n=${L.pieces.length}:v=1:a=1[c00][voice0]`);
+  // A voice made slower can be longer than the picture under it. The last picture stays, or every clip laid over it would end too.
+  g.push(`[c00]tpad=stop_mode=clone:stop_duration=${n3(L.length)},trim=0:${n6(L.length)}[c0]`);
   let last = "c0"; const ai = voiceOf(v), shown = new Map<number, number>();
   L.placed.forEach((p, i) => {
     const c = p.item.cover && v.clips.find((x) => x.id === p.item.cover); if (!c) return;
@@ -646,7 +648,8 @@ export async function checkVoice(id: number, say: Say) {
 /** Another speed: same recording, same scenes, new timing. Nothing is paid. */
 export async function setPace(id: number, pace: Pace, say: Say) {
   const v = load(id), r = one("SELECT profile_id p FROM reels WHERE id=?", id)!; if (!voiceOf(v)) throw new Error("Make the voice first.");
-  say("Setting the speed and the pauses"); await shape(id, v, r.p, pace); v.stale = !!v.at; store(id, v); await checkVoice(id, say);
+  const heard = voiceOf(v)!.voice!.check;
+  say("Setting the speed and the pauses"); await shape(id, v, r.p, pace); if (heard) voiceOf(v)!.voice!.check = heard; v.stale = !!v.at; store(id, v); if (!heard) await checkVoice(id, say); // the same words, so what was heard still counts
   if (v.items.some((x) => !x.off)) await finish(id, undefined, undefined, say);
 }
 /** The voice over a brand-coloured picture that shows where no clip does. */
@@ -751,7 +754,7 @@ export async function make(id: number, how: string, say: Say) {
   // Without talking there is nothing to choose between, so Claude is only asked when the person wants a change.
   if (aiOn() && (how || !quiet)) { say(how ? "Changing the edit" : "Choosing the best takes and planning the cuts"); await aiPlan(v, p, learned(p, reel.topic, reel.skill_id, reel.ref_id, !!reel.ad), reel, how, k?.key); }
   else { if (how) throw new Error("This needs Claude. Turn it on in Settings."); if (k) rulePlan(v, p, reel, k.key); else plainPlan(v, p, reel); }
-  store(id, v); await finish(id, v, p, say);
+  v.stale = !!v.at; store(id, v); await finish(id, v, p, say);
 }
 /** A line without the time of its words is only guessed, and then pictures run ahead of the voice. */
 export const guessed = (c?: Clip | null) => !!c?.lines.some((l) => l.text.trim() && !l.words?.length);
@@ -764,7 +767,7 @@ export async function finish(id: number, v = load(id), p = one("SELECT p.* FROM 
   const reel = one("SELECT * FROM reels WHERE id=?", id)!, k = styleOf(v, reel); await trueTimes(id, v, p.language, say);
   if (k) v.length = await makeStyled(id, v, p, reel, k, say);
   else { say("Cutting the clips and mixing the sound"); await build(id, v, brandOf(p), lookFor(p, reel), say); say("Drawing the scenes and words in your style"); v.length = await render(id); v.styled = undefined; v.drawn = drawOf(reel); v.lookId = drawOf(reel) === "motion" ? chosenLook(reel).id : undefined; v.why = undefined; v.say = undefined; }
-  Object.assign(v, { at: new Date().toISOString(), stale: false }); await inspect(id, v, say); store(id, v);
+  Object.assign(v, { at: new Date().toISOString(), stale: v.clips.some((c) => !c.ready) }); await inspect(id, v, say); store(id, v); // a clip that was never read is not in it
 }
 // ---------- looking at what came out ----------
 /** Checks the finished file and looks for weak seconds. A check that cannot be made never costs the person their video. */
@@ -799,10 +802,10 @@ export async function fixVideo(id: number, say: Say) {
 /** One weak moment: cut most of it out, leave it, or show a card there. True when the video has to be made again. */
 export function answerWeak(id: number, n: number, how: "shorten" | "keep" | "card") {
   const v = load(id), x = v.weak?.[n]; if (!x) throw new Error("This moment is no longer there. Refresh the page.");
-  if (how === "card") { if (!x.line) throw new Error("A card does not fit here."); const w = v.items.find((y) => y.id === x.line)!.text; v.scenes.push({ from: x.line, to: x.line, kind: "words", title: w.slice(0, 60), rows: [], art: "", turn: false, full: true }); store(id, v); return true; }
+  if (how === "card") { if (!x.line) throw new Error("A card does not fit here."); const w = v.items.find((y) => y.id === x.line)!.text; v.scenes.push({ from: x.line, to: x.line, kind: "words", title: w.slice(0, 60), rows: [], art: "", turn: false, full: true }); v.stale = !!v.at; store(id, v); return true; }
   const L = speaks(v) && v.items.length ? layout(v) : null, a = L && sourceAt(L, x.s), z = L && sourceAt(L, x.e - 0.01);
   if (how === "keep") { x.kept = true; let t = 0; for (const p of L?.pieces ?? []) { const s = Math.max(x.s, t), e = Math.min(x.e, t + p.e - p.s); if (e > s) (v.rests ??= []).push({ kind: x.kind, file: p.clip.file, s: p.s + s - t, e: p.s + e - t }); t += p.e - p.s; } store(id, v); return false; }
-  if (!x.trim || !a || !z || a.piece !== z.piece) throw new Error("This moment cannot be shortened."); (v.trims ??= []).push({ file: a.file, s: a.t + REST / 2, e: z.t - REST / 2 }); store(id, v); return true;
+  if (!x.trim || !a || !z || a.piece !== z.piece) throw new Error("This moment cannot be shortened."); (v.trims ??= []).push({ file: a.file, s: a.t + REST / 2, e: z.t - REST / 2 }); v.stale = !!v.at; store(id, v); return true;
 }
 /** So much quiet stays, or the next words would fall over the last ones. */
 const REST = 0.4;
@@ -862,6 +865,7 @@ export function change(id: number, b: { say?: string[]; hook?: string; ask?: str
   for (const x of b.items ?? []) { const t = v.items.find((y) => y.id === x.id); if (!t) continue; if (x.off !== undefined) t.off = x.off; if (x.text !== undefined && t.text) t.text = x.text || t.text; }
   if (b.say && v.say) v.say = b.say;
   if (b.scenes) v.scenes = v.scenes.map((x, i) => ({ ...x, off: !b.scenes!.includes(i) }));
+  v.stale = !!v.at; // until the new one is there: if making it fails, the old video must not go out as this one
   store(id, v);
 }
 export async function removeAll(id: number) {

@@ -1,6 +1,6 @@
 // A copy of everything this app made, in a folder the person chose. Only what changed is copied, once a day.
 // The copy is a complete data folder: "Use another data folder" in the Mac app opens it, on this Mac or another one.
-import { existsSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DATA, db, one, setSetting, setting } from "./db.ts";
@@ -17,7 +17,8 @@ export function backupState(now = new Date()) {
   const folder = setting("backup_folder"), last = setting("backup_last"), days = last ? Math.floor((now.getTime() - new Date(last).getTime()) / 864e5) : null;
   return { folder, last, error: setting("backup_error"), late: !folder || days === null || days >= OLD, there: !!folder && existsSync(folder) };
 }
-const inside = (a: string, b: string) => { const r = path.relative(a, b); return !r || (!r.startsWith("..") && !path.isAbsolute(r)); };
+const real = (f: string) => { try { return realpathSync(f); } catch { return path.resolve(f); } };
+const inside = (a: string, b: string) => { const r = path.relative(real(a), real(b)); return !r || (!r.startsWith("..") && !path.isAbsolute(r)); };
 export async function chooseBackup(folder: string) {
   if (!folder) { setSetting("backup_folder", ""); setSetting("backup_error", ""); return; }
   if (!path.isAbsolute(folder) || !existsSync(folder) || !statSync(folder).isDirectory()) throw new Error("This folder is not there. Choose another one.");
@@ -27,11 +28,14 @@ export async function chooseBackup(folder: string) {
 }
 let running = false;
 export async function backUp(now = new Date()) {
-  const { folder } = backupState(); if (!folder || running) return; running = true;
+  const { folder } = backupState(); if (!folder || running) return; running = true; let again = false;
   try {
     // A disk that is not connected must never become a new folder on this Mac.
     if (!existsSync(folder)) throw new Error("The backup folder is not there. Connect its disk, or choose another folder.");
-    const to = path.join(folder, NAME), mark = path.join(to, MARK), older = path.join(to, "older"), had = path.join(to, "content-hub.db");
+    const to = path.join(folder, NAME);
+    // The backup folder itself can be the one in use, when it was opened instead of a copy. Writing the backup would then replace the open database.
+    if (inside(DATA, to) || inside(to, DATA)) throw new Error("Content Desk is working inside its own backup folder. Choose another place for the backup.");
+    const mark = path.join(to, MARK), older = path.join(to, "older"), had = path.join(to, "content-hub.db");
     if (existsSync(had) && !one("SELECT id FROM profiles LIMIT 1")) throw new Error("This app is empty, so the full backup was left as it is.");
     await mkdir(older, { recursive: true }); if (!existsSync(mark)) await writeFile(mark, "Made by Content Desk, once a day. Do not change anything in here.\nTo use it: open Content Desk, then File, Use another data folder, and choose a copy of this folder.\nThe folder \"older\" has the database of the last days. Your keys for Claude and the voice services are not in here.\n");
     // The database is copied in one piece, also while the app is writing to it.
@@ -39,6 +43,8 @@ export async function backUp(now = new Date()) {
     await sh("/usr/bin/rsync", ["-a", "--delete", ...SKIP.flatMap((x) => ["--exclude", x]), "--exclude", "/older", "--exclude", `/${MARK}`, "--exclude", "/content-hub.new.db", `${DATA}/`, `${to}/`], 3 * 3600_000);
     if (existsSync(had)) await rename(had, path.join(older, `content-hub ${day(statSync(had).mtime)}.db`)); await rename(fresh, had);
     const many = (await readdir(older)).filter((x) => /^content-hub \d{4}-\d\d-\d\d\.db$/.test(x)).sort(); for (const x of many.slice(0, -KEEP)) await rm(path.join(older, x), { force: true });
-    setSetting("backup_last", now.toISOString()); setSetting("backup_error", "");
+    if (setting("backup_folder") !== folder) again = true; // another folder was chosen meanwhile, and it has nothing yet
+    else { setSetting("backup_last", now.toISOString()); setSetting("backup_error", ""); }
   } catch (e) { setSetting("backup_error", (e as Error).message.slice(0, 300)); throw e; } finally { running = false; }
+  if (again) await backUp(now);
 }

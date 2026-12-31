@@ -22,7 +22,7 @@ function free(kind: Kind, r: any) {
     if (busy(`${kind}:${r.id}`) || (kind === "post" && r.render === "working") || ["queued", "working"].includes(a?.status)) throw new Error(WAIT);
     return;
   }
-  if (busy(`book:${r.id}`) || busy(`hooks:${r.id}`) || busy(`ideas:${r.id}`) || all("SELECT id FROM thoughts WHERE profile_id=?", r.id).some((x) => busy(`think:${x.id}`)) || one("SELECT 1 FROM answers WHERE profile_id=? AND status IN ('queued','working')", r.id)) throw new Error(WAIT);
+  if (["book", "adbook", "looks", "cast", "site"].some((k) => busy(`${k}:${r.id}`)) || busy(`hooks:${r.id}`) || busy(`ideas:${r.id}`) || all("SELECT id FROM thoughts WHERE profile_id=?", r.id).some((x) => busy(`think:${x.id}`)) || one("SELECT 1 FROM answers WHERE profile_id=? AND status IN ('queued','working')", r.id)) throw new Error(WAIT);
   for (const k of ["reel", "post", "ref"] as const) for (const x of all(`SELECT * FROM ${TABLE[k]} WHERE profile_id=?`, r.id)) free(k, x);
 }
 /** Everything is looked at first, so a list is archived whole or not at all. */
@@ -65,6 +65,8 @@ async function eraseProfile(p: any) {
   await dropLooks(p.id); const cast = castOfBrand(p); if (cast) for (const i of cast.people.keys()) await drop(path.join(PICS, picName(p.id, i, cast)));
   for (const t of ["answers", "questions", "plan", "products", "playbooks", "lessons", "skills", "hooks", "asks", "hidden", "ideas", "thoughts"]) run(`DELETE FROM ${t} WHERE profile_id=?`, p.id);
   run("DELETE FROM settings WHERE k LIKE ?", `noref:${p.id}:%`);
+  for (const k of ["site:", "style:", "looks_read:", "looks_alone:", "looks_face:"]) run("DELETE FROM settings WHERE k=? OR k LIKE ?", k + p.id, `${k}${p.id}:%`);
+  run("DELETE FROM settings WHERE k=? OR k LIKE ? ESCAPE '!'", `photos:p${p.id}`, `voice!_${p.id}!_%`);
   await dropHome(p.home);
   run("DELETE FROM profiles WHERE id=?", p.id); // what Claude cost stays in Usage, as Deleted profile
 }

@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS reels (
   add("reels", { video: text, way: text }); // video: the clips and their edit. way: film, voice, or empty while nothing is chosen
 }
 upgradeLearn();
+/** A backup opened in another place still has the old address of the videos the app keeps itself. */
+for (const r of all("SELECT id, video FROM refs WHERE video LIKE '%/refs/%'")) { const f = path.join(REFS, `${r.id}.mp4`); if (r.video !== f && path.basename(r.video) === `${r.id}.mp4` && !existsSync(r.video) && existsSync(f)) patch("refs", r.id, { video: f }); }
 
 // ---------- longer work runs in the background; the screen shows it ----------
 type Job = { label: string; error: string; busy: boolean; at: number };
@@ -329,14 +331,17 @@ export async function grow(p: any, say: (t: string) => void = () => {}, ad = fal
   const have = new Set(skillsOf(p.id, ad).map((s) => s.name.toLowerCase()));
   for (const s of g.skills) if (!have.has(s.name.toLowerCase())) insert("skills", { profile_id: p.id, ad: bit(ad), name: s.name, length: s.length, use_when: s.use_when, hook: s.hook, steps: JSON.stringify(s.steps), skeleton: s.skeleton, example: s.example, refs: JSON.stringify(s.refs.filter((x) => ok.has(x))) });
 }
-export const startGrow = (p: any, ad = false) => { const key = jobKey(p.id, ad); return job(key, "Learning from what is new", () => { tried.set(key, Date.now()); return grow(p, step(key), ad); }); };
-const tried = new Map<string, number>();
+export const startGrow = (p: any, ad = false) => { const key = jobKey(p.id, ad); return job(key, "Learning from what is new", async () => { tried.set(key, Date.now()); try { await grow(p, step(key), ad); fails.delete(key); } catch (e) { const of = newest(p.id), was = fails.get(key); fails.set(key, { n: was?.of === of ? was.n + 1 : 1, of }); throw e; } }); };
+/** Changes when something new is there to learn from. */
+const newest = (pid: number) => JSON.stringify(one("SELECT (SELECT MAX(id) FROM refs WHERE profile_id=?1) r, (SELECT COUNT(*) FROM refs WHERE profile_id=?1 AND study!='') s, (SELECT MAX(id) FROM lessons WHERE profile_id=?1) l", pid));
+const tried = new Map<string, number>(), fails = new Map<string, { n: number; of: string }>();
 /** Every minute: if something new was studied, said or posted, Claude learns from it. New things that arrive together are read together. */
 export function keepLearning(now = Date.now()) {
   if (!aiOn()) return [];
   const started: number[] = [];
   for (const p of all("SELECT * FROM profiles WHERE archived='' ORDER BY id")) for (const ad of [false, true]) {
     const key = jobKey(p.id, ad), failed = !!jobs.get(key)?.error;
+    const bad = fails.get(key); if (bad && bad.n >= 3 && bad.of === newest(p.id)) continue; // three failures cost enough; the button still works
     if (busy(key) || now - (tried.get(key) ?? 0) < (failed ? 60 : 10) * 60_000) continue;
     if (all("SELECT id FROM refs WHERE profile_id=?", p.id).some((r) => busy(`ref:${r.id}`))) continue; // wait until the whole group is studied
     const b = playbookOf(p.id, ad), studied = taught(p.id, ad).length;

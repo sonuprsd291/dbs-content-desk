@@ -13,6 +13,8 @@ export type Part = { css: string; html: string; js: string[]; hits: Hit[] };
 
 export const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const n3 = (x: number) => Number(x.toFixed(3));
+/** For cutting pictures. With three decimals 4.0667 becomes 4.067, one frame too many at every such cut, and the words slip away from the voice. */
+export const n6 = (x: number) => Number(x.toFixed(6));
 const FACE: Record<Look["type"], { css: string; wide: number; high: number }> = {
   weights: { css: '"Brand"', wide: 0.6, high: 0.98 }, serif: { css: '"Playfair Display","Brand"', wide: 0.56, high: 1.02 }, condensed: { css: '"Narrow","Brand"', wide: 0.49, high: 0.94 },
   heavy: { css: '"Archivo Black","Brand"', wide: 0.7, high: 1 }, hand: { css: '"Hand","Brand"', wide: 0.56, high: 1.12 }, mono: { css: '"Space Mono","Brand"', wide: 0.62, high: 1.04 },

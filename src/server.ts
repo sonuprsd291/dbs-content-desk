@@ -1,7 +1,7 @@
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import { BLANK } from "./cut.ts";
 import { createReadStream, createWriteStream } from "node:fs";
-import { copyFile, mkdir, readdir, rm, stat } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import { randomBytes } from "node:crypto";
 import os from "node:os";
@@ -39,7 +39,7 @@ import { PACES, SERVICES, currentService, hasKey, removeVoiceKey, rolesOf, saveV
 import { byHand } from "./write.ts";
 import { filming, markShot, toFilm } from "./prompt.ts";
 import * as Q from "./claims.ts";
-import { addQuestions, goodThemes, newName, resume, warnings, work } from "./pipeline.ts";
+import { addQuestions, goodThemes, making, newName, resume, warnings, work } from "./pipeline.ts";
 
 const PORT = Number(process.env.PORT || 4310);
 const SHARE_PORT = PORT + 1;
@@ -50,7 +50,7 @@ const MAX_UPLOAD = 3e9;
 class Bad extends Error { code: number; constructor(m: string, code = 400) { super(m); this.code = code; } }
 const json = (res: ServerResponse, v: unknown, code = 200) => { res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" }); res.end(JSON.stringify(v)); };
 async function body(req: IncomingMessage) {
-  let s = "";
+  let s = ""; req.setEncoding("utf8"); // a Hindi letter can arrive in two pieces
   for await (const c of req) { s += c; if (s.length > 1e6) throw new Bad("Too much text.", 413); }
   try { return s ? JSON.parse(s) : {}; } catch { throw new Bad("Bad request."); }
 }
@@ -491,6 +491,9 @@ async function clipUpload(req: IncomingMessage, url: URL) {
     await pipeline(req, async function* (src) { for await (const c of src) { size += c.length; if (size > MAX_UPLOAD) throw new Bad("This file is over 3 GB. Trim it first.", 413); yield c; } }, createWriteStream(f));
     const p = await media.probe(f).catch(() => null);
     if (!(music ? p?.audio : p?.video)) throw new Bad(`We could not open ${name}. It may be damaged. Choose another file.`);
+    // A long upload can end while the video is being made. It waits, so the clip is not lost when that video is saved.
+    while (L.busy(`reel:${r.id}`)) await new Promise((ok) => setTimeout(ok, 500));
+    if (!one("SELECT 1 FROM reels WHERE id=?", r.id)) throw new Bad("This Reel was deleted meanwhile.", 404);
   } catch (e) { await rm(f, { force: true }); throw e; }
   if (music) await V.addMusic(r.id, file, name); else V.addClip(r.id, file, name);
   R.settle(r.id);
@@ -503,8 +506,14 @@ async function refVideo(req: IncomingMessage, url: URL) {
   if (L.busy(`ref:${r.id}`)) throw new Bad("It is being studied. Wait until that is done.");
   const n = Math.min(5, Math.max(0, Number(url.searchParams.get("n")) || 0)), of = Math.min(6, Math.max(1, Number(url.searchParams.get("of")) || 1));
   const f = path.join(L.REFS, pic ? `${r.id}-up${n}${ext}` : `${r.id}.mp4`), cap = pic ? 30e6 : 600e6; let size = 0;
-  try { await pipeline(req, async function* (src) { for await (const c of src) { size += c.length; if (size > cap) throw new Bad(pic ? "This picture is over 30 MB." : "This video is over 600 MB.", 413); yield c; } }, createWriteStream(f)); }
-  catch (e) { await rm(f, { force: true }); throw e; }
+  const tmp = `${f}.${newName("")}.new`; // the video that is there stays until the new one is complete
+  try {
+    await pipeline(req, async function* (src) { for await (const c of src) { size += c.length; if (size > cap) throw new Bad(pic ? "This picture is over 30 MB." : "This video is over 600 MB.", 413); yield c; } }, createWriteStream(tmp));
+    if (!pic && !(await media.probe(tmp).catch(() => null))?.video) throw new Bad("We could not open this video. It may be damaged. Choose another file.");
+    if (L.busy(`ref:${r.id}`)) throw new Bad("It is being studied. Wait until that is done.");
+    if (!one("SELECT 1 FROM refs WHERE id=?", r.id)) throw new Bad("This reference was deleted meanwhile.", 404);
+    await rename(tmp, f);
+  } catch (e) { await rm(tmp, { force: true }); throw e; }
   if (pic) {
     if (n + 1 < of) return { ok: true };
     const all = (await readdir(L.REFS)).filter((x) => x.startsWith(`${r.id}-up`)).sort().map((x) => path.join(L.REFS, x));
@@ -550,8 +559,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     }));
   }
   if (what === "upload") return json(res, await upload(req, url, need("profiles", Number(url.searchParams.get("profile"))).id));
-  if (what === "clip") return json(res, await clipUpload(req, url));
-  if (what === "refvideo") return json(res, await refVideo(req, url));
+  if (what === "clip") return json(res, await arriving(() => clipUpload(req, url)));
+  if (what === "refvideo") return json(res, await arriving(() => refVideo(req, url)));
   if (what === "photo") return json(res, await plain(() => addPhoto(req, need("profiles", Number(url.searchParams.get("profile"))), str(url.searchParams.get("shot"), 100), str(url.searchParams.get("name"), 200))));
   if (what === "brandfile") return json(res, await plain(() => brandFile(req, need("profiles", Number(url.searchParams.get("profile"))), str(url.searchParams.get("kind")), str(url.searchParams.get("name"), 200))));
   const b = await body(req);
@@ -765,6 +774,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
 }
 const need = (t: string, id: number) => { const r = Number.isInteger(id) ? one(`SELECT * FROM ${t} WHERE id=?`, id) : null; if (!r) throw new Bad("Not found.", 404); return r; };
 
+/** Files that are coming in, videos and pictures that are made, and Claude at work. The app does not quit or back up in the middle of it. */
+let coming = 0;
+const arriving = async <T>(fn: () => Promise<T>) => { coming++; try { return await fn(); } finally { coming--; } };
+const working = () => coming > 0 || making() || Object.values(L.jobsOf()).some((j) => j.busy);
+
 const handler = (publicSide: boolean) => async (req: IncomingMessage, res: ServerResponse) => {
   try {
     const url = new URL(req.url ?? "/", "http://x");
@@ -781,7 +795,7 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
     if (url.pathname === "/hub/back") { let bad = "", look = false, from = ""; try { from = await H.finishHub(url.searchParams); look = await H.hubCan().then((c) => !c.write, () => false); void syncAll(PORT); } catch (e) { bad = (e as Error).message; } res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" }); return void res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Marketing Hub</title><link rel="stylesheet" href="/app.css"><main><h1>${bad ? "Not connected" : look ? "One box was not ticked" : "Marketing Hub is connected"}</h1><p>${bad || (look ? "This app can look, but not send. Open Content Desk, press Connect again, and tick the yellow box “Also let Claude make changes” before you allow." : from ? "It can look and send. Now choose the day and the time." : "It can look and send. Next, check that your clients are linked.")}</p><p><a class="btn main" href="/#${bad ? "plan" : from || (look ? "plan" : "plan/clients")}">${from && !bad ? "Go back to your post" : "Open Content Desk"}</a></p></main>`); }
     const to = /^\/go\/([rp])(\d{1,9})$/.exec(url.pathname); // a link from Marketing Hub: the right profile first, then the Reel or post
     if (to) { const x = need(to[1] === "r" ? "reels" : "posts", Number(to[2])); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); return void res.end(`<!doctype html><meta charset="utf-8"><title>Content Desk</title><script>localStorage.profile=${Number(x.profile_id)};location.replace("/#open/${to[1]}${Number(x.id)}")</script>`); }
-    if (url.pathname === "/api/busy") return json(res, { busy: Object.values(L.jobsOf()).some((j) => j.busy) }); // the Mac app asks this before it quits
+    if (url.pathname === "/api/busy") return json(res, { busy: working() }); // the Mac app asks this before it quits
     if (url.pathname === "/look/gsap.js") return await sendFile(req, res, V.previewFile("gsap.js"));
     const lk = /^\/look\/(\d+)\/(font|[0-3])$/.exec(url.pathname);
     if (lk) { const p = need("profiles", Number(lk[1])); if (lk[2] === "font") return await sendFile(req, res, V.previewFile("font", p)); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); return void res.end(V.preview(p, Number(lk[2]))); }
@@ -848,7 +862,7 @@ setTimeout(look, 3000).unref();
 setInterval(look, 3600_000).unref();
 const pick = () => void L.pickUp().catch((e) => console.error("references", e)).then(() => void L.keepNumbers().catch((e) => console.error("numbers", e))).then(() => L.keepLearning()).then(() => keepLooking()).then(() => F.fileFinished()).catch((e) => console.error("Finished work", e));
 // Once a day, when nothing is being made, everything is copied to the folder the person chose.
-const copyAll = () => { const b = backupState(); if (b.folder && due(b.last, new Date()) && !Object.values(L.jobsOf()).some((j) => j.busy)) L.job("backup", "Making the backup", () => backUp()); };
+const copyAll = () => { const b = backupState(); if (b.folder && due(b.last, new Date()) && !working()) L.job("backup", "Making the backup", () => backUp()); };
 setTimeout(copyAll, 60_000).unref();
 setInterval(copyAll, 15 * 60_000).unref();
 // The rules every client shares: when a month has passed, the app reads what is new.

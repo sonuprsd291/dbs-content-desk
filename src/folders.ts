@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { type Stats, constants, existsSync, mkdirSync } from "node:fs";
 import { access, copyFile, mkdir, readdir, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import path from "node:path";
 import { BLANK } from "./cut.ts";
 import { BASE, MEDIA, all, db, one, patch, run, setSetting, setting } from "./db.ts";
@@ -32,6 +33,11 @@ const failed = (e: unknown) => { const m = (e as Error).message; if (m !== troub
 /** Makes the folder of every business that has none. A folder the person already chose stays the one in use. */
 export function makeHomes() {
   try {
+    // A backup opened on another Mac brings the addresses of the old one. Those folders can never be there, so new ones are made.
+    for (const p of all("SELECT * FROM profiles WHERE home LIKE '/Users/%' AND archived=''")) {
+      if (existsSync(p.home) || p.home.startsWith(homedir() + path.sep) || process.env.CONTENT_HUB_DATA) continue;
+      patch("profiles", p.id, Object.fromEntries(["home", "done_folder", ...Object.keys(PARTS)].filter((k) => within(p.home, p[k])).map((k) => [k, ""])));
+    }
     for (const p of all("SELECT * FROM profiles WHERE home='' AND archived=''")) {
       mkdirSync(BASE, { recursive: true });
       const home = free(BASE, safeName(p.name) || `Business ${p.id}`), o: Record<string, string> = { home };

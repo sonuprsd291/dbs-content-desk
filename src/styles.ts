@@ -28,7 +28,7 @@ export const isStyle = (k: unknown): k is StyleKey => typeof k === "string" && O
 export const SAYS: Partial<Record<StyleKey, string>> = { beat: "The first line opens the video, the last one closes it.", before: "The words for before, after, and the way there.", eyes: "One thought on each line.", story: "One sentence on each line. This is the whole story.", retro: "One short thought on each line." };
 
 type L = ReturnType<typeof layout>;
-const own = (v: Pick<Video, "clips">) => v.clips.find((c) => c.voice), silent = (v: Pick<Video, "clips">) => v.clips.filter((c) => !c.voice && (own(v) || !c.lines.length));
+const own = (v: Pick<Video, "clips">) => v.clips.find((c) => c.voice), silent = (v: Pick<Video, "clips">) => v.clips.filter((c) => !c.voice && c.ready !== false && (own(v) || !c.lines.length));
 export const talks = (v: Pick<Video, "clips">) => v.clips.some((c) => c.voice || c.lines.length);
 /** The style that fits, and why, in words for the person. */
 export function choose(v: Pick<Video, "clips">, words: string): { key: StyleKey; why: string } {
@@ -114,7 +114,11 @@ export function planTalk(k: StyleKey, v: Video, said: Said[], lay: L, stills: Re
     const pic = share || k === "build" ? photo.find((y) => said.findIndex((q) => q.id === y.from) === i) : undefined, id = cover.get(i), s = share === 1 && !i ? 0 : x.s, e = next(i); if (k === "build" || (!pic && id === undefined)) return;
     if (pic) { const z = Math.min(e, s + 3.2); shots.push({ ...shot(shots.length, s, z, 0, 0), still: stills[pic.pic!], label: notes[i] }); return; }
     // With pictures all the time, a long line gets several of them.
-    let a = s, c = id!; while (a < e - 0.4) { let z = Math.min(e, a + longest); if (share === 1 && e - z < 0.8) z = e; shots.push({ ...shot(shots.length, a, z, c, take(c, z - a)), label: a === s ? notes[i] : null }); a = z; if (share < 1) break; c = extra[(extra.findIndex((q) => q.id === c) + 1) % extra.length].id; }
+    let a = s, c = id!; const before = shots.at(-1), short = share === 1 && e - s <= 0.4;
+    // A line as short as "Yes." gets no picture of its own. The one before it stays.
+    if (short && before) { before.e = f30(e); before.frames = Math.max(1, Math.round((before.e - before.s) * FPS)); return; }
+    // Beside a talking person a picture is never longer than its clip, or it would stand still.
+    while (a < e - (short ? 0.02 : 0.4)) { let z = Math.min(e, a + longest, share < 1 ? a + Math.max(0.5, v.clips.find((q) => q.id === c)?.length || longest) : e); if (share === 1 && e - z < 0.8) z = e; shots.push({ ...shot(shots.length, a, z, c, take(c, z - a)), label: a === s ? notes[i] : null }); a = z; if (share < 1) break; c = extra[(extra.findIndex((q) => q.id === c) + 1) % extra.length].id; }
   });
   const inShot = (t: number) => shots.some((q) => t > q.s - 0.2 && t < q.e + 0.1);
 

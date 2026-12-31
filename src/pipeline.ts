@@ -21,6 +21,7 @@ const file = (n: string) => path.join(MEDIA, n);
 
 // ---------- one job at a time, so the Mac stays usable ----------
 let busy = false;
+export const making = () => busy;
 export async function work() {
   if (busy) return;
   busy = true;

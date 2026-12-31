@@ -41,7 +41,7 @@ export async function finishHub(q: URLSearchParams) {
 }
 async function token(url: string, form: Record<string, string>, client: string, refresh: string) {
   const r = await post(url, new URLSearchParams(form).toString(), "application/x-www-form-urlencoded"), t: any = await r.json().catch(() => ({}));
-  if (!r.ok || !t.access_token) { if (r.status < 500 && refresh) { leaveHub(); throw new Error(GONE); } throw new Error("Marketing Hub did not finish the sign-in. Try again."); }
+  if (!r.ok || !t.access_token) { if (refresh && [400, 401].includes(r.status) && /invalid_(grant|client|token)/.test(String(t.error ?? ""))) { leaveHub(); throw new Error(GONE); } throw new Error(refresh ? "Marketing Hub is busy. Try again in a minute." : "Marketing Hub did not finish the sign-in. Try again."); }
   save({ client, access: t.access_token, refresh: t.refresh_token || refresh, until: Date.now() + (Number(t.expires_in) || 3600) * 1000 });
 }
 let renewing: Promise<void> | null = null;

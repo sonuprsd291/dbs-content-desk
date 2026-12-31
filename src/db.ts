@@ -52,7 +52,15 @@ type V = string | number | null;
 export const all = <T = any>(sql: string, ...p: V[]) => db.prepare(sql).all(...p) as T[];
 export const one = <T = any>(sql: string, ...p: V[]) => db.prepare(sql).get(...p) as T | undefined;
 export const run = (sql: string, ...p: V[]) => db.prepare(sql).run(...p);
+/** A number is never given twice. Marketing Hub, folders and costs know a Reel or post by its number, so a new one must not look like a deleted one. */
+const ONCE = new Set(["reels", "posts", "profiles", "refs", "looks"]);
+function nextId(table: string) {
+  const top = one<{ n: number | null }>(`SELECT MAX(id) n FROM ${table}`)!.n ?? 0, last = one<{ v: string }>("SELECT v FROM settings WHERE k=?", `last_id:${table}`);
+  // Work from before this was counted may have had a few deleted at the end, so the count starts a little higher there.
+  const id = Math.max(top, last ? Number(last.v) : top ? top + 20 : 0) + 1; setSetting(`last_id:${table}`, String(id)); return id;
+}
 export const insert = (table: string, o: Record<string, V>) => {
+  if (ONCE.has(table) && o.id === undefined) o = { id: nextId(table), ...o };
   const k = Object.keys(o);
   return Number(run(`INSERT INTO ${table} (${k.join(",")}) VALUES (${k.map(() => "?").join(",")})`, ...Object.values(o)).lastInsertRowid);
 };

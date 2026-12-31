@@ -28,7 +28,7 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     menu()
     let c = WKWebViewConfiguration(); c.mediaTypesRequiringUserActionForPlayback = []; c.preferences.isElementFullscreenEnabled = true
     c.userContentController.addScriptMessageHandler(updates, contentWorld: .page, name: "updates"); c.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "mac"); c.preferences.inactiveSchedulingPolicy = .none
-    web = Page(frame: .zero, configuration: c); web.navigationDelegate = self; web.uiDelegate = self; web.allowsBackForwardNavigationGestures = true
+    web = Page(frame: .zero, configuration: c); web.navigationDelegate = self; web.uiDelegate = self; web.allowsBackForwardNavigationGestures = false // a swipe over the slides of a carousel must not leave the page
     window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 840), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
     window.title = "Content Desk"; window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true; web.setValue(false, forKey: "drawsBackground") // no white flash before the page is there
     window.backgroundColor = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(srgbRed: 0.055, green: 0.063, blue: 0.078, alpha: 1) : NSColor(srgbRed: 0.949, green: 0.957, blue: 0.969, alpha: 1) }
@@ -51,6 +51,7 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     look { mine, busy in
       if mine { self.web.load(URLRequest(url: self.home)); self.updates.works(); return }
       if busy { self.say("Another program uses the place of Content Desk", "Close the program on port \(self.port), then open Content Desk again."); return }
+      guard self.folderThere() else { return }
       do { try self.start() } catch { self.say("Content Desk could not start", error.localizedDescription); return }
       self.wait(0)
     }
@@ -64,6 +65,20 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
       if n == 1200, self.updates.fails("It did not answer for five minutes.") { return }
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.wait(n + 1) }
     }
+  }
+  /// The work can be on a disk that is not connected. An empty Content Desk must never open in its place.
+  func folderThere() -> Bool {
+    if ProcessInfo.processInfo.environment["CONTENT_DESK_HOME"] != nil { return true }
+    while let s = try? String(contentsOf: pointer, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty, !FileManager.default.fileExists(atPath: s) {
+      let a = NSAlert(); a.messageText = "The folder with your work is not there"; a.informativeText = "Content Desk keeps its work in \(s).\nIf it is on another disk, connect the disk and try again."
+      for t in ["Try again", "Choose the folder", "Quit"] { a.addButton(withTitle: t) }
+      switch a.runModal() {
+      case .alertFirstButtonReturn: continue
+      case .alertSecondButtonReturn: pickData(quiet: true)
+      default: NSApp.terminate(nil); return false
+      }
+    }
+    return true
   }
   /// Is Content Desk there, or another program?
   func look(_ done: @escaping (Bool, Bool) -> Void) {
@@ -204,10 +219,11 @@ final class Desk: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
   @objc func again() { if server?.isRunning == true || web.url?.host == "localhost" { web.reload() } else { say("Opening Content Desk"); open() } }
   @objc func inBrowser() { NSWorkspace.shared.open(home) }
   @objc func showData() { NSWorkspace.shared.open(data) }
-  @objc func otherData() {
+  @objc func otherData() { pickData(quiet: false) }
+  func pickData(quiet: Bool) {
     let o = NSOpenPanel(); o.canChooseDirectories = true; o.canChooseFiles = false; o.canCreateDirectories = true; o.prompt = "Use this folder"; o.message = "Choose the folder where Content Desk keeps its work."
     guard o.runModal() == .OK, let u = o.url else { return }
-    do { try u.path.write(to: pointer, atomically: true, encoding: .utf8); tell("Quit and open Content Desk again", "It then uses \(u.path). Nothing was moved or deleted.") } catch { tell("That folder was not saved", error.localizedDescription) }
+    do { try u.path.write(to: pointer, atomically: true, encoding: .utf8); if !quiet { tell("Quit and open Content Desk again", "It then uses \(u.path). Nothing was moved or deleted.") } } catch { tell("That folder was not saved", error.localizedDescription) }
   }
   func menu() {
     let bar = NSMenu()

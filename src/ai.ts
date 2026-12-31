@@ -47,18 +47,21 @@ export const refreshModels = () => updateModels(async () => { const out: any[] =
 
 export type Pic = { name: string; data: string };
 export async function ask<S extends z.ZodType>(purpose: string, profileId: number | null, system: string, user: string, schema: S, pics: Pic[] = []): Promise<z.infer<S>> {
-  const m = modelFor(purpose);
-  const r = await claude().beta.messages.parse({
+  const m = modelFor(purpose), format = betaZodOutputFormat(schema);
+  // Not `parse`: it throws on an answer that was cut off, before its cost is written down.
+  const r = await claude().beta.messages.create({
     model: m.id,
     max_tokens: 20000,
     ...(m.line === "haiku" ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }), // Haiku has no second model to fall back to
     system,
     messages: [{ role: "user", content: [...pics.flatMap((x) => [{ type: "text" as const, text: x.name }, { type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data: x.data } }]), { type: "text" as const, text: user }] }],
-    output_config: { effort: "medium", format: betaZodOutputFormat(schema) },
+    output_config: { effort: "medium", format },
   });
   used({ profile_id: profileId, purpose, model: r.model, input: r.usage.input_tokens, output: r.usage.output_tokens, usd: costOf(models().find((x) => x.id === r.model) ?? m, r.usage.input_tokens, r.usage.output_tokens) });
-  if (r.stop_reason !== "end_turn" || !r.parsed_output) throw new Error(`Claude gave no usable answer (${r.stop_reason}).`);
-  return r.parsed_output as z.infer<S>;
+  if (r.stop_reason === "max_tokens") throw new Error("Claude's answer was too long and was cut off. Try again.");
+  let out: z.infer<S> | null = null; try { if (r.stop_reason === "end_turn") out = format.parse(r.content.map((b) => (b.type === "text" ? b.text : "")).join("")) as z.infer<S>; } catch { /* said below */ }
+  if (!out) throw new Error(`Claude gave no usable answer (${r.stop_reason}). Try again.`);
+  return out;
 }
 
 /** Claude reads the web: a few searches on the given sites, or one page. Comes back as notes, with the pages it really opened. */

@@ -68,7 +68,7 @@ test("each use of Claude is counted for the Reel it was made for, and never for 
   L.job(`reel:${a}`, "", work(a, 0.2)); L.job(`reel:${b}`, "", work(b, 0.5)); used({ profile_id: p.id, purpose: "week", model: "x", input: 1, output: 1, usd: 9 }); await new Promise((r) => setTimeout(r, 60));
   const spent = (id: number) => (R.reelFull(one("SELECT * FROM reels WHERE id=?", id)) as any).spent.map((x: any) => [x.purpose, x.n, x.usd]);
   assert.deepEqual(spent(a), [["script", 1, 0.2]]); assert.deepEqual(spent(b), [["script", 1, 0.5]]);
-  R.removeReel(b); const c = R.addReel(p, { topic: "c" }); assert.equal(c, b); assert.deepEqual(spent(c), []);
+  R.removeReel(b); const c = R.addReel(p, { topic: "c" }); assert.notEqual(c, b, "a number is never given twice"); assert.deepEqual(spent(c), []);
 });
 test("a test copy never writes to, or deletes from, the real folders it knows about", async () => {
   const real = mkdtempSync(path.join(tmpdir(), "real-folders-")), p = add("Copied", { home: real }), id = reel(p, "Mine", "2026-01-05"); await F.fileFinished(); assert.deepEqual(readdirSync(real), []);
