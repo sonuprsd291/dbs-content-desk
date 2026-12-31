@@ -54,3 +54,7 @@ test("the closing card of an ad says what its button says", () => {
 });
 test("an ad is never sent out as a post", async () => { const id = R.addReel(p, { topic: "x", ad: D.cleanAd({}) }); await assert.rejects(C.sendOn("reels", id, "2030-01-01", "10:00", () => {}), /Ads Manager/); });
 test("an ad has its own checks, out of 100", () => { assert.equal(D.AD_GATES.reduce((a, g) => a + g.max, 0), 100); });
+test("every script is asked what happens by second two, also by hand and with an older playbook", async () => {
+  const W = await import("../src/write.ts"), name = D.SECOND.name; assert.ok(W.STAY.some((g) => g.name === name) && D.AD_GATES.some((g) => g.name === name)); assert.match(D.SECOND.test, /greeting, a logo or a plain title first scores 0/);
+  assert.equal(W.byHand(null, false).filter((g) => g.name === name).length, 1); assert.equal(W.byHand({ viral: { gates: [D.SECOND] } } as any, false).length, 1); assert.equal(W.byHand(null, true), D.AD_GATES);
+});

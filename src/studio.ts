@@ -1,4 +1,5 @@
 // The second way to draw a video: bold words, cards with colour icons, and a background that changes with the point being made. The world of the brand decides what all of it is made of (skins.ts).
+import { SAFE, capOf, capSize, wideOf } from "./lettering.ts";
 import { ACTS, STAGE, act, alive } from "./acts.ts";
 import { ICONS } from "./icons.ts";
 import { contrast, darkOf, mix, type Brand } from "./design.ts";
@@ -358,4 +359,11 @@ export function studioFilmed(l: Look, b: Brand, id: string, x: Scene, lines: Sai
     html: `${frame}${rows.length ? `<div class="tt" id="${id}-tt">${ex ? `<div><span class="tb" style="font-size:34px;font-weight:600;margin-bottom:12px;background:${small.bg};color:${small.fg}">Example</span></div>` : ""}<div class="tb hd" style="font-size:${fs}px">${rows.map((r) => `<div>${big(r)}</div>`).join("")}</div></div>` : ""}${more.map((y, i) => `<div class="nn" id="${id}-n${i}"><span class="tb" style="font-size:54px;background:${note(y).bg};color:${note(y).fg}">${big(y.text)}</span></div>`).join("")}`, js, hits };
 }
 /** Captions on the material of the world. How they come in is capIn. */
-export const studioCaptions = (l: Look, b: Brand) => `#root{font-family:${textFont(skinOf(l), b)}}\n${skinOf(l).caps(l, b)}`;
+/** Room at both sides of the words, in parts of the letter size, where captions stand on a strip. */
+const PAD: Record<string, number> = { toy: 1.2, motion: 1.2, fold: 1.6, stitch: 1.6, parts: 1.6, wood: 1.32, grown: 1.72, clay: 1.9, studio: 1.56 };
+/** Captions never have feet on their letters. Titles and cards may. */
+const capFont = (k: Skin, b: Brand) => (k.id === "parts" ? k.text! : b.font ? "Brand" : k.id === "vinyl" ? "Archivo Black" : k.text === "EB Garamond" ? "Montserrat" : k.text ?? "Brand");
+const capPx = (l: Look, b: Brand) => capSize(l, capFont(skinOf(l), b) === "Brand" ? capOf(b.font) : 0.7);
+/** Does this caption fit on one line? */
+export const capFits = (l: Look, b: Brand) => { const k = skinOf(l), px = capPx(l, b), room = SAFE - (PAD[k.id] ?? 0.4) * px, font = capFont(k, b); return (t: string) => wideOf(l.upper ? t.toUpperCase() : t, px, font) <= room; };
+export const studioCaptions = (l: Look, b: Brand) => { const k = skinOf(l), f = capFont(k, b); return `#root{font-family:${f === "Brand" ? "" : `"${f}",`}"Brand","Hindi",sans-serif}\n${k.caps(l, b)}\n.g{font-size:${capPx(l, b)}px}`; };

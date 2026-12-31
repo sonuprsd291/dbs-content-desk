@@ -2,7 +2,7 @@
 // Pictures are compared on this Mac. Nothing is sent anywhere.
 import { changed, greys } from "./verify.ts";
 
-export type Weak = { kind: "dead" | "flat" | "rushed"; s: number; e: number; why: string; /** The person wants it so. */ kept?: boolean; /** It can be cut out of the voice or the clip. */ trim?: boolean; /** The line that could get a card. */ line?: string };
+export type Weak = { kind: "dead" | "flat" | "rushed" | "opening"; s: number; e: number; why: string; /** The person wants it so. */ kept?: boolean; /** It can be cut out of the voice or the clip. */ trim?: boolean; /** The line that could get a card. */ line?: string };
 type Time = { s: number; e: number };
 /** Ten small pictures a second, each compared with the one 200 ms later. */
 export const PER = 10, NEXT = 2;
@@ -10,6 +10,13 @@ export const PER = 10, NEXT = 2;
 const QUIET = 0.01, ACCENT = 0.05, DEAD = 1.2, FLAT = 3, READ = 0.3;
 const r1 = (x: number) => Math.round(x * 100) / 100;
 
+/** In the first two seconds something new has to come. The first moments do not count: there the opening itself comes in. Measured on finished Reels: moving grounds stay under 0.1, and a card, a number or a cut goes over it. */
+const COMES = 0.1, START = 0.4, SOON = 2;
+/** Nothing new in the first two seconds, or null when it is fine. */
+export function opening(change: number[], length: number): Weak | null {
+  if (length < SOON || change.length < (SOON * PER) - NEXT || change.slice(START * PER, SOON * PER - NEXT + 1).some((x) => x >= COMES)) return null;
+  return { kind: "opening", s: 0, e: SOON, why: "Nothing new appears in the first 2 seconds. Many people have moved on by then. Show a number, a card, a photo or a cut that belongs to the first line." };
+}
 /** The stretches in which `ok` holds, longer than `least` seconds. */
 function runs(n: number, ok: (i: number) => boolean, least: number): Time[] {
   const out: Time[] = []; let from = -1;
@@ -29,6 +36,7 @@ export function weakIn(change: number[], talk: Time[], shown: (Time & { n: numbe
   if (rushed.length > 2 && much > all / 2) out.push({ kind: "rushed", s: r1(rushed[0].s), e: r1(rushed.at(-1)!.e), why: `The words come fast in most of the video: ${(words / much).toFixed(1)} a second, and up to ${(1 / READ).toFixed(1)} is easy to read. Fewer words or a slower voice helps.` });
   else if (rushed.length > 3) out.push({ kind: "rushed", s: r1(rushed[0].s), e: r1(rushed.at(-1)!.e), why: `Words go by too fast to read in ${rushed.length} places: at ${rushed.map((x) => `${Math.floor(x.s / 60)}:${String(Math.floor(x.s % 60)).padStart(2, "0")}`).join(", ")}.` });
   else for (const x of rushed) out.push({ kind: "rushed", s: r1(x.s), e: r1(x.e), why: `${x.n} ${x.n === 1 ? "word is" : "words are"} there for only ${(x.e - x.s).toFixed(1)} seconds. That is hard to read.` });
+  const first = opening(change, length); if (first) out.push(first);
   return out.sort((a, b) => a.s - b.s || a.e - b.e);
 }
 export async function changes(file: string) { const g = await greys(file, PER); return g.slice(NEXT).map((x, i) => changed(g[i], x)); }

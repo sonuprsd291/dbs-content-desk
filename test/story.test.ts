@@ -21,7 +21,7 @@ test("every person can be drawn with every face, and nothing is missing in the d
   for (let k = 0; k < 6; k++) { const s = person(b, k, `p${k}`, [...FACES]); assert.ok(!/undefined|NaN|\{C\}/.test(s), `drawing ${k}`); for (let i = 0; i < FACES.length; i++) assert.ok(s.includes(`id="p${k}-f${i}"`), `face ${i} of ${k}`); }
 });
 test("every script is asked for the pain, a reason to finish and a reason to save", () => {
-  assert.deepEqual(STAY.map((x) => x.name), ["Whole story", "Pain in the first line", "Reason to finish", "Reason to save"]); assert.equal(STAY.reduce((a, x) => a + x.max, 0), 50);
+  assert.deepEqual(STAY.map((x) => x.name), ["Something happens by second two", "Whole story", "Pain in the first line", "Reason to finish", "Reason to save"]); assert.equal(STAY.reduce((a, x) => a + x.max, 0), 60);
 });
 test("every place can be drawn", () => { for (const p of PLACES) assert.ok(!/undefined|NaN/.test(placeArt(p, "#FFE1DC")), p); });
 test("a line with only dots in a script is a silence", async () => {

@@ -1,4 +1,6 @@
 // Draws the scenes of a video in the client's own editing style. Pure text in, text out.
+import { KERN, LEFT, RIGHT, SAFE, capOf, capSize, wideOf } from "./lettering.ts";
+import type { Brand } from "./design.ts";
 import type { Colours, Look } from "./look.ts";
 
 export const KINDS = ["words", "draw", "chat", "list", "compare", "dots", "count", "phrase", "cards", "flow", "search", "photo", "brand", "act", "people", "keep"] as const;
@@ -274,10 +276,13 @@ export function ending(l: Look, c: Colours, ask: string, logo: string, name: str
   return { css, html: `<div class="in">${main}${field}${foot}</div>`, js, hits };
 }
 /** Captions in the client's own style. over: they stand on a drawn scene, not on a filmed picture. */
-export const captionCss = (l: Look, c: Colours) => {
+const plainFace = (l: Look) => FACE[l.type === "hand" || l.type === "serif" ? "weights" : l.type].css, plainPx = (l: Look, b?: Pick<Brand, "font">) => capSize(l, plainFace(l) === '"Brand"' ? capOf(b?.font ?? "") : 0.7);
+/** Does this caption fit on one line? */
+export const captionFits = (l: Look, b?: Pick<Brand, "font">) => { const px = plainPx(l, b), font = plainFace(l).split('"')[1]; return (t: string) => wideOf(l.upper ? t.toUpperCase() : t, px, font) <= SAFE - (l.box === "line" ? 0.72 : 0.4) * px; };
+export const captionCss = (l: Look, c: Colours, b?: Pick<Brand, "font">) => {
   const y = l.place === "top" ? "top:262px" : l.place === "middle" ? "bottom:760px" : "bottom:440px";
-  return `.g{position:absolute;left:100px;right:130px;${y};text-align:center;font-family:${FACE[l.type === "hand" || l.type === "serif" ? "weights" : l.type].css},"Hindi",sans-serif;font-weight:800;font-size:${l.words <= 2 ? 92 : l.words > 4 ? 56 : 68}px;line-height:1.22;letter-spacing:-.015em;color:#fff;opacity:0;-webkit-text-stroke:14px #05070f;paint-order:stroke fill}
-.g.over{color:${c.ink};-webkit-text-stroke:0;${l.place === "top" ? "" : "bottom:440px;top:auto;"}font-size:${l.words > 4 ? 50 : 58}px}
+  return `.g{position:absolute;left:${LEFT}px;right:${RIGHT}px;${y};text-align:center;font-family:${FACE[l.type === "hand" || l.type === "serif" ? "weights" : l.type].css},"Hindi",sans-serif;font-weight:800;font-size:${plainPx(l, b)}px;${KERN};line-height:1.22;letter-spacing:-.015em;color:#fff;opacity:0;-webkit-text-stroke:14px #05070f;paint-order:stroke fill}
+.g.over{color:${c.ink};-webkit-text-stroke:0;${l.place === "top" ? "" : "bottom:440px;top:auto;"}}
 .g i{font-style:normal;${l.box === "word" ? `-webkit-text-stroke:0;background:${c.hit};color:${c.onHit};border-radius:${RADIUS[l.shape] / 3}px;padding:.02em .2em .06em` : l.box === "outline" ? `color:transparent;-webkit-text-stroke:4px #fff;` : `color:${l.box === "line" ? "inherit" : "inherit"};`}}
 .g.over i{${l.box === "word" ? "" : `color:${c.hit};-webkit-text-stroke:0`}}
 .g span{${l.box === "line" ? `-webkit-text-stroke:0;background:${c.ink};color:${c.bg};border-radius:${RADIUS[l.shape] / 2}px;padding:.12em .36em .16em;-webkit-box-decoration-break:clone;box-decoration-break:clone` : ""}}`;

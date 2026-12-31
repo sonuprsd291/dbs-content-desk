@@ -1,6 +1,7 @@
 // How a video looks and moves in each world: ground, letters, cards, captions, cuts, opening and end. No two worlds share a material or a movement.
 import { contrast, darkOf, mix, type Brand } from "./design.ts";
 import type { Look } from "./look.ts";
+import { KERN, LEFT, RIGHT, capSize } from "./lettering.ts";
 import { motion } from "./motion.ts";
 
 /** One background with the colours that can be read on it. */
@@ -103,7 +104,7 @@ const MOOD = { problem: ["night", "blue", "deep"], answer: ["light", "blue"], br
 const tags = (light: string, dark: string, bad = RED, good = GREEN) => (m: string, f: Floor): Tag => (m === "bad" ? { bg: bad, fg: W } : m === "good" ? { bg: good, fg: W } : m === "key" ? { bg: f.box, fg: f.onBox } : f.dark ? { bg: light, fg: dark } : { bg: dark, fg: light });
 /** Colours of what is written on a card. */
 export const vars = (ct: string, cm: string, bad = RED, good = GREEN) => `.box,.hk,.in,.tt,.nn{--ct:${ct};--cm:${cm};--bad:${bad};--good:${good}}`;
-export const capBox = (l: Look) => `.g{position:absolute;left:80px;right:100px;${l.place === "top" ? "top:250px" : l.place === "middle" ? "bottom:760px" : "bottom:400px"};text-align:center;font-weight:700;font-size:${l.words > 4 ? 48 : 54}px;line-height:1.3;letter-spacing:-.02em;color:#fff;opacity:0}
+export const capBox = (l: Look) => `.g{position:absolute;left:${LEFT}px;right:${RIGHT}px;${l.place === "top" ? "top:250px" : l.place === "middle" ? "bottom:760px" : "bottom:400px"};text-align:center;font-weight:700;font-size:${capSize(l)}px;${KERN};line-height:1.3;letter-spacing:-.02em;color:#fff;opacity:0}
 .g.over{bottom:400px;top:auto}
 .g.f-film{bottom:325px;top:auto}
 .g i{font-style:normal}`;
@@ -334,10 +335,10 @@ function glass(l: Look, kind: number): Skin {
     art: (s) => `<div style="display:flex;filter:drop-shadow(0 6px 14px rgba(0,0,0,.4))">${s}</div>`,
     tag: (m, f) => (m === "bad" ? { bg: f.dark ? "#FF9C8A" : "#B23A2A", fg: f.dark ? COAL : W } : m === "good" ? { bg: f.dark ? "#A8DDB5" : "#2F7A52", fg: f.dark ? COAL : W } : { bg: f.dark ? m0 : m2, fg: f.dark ? COAL : W }),
     caps: (l) => `${capBox(l)}
-.g{font-family:${["\"Playfair Display\"", "\"EB Garamond\"", "\"Montserrat\""][kind]},"Brand","Hindi",serif;font-weight:700;font-size:${kind === 1 ? 64 : 56}px;letter-spacing:-.005em;color:${IVORY};text-shadow:0 2px 20px rgba(0,0,0,.7)}
+.g{font-weight:700;letter-spacing:-.005em;color:${IVORY};text-shadow:0 2px 20px rgba(0,0,0,.7)}
 .g.f-light,.g.f-pale{color:${COAL};text-shadow:none}
 .g.f-talk{color:${m0}}
-.g i{color:${m0};font-style:${kind === 2 ? "normal" : "italic"}}
+.g i{color:${m0};font-style:normal}
 .g.f-light i,.g.f-pale i{color:${m2}}`,
     capIn: (s, t) => [`tl.fromTo("${s}",{y:12,filter:"blur(6px)"},{y:0,filter:"blur(0px)",duration:.24,ease:"power2.out"},${n3(t)});`],
     face: (html, _b, f, js, len) => { js.push(tween("#hook-sh", "x:-620", "x:900", Math.max(1.4, len), "sine.inOut", 0), tween("#hook-im", "scale:1.04", "scale:1.12", len, "none", 0)); const r = kind === 1 ? "0" : kind === 2 ? "330px" : "330px 330px 10px 10px"; return `<div style="position:relative;width:640px;height:${kind === 2 ? 660 : 780}px;flex:none"><div style="position:absolute;inset:0;border:2px solid ${m1};border-radius:${r}"></div><div style="position:absolute;inset:18px;border-radius:${r};overflow:hidden;background:radial-gradient(90% 70% at 50% 30%,${mix(f.bg, m1, 0.5)},${mix(f.bg, "#000000", 0.25)});border:4px solid ${m1}"><div id="hook-im" style="position:absolute;inset:40px 0 0;display:flex;justify-content:center;align-items:flex-end;transform-origin:50% 100%">${html}</div><div id="hook-sh" style="position:absolute;left:0;top:-100px;width:240px;height:1000px;rotate:18deg;background:linear-gradient(90deg,transparent,rgba(255,255,255,.28),transparent)"></div></div></div>`; },
@@ -394,7 +395,7 @@ ${kind === 0 ? `.card::before{content:"";position:absolute;left:0;right:0;top:0;
     inks: (b) => ({ M: sig(b), D: "#22303C", T: mix(sig(b), "#121A21", 0.68), W: BONE, R: "#FF6459", G: "#35D49A", A: "#FFB938", Y: "#FFE394", S: "#8395A5", B: "#5F7284", C: "#93A6B7" }),
     art: (s) => s, tag: tags(BONE, INKY, "#E23B30", "#0C8A5E"),
     caps: (l, b) => `${capBox(l)}
-.g{font-family:${mono},"Brand","Hindi",monospace;font-size:${l.words > 4 ? 42 : 47}px;letter-spacing:-.05em}
+.g{font-family:${mono},"Brand","Hindi",monospace;letter-spacing:-.05em}
 .g span{display:inline-block;background:${rgba(INKY, 0.94)};color:${BONE};padding:.34em .7em .42em;border-left:12px solid ${sig(b)}}
 .g.f-talk span{background:${sig(b)};color:${on(sig(b), BONE, INKY)};border-color:${BONE}}
 .g i{color:${sig(b)}}

@@ -167,8 +167,17 @@ export function recorder({ uploadUrl, done, main = "main" }) {
   return { el: box, busy: () => !!(stream || pending), stop: () => { dead = true; if (rec && rec.state !== "inactive") rec.stop(); stopAll(); } };
 }
 /** What each kind of AI work is called, and what it cost. */
-export const WORK = { think: "Thinking about your ideas", study: "Studying references", looks: "Making looks from references", playbook: "Updating the playbook", week: "Choosing topics", hooks: "Writing hooks", script: "Writing scripts", revise: "Changing scripts", check: "Scoring scripts", shots: "Planning shots", edit: "Planning edits", video: "Editing videos", voice: "Making AI voices", voicetext: "Hindi letters for AI voices", voicecheck: "Listening to AI voices", posts: "Making posts from answers", questions: "Writing questions", cast: "Making characters", day: "Making festival posts", post: "Writing posts", mix: "Planning the calendar" };
+export const WORK = { think: "Thinking about your ideas", study: "Studying references", looks: "Making looks from references", playbook: "Updating the playbook", week: "Choosing topics", hooks: "Writing hooks", script: "Writing scripts", revise: "Changing scripts", check: "Scoring scripts", shots: "Planning shots", edit: "Planning edits", video: "Editing videos", voice: "Making AI voices", captions: "Making captions shorter", voicetext: "Hindi letters for AI voices", voicecheck: "Listening to AI voices", posts: "Making posts from answers", questions: "Writing questions", cast: "Making characters", day: "Making festival posts", post: "Writing posts", mix: "Planning the calendar" };
 export const usd = (n) => (n && n < 0.01 ? "under $0.01" : `$${n.toFixed(2)}`), uses = (n) => `${n} ${n === 1 ? "use" : "uses"}`;
 export const useLine = (t, x, sub) => h("div", { className: "use" }, h("span", { className: "grow" }, t, h("span", { className: "soft small block" }, sub ?? uses(x.n))), h("b", null, x.purpose === "voice" ? h("span", { className: "soft small" }, "See its account") : usd(x.usd)));
 /** Says at a glance whether something is an ad or organic. */
 export const kindTag = (ad) => h("span", { className: `kind${ad ? " ad" : ""}` }, ad ? "Ad" : "Organic");
+
+export const SIZE = { ECU: "Detail", CU: "Close", MCU: "Medium close", MS: "Medium", MWS: "Medium wide", MLS: "Medium wide", WS: "Wide", FS: "Full", LS: "Wide", EWS: "Very wide" };
+/** Counts how often a shot was filmed, and stars the best take. save({ takes }) or save({ best }). */
+export function takesRow(x, save) {
+  const n = x.takes ?? 0, best = x.best ?? 0;
+  return h("div", { className: "takes" }, h("div", { className: "row" }, h("span", { className: "grow" }, n ? `${n} ${n === 1 ? "take" : "takes"}` : "No takes yet"), h("button", { type: "button", className: "btn", ariaLabel: `One take less for shot ${x.n}`, disabled: !n, onclick: act(() => save({ takes: n - 1 })) }, "−"), h("button", { type: "button", className: "btn", ariaLabel: `One more take for shot ${x.n}`, disabled: n > 98, onclick: act(() => save({ takes: n + 1 })) }, "+")),
+    n ? h("div", { className: "stars", role: "group", ariaLabel: `Best take of shot ${x.n}` }, Array.from({ length: n }, (_, i) => h("button", { type: "button", ariaPressed: String(best === i + 1), ariaLabel: `Take ${i + 1} is the best`, onclick: act(() => save({ best: best === i + 1 ? 0 : i + 1 })) }, h("span", { ariaHidden: "true" }, best === i + 1 ? "★" : "☆"), i + 1))) : null,
+    n ? h("p", { className: "soft small" }, best ? `Take ${best} is your best. The app looks at it first.` : "Tap the star of the best take.") : null);
+}
