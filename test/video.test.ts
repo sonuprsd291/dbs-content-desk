@@ -32,7 +32,7 @@ test("Claude's plan: unknown lines, repeats and unsaid numbers are dropped, left
   V.applyPlan(v, { lines: [line("1-0", "one 50"), line("1-0", "again"), line("9-9", "ghost"), line("1-1", "", 2)], hook: "H", hook_until: "1-0", ask: "", note: "", scenes: [{ from: "1-0", to: "1-0", kind: "list" as const, title: "Example", rows: [{ line: "1-0", text: "x", value: "999", mark: "none" as const }], art: "", turn: false, full: true }, { from: "1-0", to: "1-0", kind: "list" as const, title: "Example", rows: [{ line: "1-0", text: "x", value: "50", mark: "none" as const, icon: "none" }], art: "", turn: false, full: true }] } as any, "", "CTA");
   assert.deepEqual(v.items.map((x: any) => [x.id, !!x.off, x.cover]), [["1-0", false, null], ["1-1", false, 2], ["1-2", true, null]]);
   assert.equal(v.items[1].text, "four five six"); assert.equal(v.scenes.length, 1); assert.equal(v.ask, "CTA");
-  assert.throws(() => V.applyPlan(v, { lines: [], hook: "", hook_icons: [], hook_until: "", ask: "", note: "", scenes: [] }, "", ""));
+  assert.throws(() => V.applyPlan(v, { lines: [], hook: "", hook_icons: [], objects: [], hook_until: "", ask: "", note: "", scenes: [] }, "", ""));
 });
 test("words from the person are text, never code", () => {
   const v = base([item("1-0", "<script>x</script> two three")]); v.hook = "</template><img>";

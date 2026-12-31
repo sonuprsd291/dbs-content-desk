@@ -2,6 +2,8 @@
 import { SAFE, capOf, capSize, wideOf } from "./lettering.ts";
 import { ACTS, STAGE, act, alive } from "./acts.ts";
 import { ICONS } from "./icons.ts";
+import { ownOf } from "./own.ts";
+import { PROPS, prop } from "./props.ts";
 import { contrast, darkOf, mix, type Brand } from "./design.ts";
 import { startLook, type Look } from "./look.ts";
 import { PLACES, person, placeArt, whoIs, type Face, type Place } from "./people.ts";
@@ -37,7 +39,7 @@ export function calm(t: string, said = "") {
 /** An icon in the colours and the material of this world. */
 export const icon = (name = "bulb", b: Brand, size: number, k: Skin = skinOf(startLook(1))) => {
   const map = k.inks(b);
-  return k.art(`<svg viewBox="0 0 100 100" width="${size}" height="${size}" style="display:block;overflow:visible">${(has(name) ? ICONS[name] : ICONS.bulb).replace(/\{([A-Z])\}/g, (_, c) => map[c] ?? b.main)}</svg>`, b);
+  return k.art(`<svg viewBox="0 0 100 100" width="${size}" height="${size}" style="display:block;overflow:visible">${(Object.hasOwn(ICONS, name) ? ICONS[name] : ICONS[ownOf(name)?.like ?? "bulb"]).replace(/\{([A-Z])\}/g, (_, c) => map[c] ?? b.main)}</svg>`, b);
 };
 /** Labels and captions stand in the brand's own font. A brand without one takes the font of its world. */
 export const textFont = (k: Skin, b: Brand) => (k.text && !b.font ? `"${k.text}","Brand","Hindi",sans-serif` : `"Brand","Hindi",sans-serif`);
@@ -61,7 +63,7 @@ ${k.css(f, b)}`; };
 /** One scene in this kit. Everything comes in at the word that names it. */
 const CARD = { bg: "#FFFFFF" } as Floor;
 /** A 3D object in place of the flat icon. Where 3D cannot be drawn the flat icon stays. */
-const solid = (id: string, name: string | undefined, c: { a: string; b: string; w: string; k: string }, at: number, len: number, img = "") => `if(window.Desk3D)Desk3D.put(tl,document.getElementById("${id}"),"${has(name) ? name : "star"}",${JSON.stringify(c)},${n3(at)},${n3(len)}${img ? `,"${img}"` : ""});`;
+const solid = (id: string, name: string | undefined, c: { a: string; b: string; w: string; k: string }, at: number, len: number, img = "") => `if(window.Desk3D)Desk3D.put(tl,document.getElementById("${id}"),${ownOf(name) ? JSON.stringify(ownOf(name)!.parts) : `"${has(name) ? name : "star"}"`},${JSON.stringify(c)},${n3(at)},${n3(len)}${img ? `,"${img}"` : ""});`;
 /** The object that belongs to a line, when the scene names none. */
 const MEANS: [RegExp, string][] = [[/lead|enquir|customer|client|grahak/i, "magnet"], [/\bads?\b|campaign|promot|boost|vigyapan/i, "megaphone"], [/money|paisa|paise|₹|rupee|cost|price|budget|spend|kharch|profit/i, "rupee"], [/website|landing|page|laptop|software|screen/i, "laptop"], [/whatsapp|message|chat|reply|dm\b/i, "chat"], [/call|phone|mobile/i, "phone"], [/mail|letter/i, "mail"], [/search|google|seo|find|found/i, "search"], [/time|late|wait|hour|minute|day|kal\b/i, "clock"], [/password|access|login|account|lock/i, "key"], [/grow|growth|result|sale|badh/i, "up"], [/report|proof|number|data/i, "report"], [/photo|video|film|camera|reel/i, "camera"], [/pack|product|deliver|order|box/i, "box"], [/shop|store|dukaan/i, "shop"], [/brand|logo|remember|design/i, "star"], [/idea|think|soch/i, "bulb"], [/safe|trust|guarantee/i, "shield"], [/why|what|how|kya|kyun|kaise|\?/i, "question"], [/wrong|problem|poor|lost|lose|mistake|galat/i, "warning"], [/plan|month|calendar|week/i, "calendar"]];
 const meant = (t: string) => { const m = MEANS.find(([r]) => r.test(t))?.[1] ?? ""; return m === "up" && (NO.test(t) || /lost|lose|less|poor|drop|fall|slow|zero|band\b/i.test(t)) ? "down" : m; };
@@ -71,7 +73,7 @@ export function studioScene(l: Look, b: Brand, f: Floor, id: string, x: Scene, l
   const heard = lines.map((y) => y.text).join(" "), calmly = (t: string) => calm(t, heard); x = { ...x, title: calmly(x.title), rows: x.rows.map((y) => ({ ...y, text: calmly(y.text), value: calmly(y.value) })) };
   if (skinOf(l).frame === "side" && q.h > 600) q = { ...q, x: q.x + 36, w: q.w - 36 }; // beside the strip of colour
   const K = skinOf(l), wide_ = K.type.wide, up = K.type.big, high1 = Math.max(1, up), high = high1, good = K.tag("good", f, b).bg, bad = K.tag("bad", f, b).bg, pic = (n: string | undefined, s: number) => icon(n, b, s, K), mild = (d: number) => (K.shake ? d : d * 3);
-  const js: string[] = [], hits: Hit[] = [], len = end - start, tall = q.h > 600, left = !!K.left && tall, T = tall ? TYPE : LOW, css = `${studioCss(l, f, b)}\n.box{left:${q.x}px;top:${q.y}px;width:${q.w}px;height:${q.h - (tall && K.stand === "bottom" ? 50 : 0)}px${tall && K.stand && K.stand !== "middle" && !(K.quote && x.kind === "phrase") ? `;justify-content:flex-${K.stand === "top" ? "start" : "end"}` : ""}}`;
+  const js: string[] = [], hits: Hit[] = [], len = end - start, tall = q.h > 600, left = !!K.left && tall, T = tall ? TYPE : LOW, css = `${studioCss(l, f, b)}\n.box{left:${q.x}px;top:${q.y}px;width:${q.w}px;height:${q.h - (tall && K.stand === "bottom" ? 50 : 0)}px${tall && K.stand && K.stand !== "middle" && x.kind !== "brand" ? `;justify-content:flex-${K.stand === "top" ? "start" : "end"}` : ""}}`;
   const at = (ref: string, i: number) => n3(Math.min(Math.max(0, len - 0.8), (moment(lines, ref, start) ?? 0) + (ref.includes(":") ? 0 : i * 0.12)));
   /** The camera: a slow push all the time, and a quick cut closer or back out when something new is said. No stretch over about two seconds goes without one. */
   const camera = () => {
@@ -105,7 +107,7 @@ export function studioScene(l: Look, b: Brand, f: Floor, id: string, x: Scene, l
   const way = Number(/\d+/.exec(id)?.[0] ?? 0) % 4;
   const fly = (sel: string, t: number, tilt: number, from = 0) => { const k = tall && t >= 0.1 ? way % K.ways.length : 0; js.push(...K.ways[k](sel, t, tilt, from), ...K.idle(sel, t, len, tilt)); hits.push({ t, kind: K.thuds.includes(k) && tall && t >= 0.1 ? "thud" : "pop" }); }; // the first thing comes with the cut, so it is seen at once
   /** An icon that keeps doing something. */
-  const live = (key: string, name: string | undefined, px: number, t: number) => { if (K.solid) { js.push(solid(`${key}-m`, name, K.solid(CARD, b), t, len)); return `<div id="${key}-m" style="position:relative;width:${Math.round(px * 1.15)}px;height:${Math.round(px * 1.15)}px;display:flex;align-items:center;justify-content:center">${pic(name, px)}</div>`; } alive(js, `#${key}-m`, name ?? "", t + 0.5, len); return `<div id="${key}-m" style="display:flex">${pic(name, px)}</div>`; };
+  const live = (key: string, name: string | undefined, px: number, t: number) => { if (K.solid) { js.push(solid(`${key}-m`, name, K.solid(CARD, b), t, len)); return `<div id="${key}-m" style="position:relative;width:${Math.round(px * 1.15)}px;height:${Math.round(px * 1.15)}px;display:flex;align-items:center;justify-content:center">${pic(name, px)}</div>`; } alive(js, `#${key}-m`, ownOf(name)?.like ?? name ?? "", t + 0.5, len); return `<div id="${key}-m" style="display:flex">${pic(name, px)}</div>`; };
   const cross = (key: string, t: number, thick = 7) => { const w = K.under ? 1.8 : thick; js.push(...[1, 2].map((k) => `tl.fromTo("#${key}${k}",{strokeDashoffset:1,opacity:0},{strokeDashoffset:0,opacity:1,duration:.16,ease:"power2.in"},${n3(t + k * 0.12)});`)); hits.push({ t: n3(t + 0.2), kind: "thud" }); jolt(t + 0.2, 10); return `<svg class="x" viewBox="0 0 100 100" preserveAspectRatio="none">${["M6 8L94 92", "M94 8L6 92"].map((d, k) => `<path id="${key}${k + 1}" d="${d}" pathLength="1" stroke-dasharray="1" fill="none" stroke="${bad}" stroke-width="${w}" stroke-linecap="${K.id === "parts" ? "butt" : "round"}"/>`).join("")}</svg>`; };
   const tagOf = (m: string) => K.tag(m, f, b), inBox = (m: string) => { const c = tagOf(m); return K.under ? { bg: "transparent", fg: c.bg, line: c.bg } : { ...c, line: "" }; };
 
@@ -220,6 +222,8 @@ export function studioScene(l: Look, b: Brand, f: Floor, id: string, x: Scene, l
     // Without rows the spoken line itself is set: quiet words, then the strong ones in a box.
     const raw = x.rows.length ? x.rows : lines.flatMap((y) => { const z = bigPart(y.text, y.key), n = y.text.split(/\s+/).length, ref = (w: string) => `${y.id}:${w}`; return n > 14 ? [{ line: y.id, text: y.text, value: "", mark: "none" as const, icon: "" }] : [z.before, z.big, z.after].flatMap((w, k) => (w.length ? [{ line: ref(w[0]), text: w.join(" "), value: "", mark: k === 1 ? ("key" as const) : ("none" as const), icon: "" }] : [])); });
     const rows = raw.slice(0, 6).flatMap((y) => { const max = Math.round((y.mark === "none" ? 20 : 13) * (0.62 / wide_ > 1.3 ? 1.12 : 1)), parts = wrap(y.text.replace(/["“”]/g, ""), max); return parts.map((t, i) => ({ ...y, t, icon: i ? "" : y.icon, first: !i })); });
+    // One icon in a 3D look is not a small tile: it is the large object under the words.
+    const lone = K.solid && tall && rows.filter((y) => has(y.icon)).length === 1 ? rows.findIndex((y) => has(y.icon)) : -1, chosen = lone < 0 ? "" : rows[lone].icon!; if (lone >= 0) rows[lone] = { ...rows[lone], icon: "" };
     const icons = rows.filter((y) => has(y.icon)).length, room = q.h - icons * (tall ? 250 : 0), most = Math.min(T.strong, room / Math.max(1, rows.length) / 1.35 / up), fit = (strong: boolean) => Math.min(...rows.filter((y) => (y.mark !== "none") === strong).map((y) => size(y.t, q.w - (strong && !K.strip ? 90 : 10), strong ? most : K.slant ? most * 0.9 : Math.min(T.head, most * 0.62)))), strong = fit(true), quiet = Math.min(rows.some((y) => y.mark !== "none") ? strong * (K.slant ? 0.92 : 0.7) : 999, fit(false)); let last = 0;
     const html = rows.map((y, i) => {
       const boxed = y.mark !== "none", col = inBox(y.mark), s = Math.round(boxed ? strong : quiet), heardAt = at(y.line.includes(":") ? y.line : `${y.line}:${bare(y.t.split(/\s+/)[0] ?? "")}`, i), t = !i ? Math.min(0.06, heardAt) : y.first ? Math.max(n3(last + 0.06), heardAt) : n3(last + 0.12), g = `${id}-w${i}`; last = t;
@@ -233,12 +237,16 @@ export function studioScene(l: Look, b: Brand, f: Floor, id: string, x: Scene, l
       const text = speak(g, y.t, t);
       return `${art}<div class="say${boxed ? " b" : ""}" style="position:relative;font-size:${s}px;font-weight:${boxed ? K.type.strong : K.type.quiet};margin:${boxed ? ".1em 0 .16em" : ".03em 0"};${left ? "align-self:flex-start;" : ""}${strike ? `color:${f.ink}` : boxed ? `color:${col.fg}` : ""}">${strike && !struck ? text : strike ? `<div style="position:relative">${text}</div><div id="${g}-b" style="position:absolute;left:-3%;right:-3%;top:52%;height:.09em;background:${contrast(strike, f.bg) > 1.6 ? strike : f.ink};z-index:1"></div>` : boxed ? `<div id="${g}-b" style="position:absolute;${K.under ? (K.strip?.(col.line, f, b) ?? `left:6%;right:6%;bottom:0;height:4px;background:${col.line}`) : `inset:0;background:${col.bg};border-radius:inherit`}"></div><div style="position:relative">${text}</div>` : text}</div>`;
     }).join("\n");
-    const under = K.solid && tall && !icons ? meant(`${rows.map((y) => y.t).join(" ")}`) || meant(heard) : "", used = rows.reduce((h, y) => h + (y.mark === "none" ? quiet : strong) * 1.25, 0), hi = Math.round(Math.min(600, q.h - used - 70));
+    const under = K.solid && tall && !icons ? chosen || meant(`${rows.map((y) => y.t).join(" ")}`) || meant(heard) : "", used = rows.reduce((h, y) => h + (y.mark === "none" ? quiet : strong) * 1.25, 0), hi = Math.round(Math.min(600, q.h - used - 70));
     if (!under || hi < 300) return done(html); const t = n3(Math.min(0.12, len / 3)); js.push(solid(`${id}-big`, under, K.solid!(f, b), t, len)); hits.push({ t, kind: "pop" });
     return done(`${html}<div id="${id}-big" style="position:relative;width:${q.w}px;height:${hi}px;margin-top:40px;display:flex;align-items:center;justify-content:center">${pic(under, Math.round(hi * 0.6))}</div>`);
   }
   const rows = x.rows.map((y, i) => ({ ...y, i, t: i || !(["chat", "cards", "flow", "compare", "list"].includes(x.kind) || x.act === "break") ? at(y.line, i) : Math.min(x.title ? 0.35 : 0.06, at(y.line, i)) })); // without a headline the first thing is there at once, so no scene begins empty
   // Labels that follow each other in one place each stay long enough to be read.
+  if (x.kind === "act" && tall && (PROPS as readonly string[]).includes(x.act ?? "")) {
+    const up_ = x.title ? titled.length * 105 * high1 + 60 + (example ? 90 : 0) : 0, body = prop(x.act!, { id, rows, len, w: Math.min(q.w, 900), h: q.h - up_ - 24, js, hits, live, say: "", art: x.art });
+    return done(`${headline()}${body}`);
+  }
   if (x.kind === "act" && ["crowd", "target", "ring"].includes(x.act ?? "") && rows.length > 1) {
     const gap = Math.min(0.8, Math.max(0, len - 0.6) / rows.length); rows[0].t = Math.min(rows[0].t, 0.06);
     rows.forEach((y, i) => { if (i) y.t = n3(Math.max(rows[i - 1].t + gap, Math.min(y.t, Math.max(0, len - 0.6 - (rows.length - 1 - i) * gap)))); });
@@ -264,7 +272,7 @@ export function studioScene(l: Look, b: Brand, f: Floor, id: string, x: Scene, l
     return done(`${headline()}<div style="display:flex;flex-direction:${down ? "column" : "row"};align-items:center;gap:0">${rows.slice(0, n).map((y) => {
       const g = `${id}-f${y.i}`; fly(`#${g}`, y.t, 0, down ? 0 : -60); let arrow = "";
       if (y.i) { js.push(`tl.fromTo("#${g}-a",{strokeDashoffset:1,opacity:0},{strokeDashoffset:0,opacity:1,duration:.22,ease:"power2.out"},${n3(Math.max(0, y.t - 0.12))});`); arrow = K.link(g, down, f, b); }
-      const key = y.mark === "key" ? `${K.ring(f.box === W ? AMBER : f.box, 10)};` : "";
+      const key = y.mark === "key" ? `${K.ring(f.box !== W ? f.box : K.id === "toy" ? AMBER : b.accent || mix(b.main, NIGHT, 0.55), 10)};` : "";
       const aside = (i: number) => (down && K.step ? K.step(i, n) : 0), dx = aside(y.i);
       if (dx && arrow) arrow = `<div style="position:relative;display:flex;left:${n3((dx + aside(y.i - 1)) / 2)}px">${arrow}</div>`;
       return `${arrow}<div class="card" id="${g}" style="${dx ? `left:${n3(dx)}px;` : ""}${down ? `flex-direction:row;gap:36px;width:${Math.min(q.w, 760)}px;height:${s}px;justify-content:flex-start;padding:0 48px` : `width:${s}px;height:${s}px;gap:14px;padding:0 12px`};${key}">${live(g, y.icon, Math.round(s * (down ? 0.66 : 0.48)), y.t)}<p style="font-size:${Math.round(ps)}px;text-align:${down ? "left" : "center"}">${esc(y.text)}</p></div>`;
@@ -328,7 +336,7 @@ const big = (t: string) => esc(t).replace(/₹(?=\d)/g, '<span style="margin:0 .
 /** Words that say no. */
 const NO = /(^|[^\p{L}])(not|no|never|don['’]?t|stop|without|instead|nahi|nahin|nahī|mat|bina)(?![\p{L}])|नहीं|मत |बिना/iu;
 const n4 = (v: number) => Math.round(v * 1e4) / 1e4;
-const bare = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\p{M}₹%]/gu, ""), has = (n?: string) => !!n && Object.hasOwn(ICONS, n), longest = (a: string[]) => a.reduce((x, y) => (y.length > x.length ? y : x), "");
+const bare = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\p{M}₹%]/gu, ""), has = (n?: string) => !!n && (Object.hasOwn(ICONS, n) || !!ownOf(n)), longest = (a: string[]) => a.reduce((x, y) => (y.length > x.length ? y : x), "");
 /** The same number of lines as wrap, but of even length, so no word is left alone on a line. */
 export function even(t: string, max: number) { const n = wrap(t, max).length; let m = Math.max(...t.split(/\s+/).map((w) => w.length)); while (m < max && wrap(t, m).length > n) m++; return wrap(t, m); }
 export function wrap(t: string, max: number) { const out: string[] = []; for (const w of t.split(/\s+/).filter(Boolean)) if (out.length && (out.at(-1) + " " + w).length <= max) out[out.length - 1] += " " + w; else out.push(w); return out; }

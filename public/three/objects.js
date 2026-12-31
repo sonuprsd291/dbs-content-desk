@@ -1,5 +1,5 @@
 // Real 3D objects for motion graphics. Three.js draws them, GSAP moves them. Built into desk3d.min.js with: npm run three
-import { AmbientLight, BoxGeometry, CapsuleGeometry, CatmullRomCurve3, CylinderGeometry, DirectionalLight, ExtrudeGeometry, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, NoToneMapping, PCFSoftShadowMap, PMREMGenerator, PerspectiveCamera, Path, Scene, Shape, SphereGeometry, SplineCurve, SRGBColorSpace, TextureLoader, TorusGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderer } from "three";
+import { AmbientLight, Box3, BoxGeometry, CapsuleGeometry, CatmullRomCurve3, CylinderGeometry, DirectionalLight, ExtrudeGeometry, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, NoToneMapping, PCFSoftShadowMap, PMREMGenerator, PerspectiveCamera, Path, Scene, Shape, SphereGeometry, SplineCurve, SRGBColorSpace, TextureLoader, TorusGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderer } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
@@ -61,6 +61,20 @@ const MAKE = {
   yes(c) { const o = group(tube([[-0.95, 0.02], [-0.62, -0.36], [-0.3, -0.72], [0.35, 0.05], [1.05, 0.85]], 0.25, c.a)); return { o }; },
   no(c) { return { o: group(line([-0.8, -0.8], [0.8, 0.8], 0.25, c.a), line([-0.8, 0.8], [0.8, -0.8], 0.25, c.a)) }; },
 };
+/** An object that was described for one video: its parts, checked by the app. It is put together piece by piece. */
+const build = (c, parts) => {
+  const bits = parts.map(({ s, c: k, n, p, t }) => {
+    const m = c[k], z = (v, least = 0.04) => Math.max(least, Math.abs(v)); let o;
+    if (s === "box") o = box(z(n[3]), z(n[4]), z(n[5]), Math.min(0.12, z(n[3]) / 4, z(n[4]) / 4, z(n[5]) / 4), m);
+    else if (s === "ball") o = ball(z(n[3]), m, 0, 0, 0); else if (s === "rod") o = rod(z(n[3], 0.01), z(n[4], 0.01), z(n[5]), m, 0, 0, 0); else if (s === "cone") o = rod(0.01, z(n[3]), z(n[4]), m, 0, 0, 0);
+    else if (s === "ring") o = ring(z(n[3]), z(n[4], 0.02), m, 0, 0, 0); else if (s === "tube") o = p.length < 3 ? line(p[0], p[1], z(n[0], 0.02), m) : tube(p, z(n[0], 0.02), m);
+    else if (s === "round") { const a = p.map((q) => [Math.max(0, q[0]), q[1]]); if (a.at(-1)[0] > 0) a.push([0, a.at(-1)[1]]); if (a[0][0] > 0) a.unshift([0, a[0][1]]); o = mesh(new LatheGeometry(a.map((q) => new Vector2(...q)), 72), m); m.side = 2; }
+    else o = cut(poly(p), z(n[0]), m, Math.min(0.05, z(n[0]) / 3));
+    if (["box", "ball", "rod", "cone", "ring"].includes(s)) o.position.set(n[0], n[1], n[2]); if (t.length) o.rotation.set(...t.map((v) => (v * Math.PI) / 180)); return o;
+  });
+  const o = group(...bits), room = new Box3().setFromObject(o), size = room.getSize(new Vector3()), mid = room.getCenter(new Vector3()), k = 2.55 / Math.max(size.x * 0.92, size.y, size.z * 0.7, 0.1), all = group(o); o.position.set(-mid.x * k, -mid.y * k, -mid.z * k); o.scale.setScalar(k);
+  return { o: all, up: 0.24, play: (tl, t) => bits.forEach((x, i) => { if (i) grow(tl, x, t + 0.1 + (i / bits.length) * 0.7); }) };
+};
 /** Every icon the app knows, and the object that stands for it. */
 export const OBJECTS = { leave: ["no"], target: ["target"], miss: ["no"], rupee: ["coin"], money: ["coin"], wallet: ["coin"], coin: ["coin"], up: ["bars"], down: ["bars", "down"], flat: ["bars", "flat"], bars: ["bars"], report: ["doc"], phone: ["phone"], ring: ["phone"], missed: ["phone"], chat: ["chat"], mail: ["mail"], form: ["doc"], doc: ["doc"], checklist: ["doc"], search: ["search"], web: ["laptop"], ad: ["megaphone"], megaphone: ["megaphone"], magnet: ["magnet"], funnel: ["funnel"], person: ["person"], people: ["person", 3], customer: ["person"], handshake: ["person", 3], shop: ["shop"], factory: ["home", true], home: ["home"], machine: ["gear"], laptop: ["laptop"], cart: ["bag"], box: ["box"], truck: ["truck"], clock: ["clock"], calendar: ["calendar"], bin: ["bin"], fire: ["fire"], star: ["star"], review: ["star"], shield: ["shield"], lock: ["lock"], bulb: ["bulb"], gear: ["gear"], pin: ["pin"], key: ["key"], eye: ["eye"], heart: ["heart"], camera: ["camera"], gift: ["gift"], question: ["question"], warning: ["warning"], yes: ["yes"], no: ["no"] };
 
@@ -70,7 +84,7 @@ export function put(tl, el, name, colours, at, len, img) {
     const w = el.clientWidth || 200, h = el.clientHeight || w, r = engine(), canvas = document.createElement("canvas"), k = Math.min(w, h) < 260 ? 2 : 1.25; canvas.width = Math.round(w * k); canvas.height = Math.round(h * k); canvas.style.cssText = `position:absolute;left:0;top:0;width:${w}px;height:${h}px`;
     const c = { a: mat(colours.a), b: mat(colours.b), w: mat(colours.w), k: mat(colours.k) }, scene = new Scene(), cam = new PerspectiveCamera(26, w / h, 0.1, 60), spot = new DirectionalLight("#ffffff", 1.7); scene.environment = env; scene.environmentIntensity = 0.42;
     spot.position.set(-3.5, 5, 4.5); spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); spot.shadow.radius = 5; spot.shadow.normalBias = 0.03; Object.assign(spot.shadow.camera, { left: -2.6, right: 2.6, top: 2.6, bottom: -2.6 }); scene.add(spot, new AmbientLight("#ffffff", 0.12)); cam.position.set(0, 0.5, 7.4); cam.lookAt(0, 0, 0);
-    const [kind, extra] = OBJECTS[name] ?? OBJECTS.star, made = img ? { o: new Group() } : MAKE[kind](c, extra), turn = new Group(), hold = new Group(); hold.add(made.o); turn.add(hold); scene.add(turn); hold.scale.setScalar(made.small ?? 1); hold.rotation.x = made.up ?? 0.16;
+    const [kind, extra] = OBJECTS[name] ?? OBJECTS.star, made = img ? { o: new Group() } : Array.isArray(name) ? build(c, name) : MAKE[kind](c, extra), turn = new Group(), hold = new Group(); hold.add(made.o); turn.add(hold); scene.add(turn); hold.scale.setScalar(made.small ?? 1); hold.rotation.x = made.up ?? 0.16;
     const mv = gsap.timeline({ paused: true }), t0 = Math.max(0, at), early = at < 0 ? 2 : 0, all = len + early, rest = Math.max(0.4, all - t0); // what is there from the first frame has already arrived
     if (at >= 0) { mv.fromTo(turn.scale, { x: 0.01, y: 0.01, z: 0.01 }, { x: 1, y: 1, z: 1, duration: 0.5, ease: "back.out(1.5)" }, t0); mv.fromTo(turn.position, { y: -1.2 }, { y: 0, duration: 0.55, ease: "power3.out" }, t0); }
     mv.fromTo(turn.rotation, { y: at >= 0 ? -2.4 : -0.8 }, { y: -0.55, duration: at >= 0 ? 0.8 : 0.4, ease: "power3.out" }, t0); mv.to(turn.rotation, { y: -0.2, duration: Math.max(0.3, rest - 0.8), ease: "sine.inOut" }, t0 + 0.8);
