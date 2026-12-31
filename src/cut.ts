@@ -97,7 +97,7 @@ export function splitLong(lines: Line[], max = 70, min = 12): [number, number][]
 }
 
 const NUM_WORDS: Record<string, string> = { one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", ten: "10", twelve: "12", twenty: "20", thirty: "30", fifty: "50", hundred: "100", ek: "1", teen: "3", char: "4", paanch: "5", das: "10" };
-const digits = (s: string) => (s.replace(/(\d),(?=\d)/g, "$1").match(/\d+(\.\d+)?/g) ?? []);
+const digits = (s: string) => (s.replace(/[०-९]/g, (c) => String(c.charCodeAt(0) - 0x966)).replace(/(\d),(?=\d)/g, "$1").match(/\d+(\.\d+)?/g) ?? []);
 /** Numbers in the post that were never said or written in the profile. */
 export function strangeNumbers(post: string, known: string): string[] {
   const have = new Set(digits(known));

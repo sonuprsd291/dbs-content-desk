@@ -97,7 +97,9 @@ const put = (html: string, x: number, y: number, w: number, h: number, gid = "",
 export const floor = (name: string, bg: string, light: string, dark: string, boxes: string[]): Floor => { const night = contrast(bg, light) >= contrast(bg, dark), ink = night ? light : dark, box = boxes.find((c) => contrast(c, bg) >= 2.2) ?? ink; return { name, bg, ink, soft: mix(ink, bg, 0.26), box, onBox: contrast(box, light) >= 3 ? light : dark, line: rgba(ink, night ? 0.13 : 0.1), dark: night }; };
 /** The brand colour, strong enough to stand behind white letters. */
 export const strongOf = (b: Brand) => (contrast(b.main, W) >= 3 ? b.main : mix(b.main, darkOf(b), 0.35));
-export const second = (b: Brand) => (/^#[0-9a-f]{6}$/i.test(b.accent) && contrast(b.accent, b.main) > 1.25 ? b.accent : mix(b.main, "#FFC94D", 0.7));
+/** A white highlight colour is right on the dark parts of a brand, but a drawing on white paper would lose its light parts. */
+export const pale = (b: Brand) => /^#[0-9a-f]{6}$/i.test(b.accent) && contrast(b.accent, "#FFFFFF") < 1.2;
+export const second = (b: Brand) => (pale(b) ? mix(b.main, "#FFFFFF", 0.42) : /^#[0-9a-f]{6}$/i.test(b.accent) && contrast(b.accent, b.main) > 1.25 ? b.accent : mix(b.main, "#FFC94D", 0.7));
 /** The same colour, light enough to glow on black. */
 const lit = (c: string, bg = NIGHT, least = 5) => { let k = 0, out = c; while (contrast(out, bg) < least && k < 1) out = mix(c, W, (k += 0.08)); return out; };
 const MOOD = { problem: ["night", "blue", "deep"], answer: ["light", "blue"], brand: ["burst", "blue"], neutral: ["blue", "light", "deep"] };

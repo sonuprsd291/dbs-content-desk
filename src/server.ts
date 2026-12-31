@@ -22,7 +22,7 @@ import { PARTS as LOOK, colours, ideaOf, partsOf } from "./look.ts";
 import * as R from "./reels.ts";
 import { AD_TYPES, GOALS as AD_GOALS, adOf, cleanAd, hasBlank } from "./ads.ts";
 import { ICON_NAMES } from "./icons.ts";
-import { LOOKS, NO, POSTERS, fixPieces, pieceWords, piecesOf } from "./posters.ts";
+import { LOOKS, NO, POSTERS, fixPieces, keepLook, pieceWords, piecesOf } from "./posters.ts";
 import * as C from "./content.ts";
 import * as A from "./archive.ts";
 import * as F from "./folders.ts";
@@ -190,11 +190,12 @@ function editPost(post: any, b: any) {
     if (C.TYPES[post.type]?.drawn) {
       // The design follows its slide too. The small texts of a slide can be changed with it.
       const was = C.designOf(post, p), sent = Array.isArray(b.design) ? b.design : was, keep = b.slides.map((x: unknown, i: number) => [str(x, 400), i] as const).filter(([t]: readonly [string, number]) => t).slice(0, 10);
-      const next = fixPieces(keep.map(([, i]: readonly [string, number]) => ({ ...(was[i] ?? NO), ...(sent[i] ? { sub: sent[i].sub, rows: sent[i].rows } : {}) })), s, C.canDrawPeople(p)); o.design = JSON.stringify(next); redraw ||= o.design !== (post.design || JSON.stringify(was));
+      const fixed = fixPieces(keep.map(([, i]: readonly [string, number]) => ({ ...(was[i] ?? NO), ...(sent[i] ? { sub: sent[i].sub, rows: sent[i].rows } : {}) })), s, C.canDrawPeople(p)); const next = keepLook(fixed, s, post.look, C.canDrawPeople(p)); o.design = JSON.stringify(next); redraw ||= o.design !== (post.design || JSON.stringify(was));
     }
-    if (b.photos && typeof b.photos === "object") {
-      // Photos follow their slide when an empty slide is removed.
-      const keep = b.slides.map((x: unknown, i: number) => ({ t: str(x, 400), f: b.photos[i] })).filter((x: any) => x.t).slice(0, 10);
+    {
+      // Photos follow their slide when an empty slide is removed, also when only the words were sent.
+      const pics = b.photos && typeof b.photos === "object" ? b.photos : JSON.parse(post.photos);
+      const keep = b.slides.map((x: unknown, i: number) => ({ t: str(x, 400), f: pics[i] })).filter((x: any) => x.t).slice(0, 10);
       o.photos = JSON.stringify(Object.fromEntries(keep.map((x: any, i: number) => [i, String(x.f ?? "")]).filter((x: any) => x[1])));
       redraw ||= o.photos !== post.photos;
     }
@@ -218,6 +219,7 @@ function editPost(post: any, b: any) {
     if (b.status === "posted") o.posted_at = post.posted_at || localDay(new Date());
     else o.posted_at = null;
   }
+  else if (post.status === "kept" && changed && BLANK.test([o.title ?? post.title, o.caption ?? post.caption, o.slides ?? post.slides, o.design ?? post.design, o.body ?? post.body].join(" "))) o.status = "check"; // it has a gap again, so it is not finished
   for (const k of ["views", "saves", "leads"]) if (b[k] !== undefined) o[k] = count(b[k]);
   patch("posts", post.id, o);
   if (redraw && o.render === "queued") void work();
@@ -303,6 +305,7 @@ function schedule(table: "posts" | "reels", row: any, b: any) {
   if (!need("profiles", row.profile_id).hub_id) throw new Bad("Link this profile to a Marketing Hub client first.");
   const sent = H.sentOf(row.hub_sent); if (sent && !sent.full && !sent.again) throw new Bad("It is already in Marketing Hub. Change it there."); if (sent?.status === "published") throw new Bad("It is already posted.");
   const report = table === "reels" ? V.videoOf(row)?.report : reportOf(row); if (report?.problems.some((x) => !report.kept?.includes(x.code))) throw new Bad("The check found something in this video. Fix it, or choose Keep anyway, then send it.");
+  if (BLANK.test(table === "posts" ? [row.title, row.caption, row.slides, row.design, row.body].join(" ") : C.captionOf(row.script))) throw new Bad("Fill in the part marked [ADD] first.");
   proven(table, row); if (L.busy(key)) throw new Bad("Wait until it is finished.");
   L.job(key, "Sending it to Marketing Hub", async () => { await C.sendOn(table, row.id, date, time, L.step(key)); patch(table, row.id, table === "reels" ? { date, at_time: time, stage: "scheduled" } : { due: date, at_time: time }); });
 }

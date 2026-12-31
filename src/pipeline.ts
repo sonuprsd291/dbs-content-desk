@@ -11,7 +11,7 @@ import { MEDIA, all, insert, one, patch, run } from "./db.ts";
 import { brandOf, closeRefs, folderFile, photosFor } from "./brand.ts";
 import { castOfBrand } from "./cast.ts";
 import { BLENDER, bodyFor } from "./film.ts";
-import { drawPosters, fixPieces, hasPeople, piecesOf, plainPieces, playerFor, thingFor } from "./posters.ts";
+import { drawPosters, fixPieces, hasPeople, inLook, lookOf, piecesOf, plainPieces, playerFor, thingFor } from "./posters.ts";
 import * as media from "./media.ts";
 import { verify } from "./verify.ts";
 import { pick, type Lang } from "./questions.ts";
@@ -118,7 +118,7 @@ export function warnings(p: any, answer: any, title: string, caption: string, sl
   const text = [title, caption, ...slides].join("\n");
   const out: string[] = [];
   if (BLANK.test(text)) out.push("Something is missing. Fill in the part marked [ADD].");
-  const nums = strangeNumbers(text.replace(/\(\d+\/\d+\)/g, ""), [said, p.offers, p.audience, p.niche, p.pains, p.asks, p.cta, p.name, p.handle, p.voice, sold, answer?.note, q?.text, q?.title].join(" "));
+  const nums = strangeNumbers(text.replace(/\(\d+\/\d+\)/g, "").replace(/\b(?:slide|frame|page)s?\s+\d+/gi, ""), [said, p.offers, p.audience, p.niche, p.pains, p.asks, p.cta, p.name, p.handle, p.voice, sold, answer?.note, q?.text, q?.title].join(" "));
   if (nums.length) out.push(`Check this number, it was not ${answer ? "said in the recording" : "in your Brand page"}: ${nums.join(", ")}.`);
   const bad = String(p.avoid).split(/[,\n]/).map((x: string) => x.trim()).filter((x: string) => x.length > 1 && text.toLowerCase().includes(x.toLowerCase()));
   if (bad.length) out.push(`Uses words you asked to avoid: ${bad.join(", ")}.`);
@@ -168,7 +168,11 @@ async function processAnswer(a: any) {
       const ls = lines.slice(r.from, r.to + 1).map((l, i) => (r.remove.includes(r.from + i) ? { ...l, off: true } : l));
       save({ type: "reel", title: r.title, caption: r.caption, lines: JSON.stringify(ls) });
     }
-    if (d.carousel && d.carousel.slides.length >= 3) save({ type: "carousel", title: d.carousel.slides[0], caption: d.carousel.caption, slides: JSON.stringify(d.carousel.slides.slice(0, 10)), photos: JSON.stringify(picked) });
+    if (d.carousel && d.carousel.slides.length >= 3) {
+      // One style for the whole post: the photos when there are enough of them, or else one drawn style.
+      const slides = d.carousel.slides.slice(0, 10), many = Object.keys(picked).length, real = many > 0 && (p.look === "photo" || many * 2 >= slides.length), design = real ? inLook(plainPieces(slides, a.id, false), slides, "photo", false) : plainPieces(slides, a.id, false);
+      save({ type: "carousel", title: slides[0], caption: d.carousel.caption, slides: JSON.stringify(slides), photos: JSON.stringify(real ? picked : {}), design: JSON.stringify(design), look: real ? "photo" : lookOf(design) });
+    }
     patch("answers", a.id, { status: "done", step: "" });
   } catch (e) {
     console.error("answer", a.id, e);

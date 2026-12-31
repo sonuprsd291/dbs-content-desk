@@ -51,3 +51,22 @@ test("Hindi that arrives in pieces is saved whole, and a stopped upload keeps th
     assert.equal(await send("/api/refvideo?ref=7&name=new.mp4", [Buffer.from("half")], true), 0); await new Promise((r) => setTimeout(r, 200)); assert.equal(readFileSync(f, "utf8"), "old video"); assert.deepEqual(readdirSync(path.join(dir, "refs")), ["7.mp4"]);
   } finally { app.kill(); }
 });
+test("a promise is found in every form, and a slide number is not a fact", async () => {
+  const C = await import("../src/claims.ts"), P = await import("../src/pipeline.ts"), { strangeNumbers } = await import("../src/cut.ts"), f = C.RULES.finance, hard = (text: string) => C.claimsIn([{ where: "", text }], f).flatMap((x) => x.hard);
+  for (const t of ["Guaranteed returns: ask us how", "Risk free: start today.", "Don't miss our guaranteed returns.", "Why not get guaranteed returns?"]) assert.ok(hard(t).length, t);
+  for (const t of ["Hook: come and see us", "No one can guarantee this.", "We do not promise guaranteed returns."]) assert.equal(hard(t).length, 0, t);
+  assert.deepEqual(strangeNumbers("₹५०० और 20", "20"), ["500"]); assert.deepEqual(P.warnings(D.one("SELECT * FROM profiles LIMIT 1"), null, "The four questions are on slide 7", ""), []);
+});
+test("another style and back: lists, small lines, prices and photos are all still there", async () => {
+  const C = await import("../src/content.ts"), Z = await import("../src/posters.ts"), row = (text: string, value = "") => ({ text, value, mark: "none", icon: "bulb" }), p = D.one("SELECT * FROM profiles LIMIT 1")!, slides = ["Our bill", "Come today"], get = () => D.one("SELECT * FROM posts WHERE id=?", id)!;
+  const design = Z.fixPieces([{ style: "check", rows: [row("One", "₹10"), row("Two", "₹20"), row("Three"), row("Four"), row("Five")] }, { style: "icons", art: "shop", sub: "Open till nine" }], slides, false), id = D.insert("posts", { profile_id: p.id, type: "carousel", topic: "x", title: "x", slides: JSON.stringify(slides), design: JSON.stringify(design), look: "cards", photos: JSON.stringify({ 1: "a.jpg" }), status: "check", step: "words", render: "none" });
+  assert.throws(() => C.setPiece(get(), p, 0, { style: "compare" })); assert.equal(Z.fixPieces([{ ...design[0], style: "compare" }], ["x"], false)[0].rows.length, 5);
+  D.setSetting("ai", "off"); await C.changeLook(id, "cut"); const cut = Z.piecesOf(get()); assert.ok(cut.every((x) => Z.LOOKS.cut.of.includes(x.style))); cut[0].rows[0].value = "₹15"; cut[1].sub = "Open till ten"; D.patch("posts", id, { design: JSON.stringify(cut) });
+  await C.changeLook(id, "cards"); const back = Z.piecesOf(get()); assert.deepEqual([back[0].rows.length, back[0].rows[0].value, back[1].sub, get().photos], [5, "₹15", "Open till ten", '{"1":"a.jpg"}']);
+  const short = Z.keepLook(Z.fixPieces([{ style: "bill", rows: [row("One", "₹10")] }, { style: "note" }], slides, false), slides, "note", false); assert.ok(short.every((x) => Z.LOOKS.note.of.includes(x.style)), "a slide stays in the style of its post");
+});
+test("a white highlight colour never makes the light parts of a drawing vanish on white", async () => {
+  const M = await import("../src/motion.ts"), S = await import("../src/skins.ts"), { contrast } = await import("../src/design.ts"), b: any = { main: "#003DFB", dark: "#0A1F7A", accent: "#FEFEFE" };
+  for (const n of [1, 2, 3, 4]) { const k: any = M.motion({ motion: M.startRecipe(n) } as any).inks(b); assert.ok(contrast(k.A, "#FFFFFF") > 1.2, `${n}: ${k.A}`); }
+  assert.ok(contrast(S.second(b), "#FFFFFF") > 1.2); assert.equal(S.second({ ...b, accent: "#FFC94D" }), "#FFC94D", "a highlight that can be seen is used as it is");
+});

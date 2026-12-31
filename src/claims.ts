@@ -34,16 +34,20 @@ export const ruleOf = (p: any): string => (p.claims === "off" ? "" : Object.hasO
 export type Claim = { key: string; text: string; where: string; promise: boolean; /** The words that need proof. */ hard: string[]; source: string; proof: boolean };
 type Kept = Record<string, { source?: string; proof?: boolean }>;
 export const keyOf = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\p{M}%]+/gu, " ").trim();
-const NO = /(?:^|[^\p{L}\p{M}])(?:no one|nobody|not|never|none|cannot|nahi|nahin|नहीं|(?:can|do|does|is|are|wo)n['’]?t)(?:\s+[\p{L}\p{M}'’]+){0,3}\s+$/iu, NOT_AFTER = /^\s*(?:[\p{L}\p{M}]+\s+){0,2}(?:nahi|nahin|नहीं)(?![\p{L}\p{M}])/iu, NUMBER = /\d/;
+const NO = /(?:^|[^\p{L}\p{M}])(?:no one|nobody|not|never|none|cannot|nahi|nahin|नहीं|(?:can|do|does|is|are|wo)n['’]?t)(?:\s+[\p{L}\p{M}'’]+){0,3}\s+$/iu, NOT_AFTER = /^\s*(?:[\p{L}\p{M}]+\s+){0,2}(?:nahi|nahin|नहीं)(?![\p{L}\p{M}])/iu, NUMBER = /\p{Nd}/u;
+/** "Don't miss our guaranteed returns" promises them, although it begins with a no. */
+const YES = /(?:^|[^\p{L}\p{M}])(?:why\s+not|(?:don['’]?t|do\s+not|never)\s+(?:miss|wait|forget|skip|lose|ignore|delay))(?:\s+[\p{L}\p{M}'’]+){0,3}\s+$/iu;
 /** The strong words of a sentence. "No one can guarantee this" says the opposite, so it is fine. */
 export function hardIn(text: string, r: Rule): string[] {
   const out: string[] = [];
   // "never fails" and "no risk" begin with a no themselves, so only the words before count.
-  for (const m of text.matchAll(r.hard)) if (!NO.test(text.slice(0, m.index)) && !NOT_AFTER.test(text.slice(m.index + m[0].length))) out.push(m[0].toLowerCase());
+  for (const m of text.matchAll(r.hard)) if ((!NO.test(text.slice(0, m.index)) || YES.test(text.slice(0, m.index))) && !NOT_AFTER.test(text.slice(m.index + m[0].length))) out.push(m[0].toLowerCase());
   return [...new Set(out)];
 }
+/** "Hook:" and "Part 2:" only say where the words stand. "Guaranteed returns:" is a promise, so it stays. */
+const unlabel = (l: string) => l.replace(/^\s*[\p{Lu}][\p{L}\d ]{0,18}:\s+/u, (x) => (Object.values(RULES).some((r) => [...x.matchAll(r.hard)].length) ? x : ""));
 const has = (r: RegExp, t: string) => { r.lastIndex = 0; const y = r.test(t); r.lastIndex = 0; return y; }, promises = rx(PROMISE);
-const sentences = (t: string) => t.split("\n").flatMap((l) => l.replace(/^\s*[\p{Lu}][\p{L}\d ]{0,18}:\s+/u, "").replace(/#[\p{L}\p{N}\p{M}_]+/gu, " ").split(/(?<=[.!?।])\s+/)).map((x) => x.replace(/\s+/g, " ").trim()).filter((x) => /\p{L}/u.test(x));
+const sentences = (t: string) => t.split("\n").flatMap((l) => unlabel(l).replace(/#[\p{L}\p{N}\p{M}_]+/gu, " ").split(/(?<=[.!?।])\s+/)).map((x) => x.replace(/\s+/g, " ").trim()).filter((x) => /\p{L}/u.test(x));
 /** Every claim once, in the order they are said. A question is only listed when it holds a strong word. */
 export function claimsIn(parts: { where: string; text: string }[], r: Rule, kept: Kept = {}): Claim[] {
   const out: Claim[] = [];

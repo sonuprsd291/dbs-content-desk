@@ -14,7 +14,7 @@ test("only what can be drawn is kept", () => {
   const x = P.fixPieces([{ style: "compare", rows: [{ text: "one" }] }, { style: "nonsense" }, { style: "people", who: "none" }], ["a", "b", "c", "d"]);
   assert.deepEqual(x.map((y) => y.style), ["cut", "words", "people", "words"]); assert.equal(x[2].who, "brand");
   assert.equal(P.fixPieces([{ style: "people" }], ["a"], false)[0].style, "words", "no person without a cast");
-  const two = P.fixPieces([{ style: "compare", rows: [{ text: "x" }, { text: "y" }, { text: "z" }] }], ["a"])[0].rows; assert.deepEqual(two.map((r) => r.mark), ["bad", "good"]);
+  const two = P.fixPieces([{ style: "compare", rows: [{ text: "x" }, { text: "y" }] }], ["a"])[0].rows; assert.deepEqual(two.map((r) => r.mark), ["bad", "good"]);
 });
 test("a post keeps to one element style on every slide, with several elements", () => {
   const slides = ["Your phone is quiet", "Call them", "It costs money", "Ask us"], mixed = P.fixPieces([{ style: "check", rows: [{ text: "x" }, { text: "y" }] }, { style: "people", who: "brand" }, { style: "cut", art: "money", arts: ["clock", "phone", "star", "nonsense"] }, { style: "words" }], slides);

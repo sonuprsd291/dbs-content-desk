@@ -1,4 +1,5 @@
 import { coreText } from "./core.ts";
+import { inLook, plainPieces } from "./posters.ts";
 import { withBook } from "./learn.ts";
 import { aiOn, draftDay, explain } from "./ai.ts";
 import { closeRefs, folderFile, photosFor, readiness } from "./brand.ts";
@@ -88,7 +89,9 @@ export async function makeDay(p: any, key: string) {
     const more = Object.values(await photosFor(p, [product.name, product.name])).find((f) => f !== product.photo);
     if (more) photos[other] = more;
     const warn = [...warnings(p, null, d.slides[0], d.caption, d.slides), x.or || x.day.unsure ? "Some calendars give this festival a day earlier or later. Check the date near you." : "", note].filter(Boolean).join("\n");
-    insert("posts", { profile_id: p.id, type: "carousel", theme: "day", title: d.slides[0], caption: d.caption, slides: JSON.stringify(d.slides), photos: JSON.stringify(photos), made_by: madeBy, warn, plan_key: key, day_name: x.name, due: x.post });
+    // The photo of the product is always there, so the whole post keeps to the style of real photos.
+    const design = inLook(plainPieces(d.slides, p.id, false), d.slides, "photo", false);
+    insert("posts", { profile_id: p.id, type: "carousel", theme: "day", look: "photo", design: JSON.stringify(design), title: d.slides[0], caption: d.caption, slides: JSON.stringify(d.slides), photos: JSON.stringify(photos), made_by: madeBy, warn, plan_key: key, day_name: x.name, due: x.post });
     setDay(p, key, { product: product.id });
     void work();
   } finally { making.delete(id); }

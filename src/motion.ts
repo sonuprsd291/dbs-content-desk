@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { contrast, darkOf, mix, type Brand } from "./design.ts";
 import type { Look } from "./look.ts";
-import { NIGHT, W, capBox, floor, n3, on, rgba, small, step, sway, tween, vars, type Floor, type Skin } from "./skins.ts";
+import { NIGHT, W, capBox, floor, n3, on, pale, rgba, small, step, sway, tween, vars, type Floor, type Skin } from "./skins.ts";
 
 /** Every choice of a look, in plain words. Claude reads them when it makes one, the person reads them on the screen. */
 export const CHOICES = {
@@ -77,7 +77,7 @@ const main = (b: Brand) => b.main;
 /** Black, white and grey have no colour to show, so there the strong word is only the clearest one. */
 const grey = (c: string) => { const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return Math.max(...v) - Math.min(...v) < 34; };
 /** The colour beside the main one: the highlight colour the brand chose, or a lighter tone of its own. Never a colour from nowhere. */
-const beside = (b: Brand) => (/^#[0-9a-f]{6}$/i.test(b.accent) && contrast(b.accent, b.main) > 1.25 ? b.accent : mix(main(b), W, 0.42));
+const beside = (b: Brand) => (!pale(b) && /^#[0-9a-f]{6}$/i.test(b.accent) && contrast(b.accent, b.main) > 1.25 ? b.accent : mix(main(b), W, 0.42));
 /** The same colour, moved until it can be read on this ground. */
 const seen = (c: string, bg: string, least = 3.4) => { const to = contrast(bg, W) > contrast(bg, "#000000") ? W : "#000000"; let out = c; for (let i = 1; i <= 20 && contrast(out, bg) < least; i++) out = mix(c, to, i * 0.05); return out; };
 

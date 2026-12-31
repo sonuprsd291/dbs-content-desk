@@ -20,7 +20,7 @@ export function lookTiles(c, on, pick, free = false, busy = false) {
 function elements(c, p, i, busy, send) {
   const d = p.design[i], L = c.s.postLooks.find((x) => x.k === p.look); if (!d || p.photos[i]) return null;
   const box = (label, on, list, put) => h("label", { className: "field" }, h("span", null, label), h("select", { disabled: busy, onchange: (e) => send({ at: i, ...put(e.target.value) })() }, list.map(([v, t]) => h("option", { value: v, selected: v === on }, t))));
-  const kinds = L ? L.of.filter((k) => d.rows.length >= (c.s.posters.find((x) => x.k === k)?.rows ?? 0)) : [], out = [];
+  const kinds = L ? L.of.filter((k) => d.rows.length >= (c.s.posters.find((x) => x.k === k)?.rows ?? 0) && (k !== "compare" || d.rows.length === 2)) : [], out = [];
   if (kinds.length > 1) out.push(box("Shown as", d.style, kinds.map((k) => [k, c.s.posters.find((x) => x.k === k).name]), (style) => ({ style })));
   if (["people", "says"].includes(d.style)) out.push(box("Who", d.who, [["customer", "The customer"], ["brand", "The owner"], ...(d.style === "people" ? [["both", "Both together"]] : [])], (who) => ({ who })), box("Mood", d.face, [["calm", "Calm"], ["happy", "Happy"], ["worried", "Worried"], ["shocked", "Shocked"]], (face) => ({ face })));
   if (["cut", "icons", "note"].includes(d.style)) { const have = [d.art, ...d.arts], names = c.s.things.map((x) => [x, nice(x)]).sort((a, b) => a[1].localeCompare(b[1])); if (d.art === "leak") names.unshift(["leak", "Leaking bucket"]);
@@ -59,7 +59,7 @@ export function designStep(c, p) {
     const d = p.design[i], photo = p.photos[i];
     return h("article", { className: "card shape" + (p.type === "story" ? " tall" : "") }, files[i] ? h("div", { className: busy ? "view wait" : "view" }, slidePic(files[i], `${nameAt(p, i)}: ${t}`, "/media/", !calm())) : h("div", { className: "view wait" }),
       h("div", { className: "field" }, p.type === "picture" ? null : h("b", null, nameAt(p, i)),
-        photo && !clip(i) ? h("label", { className: "field" }, h("span", null, "Shown as"), h("select", { disabled: busy, onchange: (e) => send({ at: i, style: e.target.value })() }, [["photo", "Full photo"], ["print", "Photo on paper"]].map(([k, t]) => h("option", { value: k, selected: d?.style === k }, t)))) : elements(c, p, i, busy, send),
+        photo && !clip(i) ? h("label", { className: "field" }, h("span", null, "Shown as"), h("select", { disabled: busy, onchange: (e) => send({ at: i, style: e.target.value })() }, [["photo", "Full photo"], ["print", "Photo on paper"]].map(([k, t]) => h("option", { value: k, selected: (d?.style === "photo" || (d?.style !== "print" && p.slides.length === 1) ? "photo" : "print") === k }, t)))) : elements(c, p, i, busy, send),
         photo ? h("div", { className: "row off" }, h("img", { className: "pic", src: thumbUrl(c.s.profile.id, photo), alt: "" }), h("span", { className: "soft small grow" }, clip(i) ? "Your clip, without its sound" : "Your photo")) : null,
         h("div", { className: "row" }, h("button", { className: "btn", disabled: busy, onclick: pick(i, "photo") }, photo ? "Other photo" : "Use my photo"), p.type === "picture" ? null : h("button", { className: "btn", disabled: busy, onclick: pick(i, "clip") }, photo ? "Other clip" : "Use my clip"), photo ? h("button", { className: "btn link", disabled: busy, onclick: send({ at: i, photo: "" }) }, "Remove") : null)));
   };
