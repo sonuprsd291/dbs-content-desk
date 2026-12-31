@@ -6,8 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { copyFile, mkdir, readdir, rename, rm, stat, statfs, utimes, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
-import { FULL, castOfBrand, changeOne, fullCast, JOBS, lookFor, picName, PICS, saveCast, styleOf, suggestCast, whoPlays, type Cast, type Member } from "./cast.ts";
-import { builderOf, saveWorld } from "./world.ts";
+import { FULL, castOfBrand, castToShare, changeOne, fullCast, JOBS, lookFor, picName, PICS, saveCast, styleOf, suggestCast, whoPlays, type Cast, type Member } from "./cast.ts";
 import { DATA, ROOT } from "./db.ts";
 import { darkOf, mix, type Brand } from "./design.ts";
 import { ff, kit } from "./media.ts";
@@ -22,7 +21,7 @@ const CLIPS = path.join(DATA, "cast", "clips"), CODE = path.join(ROOT, "characte
 let artCode = ""; const artVersion = () => (artCode ||= createHash("sha1").update(readFileSync(path.join(CODE, "art.py"), "utf8")).digest("hex").slice(0, 8));
 export const lookVersion = (c: Cast | null) => (c ? `${version(c.world, c.kind)}${artVersion()}` : "");
 /** Changes when the code behind a world changes, so only the clips of that world are filmed again. */
-const versions: Record<string, string> = {}, version = (world: string, kind = 0) => (versions[`${world}${kind}`] ??= createHash("sha1").update(["kit", "stage", "film", ...(world === "toy" ? ["people"] : world === "parts" ? ["worlds/glass"] : world === "studio" ? ["people", "worlds/toy"] : []), `worlds/${builderOf({ id: world, kind })}`].map((x) => readFileSync(path.join(CODE, `${x}.py`), "utf8")).join("")).digest("hex").slice(0, 8));
+const versions: Record<string, string> = {}, version = (world: string, kind = 0) => (versions[`${world}${kind}`] ??= createHash("sha1").update(["kit", "stage", "film", "people", "worlds/toy"].map((x) => readFileSync(path.join(CODE, `${x}.py`), "utf8")).join("")).digest("hex").slice(0, 8));
 
 export type Key = { t: number; face: Face; prop?: string; call?: boolean };
 type Actor = { look: ReturnType<typeof lookFor>; keys: Key[]; talk: number[] };
@@ -32,7 +31,6 @@ export type Loud = (t: number) => number;
 
 const PROP: Record<string, string> = { phone: "phone", missed: "phone", chat: "chat", ring: "ring", mail: "mail", form: "form", doc: "paper", report: "report", lock: "lock", key: "key", home: "house", shop: "shop", laptop: "laptop", web: "laptop", ad: "laptop", target: "laptop", up: "chart", bars: "chart", down: "chart", rupee: "money", money: "money", wallet: "money", coin: "money", clock: "clock", calendar: "clock", star: "star", review: "star", megaphone: "mega", magnet: "laptop", box: "gift", cart: "gift", bag: "gift", gift: "gift", tea: "cup", cup: "cup", camera: "camera" };
 /** Things that only the toy studio can draw so far. The other worlds would leave the hand empty. */
-const TOYS = ["camera", "pan", "spanner", "scissors"];
 const letters = (t: string): string[] => t.toLowerCase().match(/[\p{L}\p{N}\p{M}']+/gu) ?? [];
 /** From where to where these words are said. Only what a person says about itself is speech; the rest is told about it. */
 export function spokenPart(text: string, lines: Said[]): [number, number] | null {
@@ -59,27 +57,26 @@ export function atWork(c: Cast): { prop: string; place: string; face: Face }[] {
   const used = new Map<string, number>(), spare = ["report", "phone", "cup", "laptop", "chart", "mail"];
   return c.people.map((m: Member) => {
     const text = `${m.role} ${m.plays.slice(0, 3).join(" ")}`.toLowerCase(), job = JOBS[m.job ?? ""] ?? Object.values(JOBS).find((j) => new RegExp(`(^|[^\\p{L}])(?:${j.is.source})(?![\\p{L}])`, "u").test(m.role.toLowerCase())), r = ROLES.find(([re]) => re.test(m.role.toLowerCase())) ?? ROLES.find(([re]) => re.test(text));
-    let prop = job?.tool || r?.[1] || "phone"; if (TOYS.includes(prop) && !REAL(c)) prop = "phone"; if ((used.get(prop) ?? 0) > 1) prop = spare.find((x) => !used.has(x)) ?? prop; used.set(prop, (used.get(prop) ?? 0) + 1);
-    let place = job?.set || r?.[2] || m.place; if (place === "studio" && !REAL(c)) place = "office";
+    let prop = job?.tool || r?.[1] || "phone"; if ((used.get(prop) ?? 0) > 1) prop = spare.find((x) => !used.has(x)) ?? prop; used.set(prop, (used.get(prop) ?? 0) + 1);
+    let place = job?.set || r?.[2] || m.place;
     return { prop, place, face: m.part === "trouble" ? "calm" : m.part === "owner" || m.part === "brand" ? "proud" : "happy" };
   });
 }
 /** What someone with a job has in the hand in the portrait. */
 /** Worlds with real cameras, spanners and scissors. The others are made of something else and cannot hold them. */
-const REAL = (c: Cast) => ["toy", "studio"].includes(builderOf({ id: c.world, kind: c.kind }));
-export const propOf = (m: Member, c: Cast) => { const t = JOBS[m.job ?? ""]?.tool ?? ""; return REAL(c) || !TOYS.includes(t) ? t : ""; };
+export const propOf = (m: Member, c: Cast) => { const t = JOBS[m.job ?? ""]?.tool ?? ""; return t; };
 /** Turns one planned scene into one or more shots. Two people on the phone are filmed apart, each in the own place. */
 export function shotsOf(x: Scene, lines: Said[], s: number, e: number, plays: Record<string, Member>, c: Cast, b: Brand, seed: number, loud: Loud): Shot[] {
   const len = e - s, at = (ref: string, i: number) => n3(Math.min(Math.max(0, len - 0.6), (moment(lines, ref, s) ?? 0) + (ref.includes(":") ? 0 : i * 0.12))), heard = lines.map((y) => y.text).join(" ");
   const all = x.rows.flatMap((y, i) => { const w = whoIs(y.value); return w && plays[w.name] ? [{ ...w, text: y.text, icon: y.icon ?? "", t: i ? at(y.line, i) : 0 }] : []; }).sort((p, q) => p.t - q.t), names = [...new Set(all.map((y) => y.name))].slice(0, 2), rows = all.filter((y) => names.includes(y.name)); if (!rows.length) return [];
-  const studio = REAL(c), toolOf = (n: string) => { const t = JOBS[plays[n].job ?? ""]?.tool ?? ""; return studio || !TOYS.includes(t) ? t : ""; };
+  const toolOf = (n: string) => JOBS[plays[n].job ?? ""]?.tool ?? "";
   /** Someone with a job works where that job is done. At home and on the street nothing changes. */
-  const spot = (n: string, want: string) => { const at = JOBS[plays[n].job ?? ""]?.set; return at && ["office", "shop", "workshop"].includes(want) && (studio || at !== "studio") ? at : want; };
+  const spot = (n: string, want: string) => { const at = JOBS[plays[n].job ?? ""]?.set; return at && ["office", "shop", "workshop"].includes(want) ? at : want; };
   const calls = (i: string) => ["phone", "ring", "missed", "form"].includes(i), apart = names.length > 1 && rows.some((y) => calls(y.icon)) && new Set(names.map((n) => plays[n].place)).size > 1;
   const speech = rows.map((y) => spokenPart(y.text, lines));
   const keysOf = (name: string, from: number, until: number): Key[] => {
     let prop = toolOf(name), keys: Key[] = [];
-    rows.forEach((y, i) => { if (y.name !== name || y.t >= until) return; let p = PROP[y.icon] ?? ""; if (!studio && TOYS.includes(p)) p = ""; if (p === "house" && /kitchen/i.test(heard)) p = "kitchen"; if (p === "paper" && /notebook|diary|\bbook\b/i.test(heard)) p = "book"; if (p === "lock" && ["phone", "ring", "chat"].includes(prop)) p = "lockphone"; if (p) prop = p; else p = prop === "ring" ? "phone" : prop;
+    rows.forEach((y, i) => { if (y.name !== name || y.t >= until) return; let p = PROP[y.icon] ?? ""; if (p === "house" && /kitchen/i.test(heard)) p = "kitchen"; if (p === "paper" && /notebook|diary|\bbook\b/i.test(heard)) p = "book"; if (p === "lock" && ["phone", "ring", "chat"].includes(prop)) p = "lockphone"; if (p) prop = p; else p = prop === "ring" ? "phone" : prop;
       const call = calls(y.icon) && y.icon !== "ring" && (apart || !!speech[i] || (/\bcall(s|ed|ing)?\b/i.test(heard) && y.icon === "phone")); keys.push({ t: n3(Math.max(0, y.t - from)), face: y.face, ...(p ? { prop: call ? "phone" : p } : {}), ...(call ? { call: true } : {}) }); });
     return keys.filter((k, i) => i === keys.length - 1 || keys[i + 1].t > k.t); };
   const talkOf = (name: string, from: number, n: number) => { const parts = rows.flatMap((y, i) => (y.name === name && speech[i] ? [speech[i]!] : [])); if (!parts.length) return []; return Array.from({ length: n }, (_, f) => { const t = s + from + f / RATE; return parts.some(([p, q]) => t >= p - 0.04 && t <= q + 0.02) ? Math.round(Math.min(1, Math.max(0, loud(t))) * 50) / 50 : 0; }); };
@@ -176,7 +173,7 @@ export async function bodyFor(m: Member, face: string, prop: string, c: Cast, b:
 /** Makes the cast of a brand and a picture of each one for the Brand page. */
 export async function makeCast(p: any, b: Brand, wish = "", given?: Cast) {
   if (!BLENDER) throw new Error("The 3D characters need Blender, a free program from blender.org. Install it and open the app again.");
-  const c = saveCast(p.id, given ?? (await suggestCast(p, b, wish)), given ? given.by ?? "You" : "Claude"); await drawCast(p, b); return c;
+  const same = given || wish || castOfBrand({ id: p.id }) ? null : castToShare(p), c = saveCast(p.id, given ?? same ?? (await suggestCast(p, b, wish)), given ? given.by ?? "You" : same ? "You" : "Claude"); await drawCast(p, b); return c;
 }
 /** A brand is ready for a story when its style is chosen and its cast is full. The app sees to it by itself. */
 export async function readyCast(p: any, b: Brand, say: (t: string) => void = () => {}): Promise<Cast | null> {
@@ -190,10 +187,6 @@ export async function editCast(p: any, b: Brand, x: { fill?: boolean; i?: number
   // Whoever did not change keeps the picture.
   for (const [i, m] of saved.people.entries()) { const old = path.join(PICS, picName(p.id, i, c)); if (c.people[i] && JSON.stringify(lookFor(m)) === JSON.stringify(lookFor(c.people[i])) && existsSync(old)) await copyFile(old, path.join(PICS, picName(p.id, i, saved))); }
   await drawCast(p, b);
-}
-/** Moves a brand into another world. Its people keep their names, roles and faces, and only their pictures are made again, so it costs nothing. */
-export async function moveTo(p: any, b: Brand, w: any) {
-  const now = saveWorld(p.id, w), c = castOfBrand({ id: p.id }); if (!c) return; saveCast(p.id, { ...c, world: now.id, kind: now.kind }, c.by ?? "You"); await drawCast(p, b);
 }
 export async function drawCast(p: any, b: Brand) {
   const c = castOfBrand({ id: p.id }); if (!c || !BLENDER) return; await mkdir(PICS, { recursive: true }); const does = atWork(c);

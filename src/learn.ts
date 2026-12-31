@@ -12,7 +12,6 @@ import { aiOn, explain } from "./ai.ts";
 import { brandOf, closeRefs, doneOf, notDone, within } from "./brand.ts";
 import { adResults } from "./ads.ts";
 import { apart, fixLook, startLook, type Look } from "./look.ts";
-import { worldOf } from "./world.ts";
 import type { Playbook, Study } from "./write.ts";
 import * as write from "./write.ts";
 import { better, judge, performText, statsOf, type Perform } from "./perform.ts";
@@ -262,7 +261,7 @@ const adLook = (id: number) => { const l = learnedLook(id, true); return l ? Obj
  *  That difference is settled when this client's own style is learned, so what another client saves later changes nothing here. */
 export function lookOf(p: any, ad = false): Look {
   const others = all("SELECT id FROM profiles WHERE workspace_id=? AND id<? ORDER BY id", p.workspace_id ?? 1, p.id).slice(-8).map((x) => startLook(x.id));
-  const w = worldOf(p); return { ...fixLook({ ...(learnedLook(p.id) ?? apart(startLook(p.id), others)), ...(ad ? adLook(p.id) : {}), ...J(one("SELECT video_look v FROM profiles WHERE id=?", p.id)?.v ?? "", {}) }, p.id), world: w.id, kind: w.kind };
+  return { ...fixLook({ ...(learnedLook(p.id) ?? apart(startLook(p.id), others)), ...(ad ? adLook(p.id) : {}), ...J(one("SELECT video_look v FROM profiles WHERE id=?", p.id)?.v ?? "", {}) }, p.id), world: "toy", kind: 0 };
 }
 const learnedLook = (id: number, ad = false): Look | null => { const b = one("SELECT data FROM playbooks WHERE profile_id=? AND ad=? ORDER BY id DESC LIMIT 1", id, bit(ad)), l = b && J(b.data, {}).look; return l ? fixLook(l, id) : null; };
 /** Your own numbers, compared with your own usual. Needs four posts before it says anything. */

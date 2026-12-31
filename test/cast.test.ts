@@ -60,7 +60,6 @@ test("a person looks like the job the script gives, and only that person", () =>
   assert.equal(jobOf("rohan", t), "photographer"); assert.equal(jobOf("priya", t), "cook"); for (const n of ["meera", "amit"]) assert.equal(jobOf(n, t), "", n); assert.equal(jobOf("new bride", ""), "bride"); assert.equal(jobOf("friend of bride", ""), ""); assert.equal(jobOf("a.b(", t), "");
   const c = plainCast(brand(1, "agency"), b), who = whoPlays([{ name: "rohan", woman: false }, { name: "meera", woman: true }], c, t); assert.equal(who.rohan.job, "photographer"); assert.ok((lookFor(who.rohan) as any).extra.includes("camera")); assert.equal(who.meera.job, undefined);
   const l = [words("Rohan is a wedding photographer today and he smiles", 1, "1-0")], [shot] = shotsOf(scene([row("1-0", "Rohan: happy")]), l, 1, 4, who, c, b, 1, () => 0); assert.equal(shot.place, "studio"); assert.equal(shot.people[0].keys[0].prop, "camera");
-  const other = shotsOf(scene([row("1-0", "Rohan: happy", "camera")]), l, 1, 4, who, { ...c, world: "fold" }, b, 1, () => 0)[0]; assert.equal(other.place, "office"); assert.equal(other.people[0].keys[0].prop, undefined);
 });
 test("the cast named in a script keeps its own clothes", () => {
   const c = plainCast(brand(1, "agency"), b); c.people[1].name = "Rakesh"; assert.equal(whoPlays([{ name: "rakesh", woman: false }], c, "Rakesh, a photographer, was happy.").rakesh, c.people[1]);
@@ -84,5 +83,5 @@ test("the person who sets up the brand is the first character, never an object",
   const her = withFace(c, { name: "Asha", woman: true }).people[0]; assert.deepEqual([her.name, her.body, her.woman, her.beard], ["Asha", "person", true, "none"]); assert.ok(["bun", "plait", "long", "wrap"].includes(her.hair)); assert.equal(withFace(c, null), c); assert.equal(c.people[0].name, "The face of the brand", "the old cast is left alone");
   const id = Number(insert("profiles", { workspace_id: 1, name: "F", niche: "", kind: "service", color: "#0A7F5A", language: "english", token: "face" })); saveFace(id, { name: "  Asha ", woman: true }); assert.deepEqual(faceOfBrand(id), { name: "Asha", woman: true }); saveFace(id, { name: "" }); assert.equal(faceOfBrand(id), null);
   const team = withFace(plainCast({ id: 1, name: "D", niche: "Dental clinic", offers: "" }, b), { name: "Asha", woman: true }, "doctor").people; assert.equal(team[0].wear, "coat"); assert.equal(new Set(team.map((x) => `${x.woman} ${x.hair} ${x.wear}`)).size, team.length, "no twins");
-  const m: any = { ...her, job: "photographer" }; assert.deepEqual([0, 1].map((i) => propOf(m, { ...c, world: ["studio", "fold"][i], kind: 0 } as any)), ["camera", ""], "real things only where the world has them");
+  const m: any = { ...her, job: "photographer" }; assert.equal(propOf(m, c), "camera");
 });

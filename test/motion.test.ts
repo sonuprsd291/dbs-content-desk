@@ -8,9 +8,9 @@ const { insert, one, patch } = await import("../src/db.ts"), K = await import(".
 const { startLook, lookText } = await import("../src/look.ts"), { skinOf } = await import("../src/skins.ts"), { contrast } = await import("../src/design.ts");
 const add = (name: string, o = {}) => one("SELECT * FROM profiles WHERE id=?", Number(insert("profiles", { workspace_id: 1, name, kind: "business", color: "#0A7F5A", language: "english", token: name, ...o })))!;
 
-test("no two of the first forty brands start with the same look", () => {
-  const all = Array.from({ length: 40 }, (_, i) => K.startLookOf(add(`Brand ${i}`).id).recipe);
-  for (let i = 0; i < 40; i++) for (let j = 0; j < i; j++) assert.ok(M.alike(all[i], all[j]) <= 5, `${i} and ${j} share ${M.alike(all[i], all[j])} of 10`);
+test("every brand has the house look, drawn in its own colours", () => {
+  const a = add("Brand A"), b = add("Brand B"); for (const p of [a, b]) { const x = K.startLookOf(p.id); assert.equal(x.by, "house"); assert.equal(x.recipe.mark, "serif"); assert.equal(x.recipe.guide, "trail"); K.startLookOf(p.id); assert.equal(K.looksOf(p.id).length, 1); }
+  assert.deepEqual(M.fixRecipe(M.HOUSE.recipe, 1).tone, M.HOUSE.recipe.tone);
 });
 test("a recipe from outside is always made whole", () => {
   const r = M.fixRecipe({ tone: "purple", words: "drop", change: 99 }, 4); assert.equal(r.words, "drop"); assert.equal(r.change, 4); assert.ok(Object.hasOwn(M.CHOICES.tone, r.tone)); assert.deepEqual(M.fixRecipe(null, 4), M.startRecipe(4));
@@ -26,7 +26,7 @@ test("characters or motion graphics: old videos keep theirs, the last choice com
   assert.equal(K.drawOf(row(old)), "people"); assert.equal(K.lookFor(p, row(old)).motion, undefined);
   R.choseDraw(p.id, "motion"); const id = Number(R.addReel(one("SELECT * FROM profiles WHERE id=?", p.id), { topic: "New", way: "voice" })); assert.equal(K.drawOf(row(id)), "motion"); assert.ok(K.lookFor(p, row(id)).motion);
   const [n] = K.keepLooks(p.id, [{ name: "Loud", idea: "", refs: [], recipe: M.startRecipe(9) }], false); patch("reels", id, { look_id: n }); assert.equal(K.chosenLook(row(id)).id, n);
-  await K.dropLook(p.id, n); assert.equal(K.chosenLook(row(id)).by, "start"); const first = K.startLookOf(p.id).id; assert.throws(() => K.dropLook(p.id, first), /only look/);
+  await K.dropLook(p.id, n); assert.equal(K.chosenLook(row(id)).by, "house"); const first = K.startLookOf(p.id).id; assert.throws(() => K.dropLook(p.id, first), /only look/);
   const [m] = K.keepLooks(p.id, [{ name: "Calm", idea: "", refs: [], recipe: M.startRecipe(4) }], false); await K.dropLook(p.id, first); assert.equal(K.startLookOf(p.id).id, m); assert.deepEqual(K.looksOf(p.id).map((x) => x.id), [m]); assert.equal(K.chosenLook(row(id)).id, m);
   assert.match(lookText(K.lookFor(p, row(id))), /without characters/); assert.equal(K.drawOf({ ...row(id), way: "film" }), "");
 });

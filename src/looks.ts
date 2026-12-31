@@ -6,7 +6,7 @@ import { z } from "zod";
 import { about, ask } from "./ai.ts";
 import { DATA, all, db, insert, one, patch, run, setSetting, setting } from "./db.ts";
 import { factLine } from "./write.ts";
-import { RecipeOut, alike, apartFrom, choiceText, fixRecipe, recipeText, startRecipe, type Recipe } from "./motion.ts";
+import { HOUSE, RecipeOut, alike, apartFrom, choiceText, fixRecipe, recipeText, type Recipe } from "./motion.ts";
 import type { Look } from "./look.ts";
 import { lookOf, refFile, refFull, performOf, taught } from "./learn.ts";
 import { brandOf } from "./brand.ts";
@@ -29,12 +29,13 @@ export const lookFile = (id: number, kind: "mp4" | "jpg") => path.join(LOOKS, `$
 /** Shown in the previews of a business that has no photos in its folder yet. Never used in a real video. */
 export const lookPhoto = (pid: number) => path.join(LOOKS, `sample-${pid}.jpg`);
 const parse = (x: any): { id: number; name: string; idea: string; recipe: Recipe; refs: number[]; ad: boolean; by: string; made: string; shared: string } => ({ ...x, ad: !!x.ad, recipe: fixRecipe(JSON.parse(x.recipe), x.profile_id), refs: JSON.parse(x.refs) });
-export const looksOf = (pid: number) => all("SELECT * FROM looks WHERE profile_id=? ORDER BY by!='start', id", pid).map(parse);
+export const looksOf = (pid: number) => all("SELECT * FROM looks WHERE profile_id=? ORDER BY by!='house', by!='start', id", pid).map(parse);
 const elsewhere = (pid: number) => all("SELECT * FROM looks WHERE profile_id!=? ORDER BY id DESC LIMIT 60", pid).map((x) => parse(x).recipe);
-/** Every business has one look from the start. Once it is deleted it stays away, and the oldest other look takes its place. */
+/** Every business has the house look, in its own colours, letters and logo. Once it is deleted it stays away. */
+export function houseLook(pid: number) { if (one("SELECT id FROM looks WHERE profile_id=? AND by='house'", pid) || setting(`house_gone:${pid}`, "")) return; insert("looks", { profile_id: pid, name: HOUSE.name, idea: HOUSE.idea, recipe: JSON.stringify(HOUSE.recipe), by: "house" }); }
+/** The look a business uses until it chooses: the house look, or its first one. */
 export function startLookOf(pid: number) {
-  const all_ = looksOf(pid).filter((x) => !x.ad), had = all_.find((x) => x.by === "start") ?? all_[0]; if (had) return had;
-  const recipe = apartFrom(startRecipe(pid), elsewhere(pid)), id = insert("looks", { profile_id: pid, name: "Your first look", idea: "The mix your brand starts with.", recipe: JSON.stringify(recipe), by: "start" }); return looksOf(pid).find((x) => x.id === Number(id))!;
+  houseLook(pid); let all_ = looksOf(pid).filter((x) => !x.ad); if (!all_.length) { setSetting(`house_gone:${pid}`, ""); houseLook(pid); all_ = looksOf(pid).filter((x) => !x.ad); } return all_[0];
 }
 const own = (pid: number, id: any) => (id ? looksOf(pid).find((x) => x.id === Number(id)) : undefined);
 /** The look of this video: its own choice, then the usual one of the business, then the first one. */
@@ -49,7 +50,7 @@ export const withRecipe = (p: any, l: Look, r: Recipe): Look => ({ ...l, make: "
 
 export function dropLook(pid: number, id: number) {
   const x = own(pid, id); if (!x) throw new Error("That look was not found."); if (!x.ad && looksOf(pid).filter((y) => !y.ad).length < 2) throw new Error("This is the only look. Make another one first, then delete it.");
-  run("DELETE FROM looks WHERE id=?", id); run("UPDATE reels SET look_id=NULL WHERE look_id=?", id); run("UPDATE profiles SET look_id=NULL WHERE look_id=?", id); return cleanLook(id);
+  if (x.by === "house") setSetting(`house_gone:${pid}`, "1"); run("DELETE FROM looks WHERE id=?", id); run("UPDATE reels SET look_id=NULL WHERE look_id=?", id); run("UPDATE profiles SET look_id=NULL WHERE look_id=?", id); return cleanLook(id);
 }
 export const cleanLook = async (id: number) => { for (const k of ["mp4", "jpg"] as const) await rm(lookFile(id, k), { force: true }); await rm(path.join(LOOKS, `make-${id}`), { recursive: true, force: true }); };
 export async function dropLooks(pid: number) { for (const x of looksOf(pid)) await cleanLook(x.id); await rm(lookPhoto(pid), { force: true }); run("DELETE FROM looks WHERE profile_id=?", pid); }

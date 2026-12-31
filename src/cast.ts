@@ -7,7 +7,7 @@ import { about, aiOn, ask } from "./ai.ts";
 import { DATA, all, db, one, patch } from "./db.ts";
 import { contrast, darkOf, mix, type Brand } from "./design.ts";
 import { PLACES, type Place } from "./people.ts";
-import { WORLDS, ideaIn, keepWorld, saveWorld, worldOf, worldsForScreen, type World } from "./world.ts";
+import { TOY, sharedPeople } from "./world.ts";
 
 const e = <T extends string>(...x: [T, ...T[]]) => z.enum(x);
 export const FINISH = { soft: "Soft skin and woven cloth", clay: "Hand-pressed clay", toy: "Shiny toy", felt: "Felt and wool", wood: "Painted wood" } as const;
@@ -50,10 +50,10 @@ const TROUBLE = ["agency", "competitor", "seller", "salesman"];
 /** Whatever comes in, only values that can be drawn come out. */
 export function fixCast(x: any): Cast {
   const pick = (v: any, of: readonly string[]) => (of.includes(v) ? v : of[0]), text = (v: any, n: number) => String(v ?? "").trim().slice(0, n);
-  return { idea: text(x.idea, 240), world: WORLDS[x.world] ? x.world : "toy", kind: Math.round(num(x.kind, 0, 2, 0)), finish: pick(x.finish, Object.keys(FINISH)), eyes: pick(x.eyes, Object.keys(EYES)), nose: pick(x.nose, NOSES), goods: pick(x.goods, ["boxes", ...GOODS]), wood: colour(x.wood, "#C98B4E"), wood2: colour(x.wood2, "#A8683A"), by: x.by, at: x.at, ...(x.off ? { off: true } : {}),
+  return { idea: text(x.idea, 240), world: TOY.id, kind: TOY.kind, finish: pick(x.finish, Object.keys(FINISH)), eyes: pick(x.eyes, Object.keys(EYES)), nose: pick(x.nose, NOSES), goods: pick(x.goods, ["boxes", ...GOODS]), wood: colour(x.wood, "#C98B4E"), wood2: colour(x.wood2, "#A8683A"), by: x.by, at: x.at, ...(x.off ? { off: true } : {}),
     people: (Array.isArray(x.people) ? x.people : []).slice(0, FULL).map((m: any, i: number) => ({ name: text(m.name, 24) || "Someone", role: text(m.role, 80), part: partOf(m, i), plays: (Array.isArray(m.plays) ? m.plays : []).map((k: any) => text(k, 24).toLowerCase()).filter(Boolean).slice(0, 12), woman: !!m.woman, place: pick(m.place, PLACES), wall: colour(m.wall, "#8FB0FF"), body: pick(m.body, ["person", ...BODIES]), skin: colour(m.skin, "#B87444"), hair: pick(m.hair, HAIR), hairColor: colour(m.hairColor, "#1B1512"), hatColor: colour(m.hatColor, colour(m.top2, "#003DFB")), beard: m.woman ? "none" : pick(m.beard, ["none", "moustache", "beard", "both"]), glasses: pick(m.glasses, ["none", "round", "square"]), wide: num(m.wide, 0.88, 1.12, 1), tall: num(m.tall, 0.88, 1.12, 1), square: num(m.square, 0, 1, 0), wear: pick(m.wear, WEAR), top: colour(m.top, "#2F6FDB"), top2: colour(m.top2, "#F6F4EE"), low: colour(m.low, "#33415F"), extra: [...new Set<any>((Array.isArray(m.extra) ? m.extra : []).filter((k: any) => (EXTRA as readonly string[]).includes(k) || (m.job && ["camera", "steth"].includes(k))))], ...(Object.hasOwn(JOBS, m.job ?? "") ? { job: String(m.job) } : {}) })) };
 }
-export const castOfBrand = (p: any): Cast | null => { const t = p?.characters ?? one("SELECT characters FROM profiles WHERE id=?", p?.id)?.characters; if (!t) return null; try { const c = fixCast(JSON.parse(t)); if (!c.people.length) return null; const w = p?.id ? worldOf(p) : null; return w ? { ...c, world: w.id, kind: w.kind } : c; } catch { return null; } };
+export const castOfBrand = (p: any): Cast | null => { const t = p?.characters ?? one("SELECT characters FROM profiles WHERE id=?", p?.id)?.characters; if (!t) return null; try { const c = fixCast(JSON.parse(t)); if (!c.people.length) return null; return c; } catch { return null; } };
 export const styleOf = (c: Cast) => ({ finish: c.finish, eyes: c.eyes, nose: c.nose });
 /** What the 3D maker needs to know of one of them. A dark mascot gets light eyes, brows and lips. */
 export const lookFor = (m: Member) => (m.body !== "person" ? { body: m.body, skin: m.skin, top2: m.top2, shoe: m.low, woman: m.woman ? 1 : 0, ...(contrast(m.skin, "#17120F") < 3.4 ? { eyes: "white", eye: "#17120F", brow: "#FFF1DC", lip: "#FFF1DC" } : { eye: m.hairColor }) } : { skin: m.skin, hair: m.hair, hairColor: m.hairColor, hatColor: m.hatColor, brow: m.hairColor, beard: m.beard, glasses: m.glasses, head: [m.wide, m.tall, m.square], wear: m.wear, top: m.top, top2: m.top2, low: m.low, extra: m.extra, woman: m.woman ? 1 : 0 });
@@ -75,11 +75,11 @@ const others = (id: number) => all("SELECT id, characters FROM profiles WHERE ch
 // ---------- made for this brand ----------
 const TRADE: [RegExp, string, string, Place][] = [[/water|juice|drink|beverage/i, "bottles", "drop", "shop"], [/soap|clean|wash|cosmetic|skin/i, "soap", "bar", "shop"], [/laptop|computer|repair|software|app\b/i, "laptops", "keycap", "workshop"], [/perfume|attar|fragrance/i, "perfume", "bottle", "shop"], [/cook|food|restaurant|bak|spice|kitchen/i, "food", "pot", "shop"], [/school|teach|course|coach|book/i, "books", "person", "office"], [/plant|farm|garden|organic/i, "plants", "leaf", "shop"], [/tea|coffee|cafe/i, "food", "cup", "shop"], [/marketing|agency|design|video|creator/i, "screens", "person", "office"], [/furniture|carpent|build|interior|electric|plumb/i, "tools", "person", "workshop"]];
 /** A cast without Claude, from the trade, the colours and the number of the brand. */
-export function plainCast(p: any, b: Brand, w: World = { id: "toy", kind: 0 }): Cast {
+export function plainCast(p: any, b: Brand): Cast {
   const n = Number(p.id) || 1, [, goods, body, place] = TRADE.find(([r]) => r.test(`${p.niche} ${p.offers} ${p.name}`)) ?? [/./, "boxes", "person", "shop" as Place], k = <T,>(a: readonly T[], i: number) => a[(n * 7 + i * 3) % a.length], skins = ["#B87444", "#C98556", "#DDAA80", "#8F5A35", "#D29A6C"], dark = darkOf(b), soft = mix(b.main, "#FFFFFF", 0.55);
   const m = (o: Partial<Member>, i: number): any => ({ skin: k(skins, i), hairColor: k(["#1B1512", "#2B1712", "#2A2524"], i), top: b.main, top2: b.accent || "#FFC83D", low: dark, wide: 1, tall: 1, square: k([0, 0.2, 0.5], i), beard: "none", glasses: "none", extra: [], woman: false, part: "helper", wall: soft, body: "person", hatColor: b.accent || "#FFC83D", ...o });
   const said = `${p.niche} ${p.offers} ${p.name}`, sells = /marketing|agency|software|b2b|wholesale|manufactur|supplier|consult|packag|printing/i.test(said), job = tradeOf(p);
-  return fullCast(fixCast({ idea: "Made from your trade and colours.", world: w.id, kind: w.kind, finish: k(Object.keys(FINISH), 0), eyes: k(Object.keys(EYES), 1), nose: k(NOSES, 2), goods, wood: k(["#C98B4E", "#E2B27A", "#8A5A38"], 1), wood2: k(["#A8683A", "#B97A45", "#6B4228"], 1), people: [
+  return fullCast(fixCast({ idea: "Made from your trade and colours.", finish: k(Object.keys(FINISH), 0), eyes: k(Object.keys(EYES), 1), nose: k(NOSES, 2), goods, wood: k(["#C98B4E", "#E2B27A", "#8A5A38"], 1), wood2: k(["#A8683A", "#B97A45", "#6B4228"], 1), people: [
     m({ name: "The face of the brand", part: "brand", role: "Speaks for the business", plays: ["we", "us", "team", "expert"], body: body as any, hair: k(["spark", "cap", "crop"] as const, 1), wear: k(["hoodie", "tee", "shirt"] as const, 1), place, ...(body !== "person" ? { skin: b.main, top2: dark, low: "#FFFFFF" } : {}) }, 0),
     m({ ...(sells ? {} : dressOf(job)), name: "Owner", part: "owner", role: sells ? "A customer who runs a business" : "Runs the business", plays: sells ? ["owner", "client", "boss"] : ["owner", "boss", "shopkeeper"], hair: "side", beard: "moustache", ...(sells || !job ? { wear: "shirt" as const, top: "#F2B63C", top2: "#FFFFFF" } : {}), place: "shop", wall: mix(b.main, "#FFFFFF", 0.4) }, 1),
     m({ name: "Customer", part: "customer", role: "Buys for the home", plays: ["customer", "buyer", "wife", "mother"], woman: true, hair: k(["plait", "bun", "long"] as const, 2), wear: "kurta", top: "#FF6F61", top2: "#7CE9FF", low: "#FFF3E2", extra: ["scarf", "earrings"], place: "home", wall: "#FFC27A" }, 2),
@@ -103,8 +103,7 @@ export function fullCast(c: Cast, p: any): Cast {
   }
   return out;
 }
-const SYSTEM = `You are the character designer of an animation studio. You make the cast of one brand for short 3D videos in India. Every brand has its own cast and its own material, so a viewer knows the brand before reading its name.
-The world says what everything is made of, people too, and it is decided already. Pick people, colours and clothes that belong in that world and look right in its material. In the modern studio people are lifelike, with natural proportions and real hair, skin and clothes, so dress them the way people in this trade really dress. In paper, cloth and the other made worlds a person is still a person here: the world itself turns hair, skin and clothes into paper, cloth, wood, glass, plants or machine parts.
+const SYSTEM = `You are the character designer of an animation studio. You make the cast of one brand for short 3D videos in India. They are round, shining 3D toys in a bright studio: big heads, small bodies, clear colours.
 Choose from the lists only. Colours are hex. Think about what this brand sells, who buys it and how it should feel:
 - finish, what everything is made of: ${Object.entries(FINISH).map(([k, v]) => `${k} (${v})`).join(", ")}. eyes: ${Object.entries(EYES).map(([k, v]) => `${k} (${v})`).join(", ")}. nose: ${NOSES.join(", ")}.
 - goods: the things on the shelves. wood, wood2: a light and a darker colour of the furniture that suits the brand.
@@ -115,21 +114,13 @@ Choose from the lists only. Colours are hex. Think about what this brand sells, 
 - The clothes of the first use a brand colour. The wall behind each is light enough to stand out against the hair and different from the clothes.
 - name: one simple first name, or what it is. plays: lower case words a script may use for this one, such as owner, customer, wife, agency. role: at most 8 plain words. idea: one short plain sentence on why this cast suits the brand.
 Never copy a known character, mascot or brand.`;
-/** Before the first character: Claude thinks about how this business should feel and picks one of the free worlds. Without Claude, or when the answer is no use, the trade decides. */
-export async function thinkWorld(p: any): Promise<World> {
-  const row = one("SELECT * FROM profiles WHERE id=?", p.id); if (!row || row.world || row.characters || !aiOn()) return keepWorld(p);
-  const free = worldsForScreen(row).flatMap((w) => w.kinds.filter((k) => !k.by).map((k) => ({ key: `${w.id}${k.kind}`, id: w.id, kind: k.kind, text: `${w.id}${k.kind}: ${w.name}, ${k.name}. ${w.line}.${w.why ? ` ${w.why}` : ""}` })));
-  try {
-    const r = await ask("cast", p.id, "You choose what the 3D characters and sets of a business are made of. Think about what it sells, who buys it, how much they pay and how they should feel: a clinic is soft and caring, a jeweller fine, a service that needs explaining friendly and clear. Answer with one key from the list. A style that suits any business is a worse answer than one that suits this one, and a style that makes buyers trust it less is wrong.", `${about(row)}\n<styles>\n${free.map((x) => x.text).join("\n")}\n</styles>`, z.object({ key: z.string() }));
-    const x = free.find((y) => y.key === r.key); if (x) return saveWorld(p.id, { id: x.id, kind: x.kind });
-  } catch {}
-  return keepWorld(p);
-}
+/** The toy people that are there already, for a brand that has none. Free, and every brand tells its stories with the same cast. */
+export const castToShare = (p: any): Cast | null => { const c = sharedPeople(Number(p.id)); return c ? withFace(fixCast({ ...c, by: undefined, at: undefined, off: undefined }), faceOfBrand(Number(p.id)), tradeOf(p)) : null; };
 export async function suggestCast(p: any, b: Brand, wish = ""): Promise<Cast> {
-  const w = await thinkWorld(p), rest = others(p.id); const face = faceOfBrand(Number(p.id)); if (!aiOn()) return withFace(unlike(plainCast(p, b, w), rest), face, tradeOf(p));
-  const have = rest.map((c) => `${WORLDS[c.world].name}, ${c.finish}, ${c.eyes} eyes, ${c.nose} nose, led by ${lead(c)}`), now = castOfBrand(p);
-  const c = await ask("cast", p.id, SYSTEM, `${about(p)}\n<colours main="${b.main}" dark="${darkOf(b)}" highlight="${b.accent}"/>\n<world name="${WORLDS[w.id].name}, ${WORLDS[w.id].kinds[w.kind]}">\n${ideaIn(w.id, w.kind)}\n</world>\n<already_used_by_other_brands>\n${have.join("\n") || "none"}\n</already_used_by_other_brands>${face ? `\n<face_of_the_brand>\nThe first character is the real ${face.woman ? "woman" : "man"} behind this business, called ${face.name}. Body person, never an object.\n</face_of_the_brand>` : ""}${now && wish ? `\n<cast_now>\n${JSON.stringify(now)}\n</cast_now>` : ""}${wish ? `\n<wish>\n${wish}\n</wish>\nChange what the wish asks for and keep the rest.` : ""}`, CastOut);
-  const out = unlike(fixCast({ ...c, world: w.id, kind: w.kind }), rest); for (const m of out.people) m.wall = strongWall(m.wall); return withFace(fullCast(out, p), face, tradeOf(p));
+  const rest = others(p.id); const face = faceOfBrand(Number(p.id)); if (!aiOn()) return withFace(unlike(plainCast(p, b), rest), face, tradeOf(p));
+  const have = rest.map((c) => `${c.finish}, ${c.eyes} eyes, ${c.nose} nose, led by ${lead(c)}`), now = castOfBrand(p);
+  const c = await ask("cast", p.id, SYSTEM, `${about(p)}\n<colours main="${b.main}" dark="${darkOf(b)}" highlight="${b.accent}"/>\n<already_used_by_other_brands>\n${have.join("\n") || "none"}\n</already_used_by_other_brands>${face ? `\n<face_of_the_brand>\nThe first character is the real ${face.woman ? "woman" : "man"} behind this business, called ${face.name}. Body person, never an object.\n</face_of_the_brand>` : ""}${now && wish ? `\n<cast_now>\n${JSON.stringify(now)}\n</cast_now>` : ""}${wish ? `\n<wish>\n${wish}\n</wish>\nChange what the wish asks for and keep the rest.` : ""}`, CastOut);
+  const out = unlike(fixCast(c), rest); for (const m of out.people) m.wall = strongWall(m.wall); return withFace(fullCast(out, p), face, tradeOf(p));
 }
 /** A wall that is nearly white looks empty on screen, so it gets more colour. */
 export const strongWall = (w: string) => { const v = [1, 3, 5].map((i) => parseInt(w.slice(i, i + 2), 16)), hi = Math.max(...v), lo = Math.min(...v), gap = hi - lo; if (gap >= 95) return w; if (gap < 6) return "#8FB0FF"; const k = 110 / gap, top = Math.min(hi, 250); return "#" + v.map((x) => Math.round(Math.max(0, top - (hi - x) * k)).toString(16).padStart(2, "0")).join("").toUpperCase(); };

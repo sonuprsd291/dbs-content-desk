@@ -10,25 +10,20 @@ const { fixCast } = await import("../src/cast.ts");
 const add = (name: string, o = {}) => one("SELECT * FROM profiles WHERE id=?", Number(insert("profiles", { workspace_id: 1, name, kind: "business", color: "#0A7F5A", language: "english", token: name, ...o })))!;
 const kinds = (id: number) => T.looks3Of(id).map((x) => x.kind);
 
-test("two businesses never start with the same 3D looks, also in the same trade", () => {
-  const a = add("One", { niche: "Meta ads and websites" }), b = add("Two", { niche: "Meta ads and websites" }); T.startLooks3(a.id); T.startLooks3(b.id);
-  assert.equal(kinds(a.id)[0], "day"); assert.equal(kinds(a.id).length, 5); assert.deepEqual(kinds(b.id).slice(1).filter((k) => kinds(a.id).slice(1).includes(k)), []);
-  T.startLooks3(a.id); assert.equal(kinds(a.id).length, 5);
-});
-test("the looks of one business are not all drawn, lit and set the same", () => {
-  const p = add("Mixed", { niche: "bakery" }); T.startLooks3(p.id); const art = kinds(p.id).slice(1).map((k) => T.KINDS3[k].art);
-  assert.ok(new Set(art.map((x) => x.surface)).size > 1); assert.ok(new Set(art.map((x) => x.light)).size > 1); for (const k of ["stage", "duo", "sunset", "hard"]) assert.ok(art.filter((x) => x.light === k).length < 2); for (const k of ["poster", "mini"]) assert.ok(art.filter((x) => x.set === k).length < 2);
+test("every business has the same five 3D looks, and looks that are no longer there go", () => {
+  const a = add("One", { niche: "Meta ads and websites" }), b = add("Two", { niche: "Bakery" }), all5 = ["day", "onestage", "twolights", "model", "comic"]; insert("looks3", { profile_id: b.id, kind: "day" }); insert("looks3", { profile_id: b.id, kind: "spotstage" });
+  T.startLooks3(a.id); T.startLooks3(b.id); assert.deepEqual(kinds(a.id), all5); assert.deepEqual(kinds(b.id), all5); T.startLooks3(a.id); assert.equal(kinds(a.id).length, 5); assert.equal(one("SELECT count(*) n FROM looks3 WHERE kind='spotstage'")!.n, 0);
 });
 test("a deleted 3D look stays deleted and videos fall back; the last one cannot go", async () => {
   const p = add("Dropper"), l = T.startLooks3(p.id), x = l[2], id = Number(insert("reels", { profile_id: p.id, topic: "T", way: "voice" })); patch("reels", id, { look3_id: x.id }); patch("profiles", p.id, { look3_id: x.id });
   const row = () => one("SELECT * FROM reels WHERE id=?", id)!; assert.equal(T.chosenLook3(row()).id, x.id); await T.dropLook3(p.id, x.id); assert.equal(T.chosenLook3(row()).kind, "day");
-  for (let i = 0; i < 12; i++) try { T.moreLooks3(p); } catch { break; } assert.ok(!kinds(p.id).includes(x.kind)); await assert.rejects(T.dropLook3(add("Other").id, l[0].id), /not found/);
+  T.startLooks3(p.id); assert.ok(!kinds(p.id).includes(x.kind)); assert.equal(T.moreLooks3(p).length, 1); assert.ok(kinds(p.id).includes(x.kind)); assert.throws(() => T.moreLooks3(p), /every 3D look/); await assert.rejects(T.dropLook3(add("Other").id, l[0].id), /not found/);
   for (const y of T.looks3Of(p.id).slice(1)) await T.dropLook3(p.id, y.id); await assert.rejects(T.dropLook3(p.id, T.looks3Of(p.id)[0].id), /only look/);
 });
 test("daylight films as before; every other look says how", () => { assert.equal(T.artOf("day"), undefined); for (const k of Object.keys(T.KINDS3)) if (k !== "day") assert.ok(T.artOf(k)); assert.equal(new Set(Object.values(T.KINDS3).map((x) => JSON.stringify(x.art))).size, Object.keys(T.KINDS3).length); });
 test("people are shown with the tool and in the place of their work", () => {
-  const c = { ...fixCast({ people: [{ name: "A", role: "Runs an agency for websites" }, { name: "B", role: "A photographer" }, { name: "C", role: "Supplier who packs orders" }, { name: "D", role: "A friend" }] }), world: "studio", kind: 0 } as any, w = F.atWork(c);
-  assert.deepEqual([w[1].prop, w[1].place], ["camera", "studio"]); assert.equal(w[2].place, "shop"); assert.ok(new Set(w.map((x) => x.prop)).size >= 3); assert.notEqual(F.atWork({ ...c, world: "fold" })[1].prop, "camera");
+  const c = { ...fixCast({ people: [{ name: "A", role: "Runs an agency for websites" }, { name: "B", role: "A photographer" }, { name: "C", role: "Supplier who packs orders" }, { name: "D", role: "A friend" }] }), world: "toy", kind: 0 } as any, w = F.atWork(c);
+  assert.deepEqual([w[1].prop, w[1].place], ["camera", "studio"]); assert.equal(w[2].place, "shop"); assert.ok(new Set(w.map((x) => x.prop)).size >= 3);
 });
 test("a full disk is said in plain words, and Blender's empty last line is never shown", () => {
   assert.match(F.whyFailed("OSError: [Errno 28] No space left on device\nError: script failed, file: 'x/film.py', exiting."), /no free space/);

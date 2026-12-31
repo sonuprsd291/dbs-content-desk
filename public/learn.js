@@ -115,29 +115,6 @@ function bookView(c) {
     h("section", { className: "card" }, h("h2", null, "Edit style"), fold("Rules", "", list(b.edit.rules)), fold("By format", "", list(b.edit.formats)))), h("div", null, ownCard))];
 }
 
-// ---------- the world of the brand ----------
-/** Every style with its variations. One tap shows a world, one button moves the brand into it. */
-let looking = {}; // the world that is open stays open when the page is drawn again
-function worldCard(c) {
-  const { s } = c, id = s.profile.id; if (!s.worlds) return null;
-  const busy = s.jobs[`cast:${id}`]?.busy, more = h("div", { className: "field" }), pic = (w, k) => h("img", { src: `/worlds/${w.id}${k}.jpg`, alt: "", loading: "lazy" });
-  const tiles = s.worlds.map((w) => { const k = (w.kinds.find((x) => x.on) ?? w.kinds.find((x) => x.kind === w.start && !x.by) ?? w.kinds.find((x) => !x.by) ?? w.kinds[0]).kind; return h("button", { type: "button", className: "world", ariaPressed: String(w.on), onclick: () => show(w, k) }, pic(w, k), h("b", null, w.name), w.on || w.best || w.why ? h("span", { className: "soft small" }, w.on ? (w.best ? "Yours now, fits best" : "Yours now") : w.best ? "Fits best" : "Also fits") : null); });
-  const near = tiles.filter((_, i) => s.worlds[i].on || s.worlds[i].why), far = tiles.filter((t) => !near.includes(t)), gone = s.worldsGone ?? [], known = gone.length > 0 || s.worlds.some((w) => w.why);
-  const take = (w, back) => act(async () => { await call(`/api/profiles/${id}/hideworld`, { id: w.id, back }); looking = {}; await c.refresh(true); toast(back ? `${w.name} is back.` : `${w.name} is no longer offered for ${s.profile.name}.`); });
-  function show(w, kind, move = true) {
-    looking = { id, world: w.id, kind }; tiles.forEach((t, i) => t.setAttribute("aria-pressed", String(s.worlds[i] === w))); const x = w.kinds.find((k) => k.kind === kind), same = x.on;
-    more.replaceChildren(h("p", null, `${w.line}.${w.why ? ` ${w.why}` : ""}`), h("div", { className: "worlds" }, w.kinds.map((k) => h("button", { type: "button", className: "world", ariaPressed: String(k.kind === kind), disabled: !!k.by, onclick: () => show(w, k.kind) }, pic(w, k.kind), h("b", null, k.name), k.by || k.on ? h("span", { className: "soft small" }, k.on ? "Yours now" : `Used by ${k.by}`) : null))),
-      same ? "" : h("div", { className: "row" }, h("button", { className: "btn main", disabled: busy || !!x.by, onclick: act(async () => { await call(`/api/profiles/${id}/world`, { id: w.id, kind }); await c.refresh(true); toast(s.cast ? "Your characters are being made again in the new world." : "Saved. The next video is made in this world."); }) }, `Use ${w.name}, ${x.name}`), w.on ? null : h("button", { className: "btn link", type: "button", disabled: busy, onclick: take(w, false) }, `Remove ${w.name}`)), same ? "" : h("p", { className: "soft small" }, "New videos are made in it. Videos you already have stay as they are."));
-    if (move) more.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }
-  const last = looking.id === id && s.worlds.find((w) => w.id === looking.world && w.kinds.some((k) => k.kind === looking.kind)); if (last) show(last, looking.kind, false);
-  return h("section", { className: "card" }, h("h2", null, `The world of ${s.profile.name}`), h("p", { className: "soft" }, "Characters, sets, letters, movement and tune all come from it. No two brands share one."), working(c, `cast:${id}`),
-    known ? [h("p", null, "These suit what this business does. The best one comes first."), h("div", { className: "worlds" }, near), far.length ? h("details", { open: far.some((t) => t.ariaPressed === "true") && !near.some((t) => t.ariaPressed === "true") }, h("summary", null, `Other styles, ${far.length}`), h("div", { className: "worlds" }, far)) : null]
-      : [h("p", null, "Write what this business does under Brand, and the app puts the styles that suit it first."), h("div", { className: "worlds" }, tiles)], more,
-    gone.length ? h("details", null, h("summary", null, `Removed styles, ${gone.length}`), h("div", { className: "row" }, gone.map((w) => h("button", { className: "btn", type: "button", onclick: take(w, true) }, `Bring back ${w.name}`)))) : null,
-    h("label", { className: "row tick" }, h("input", { type: "checkbox", checked: s.profile.follow !== 0, onchange: act(async (e) => { await call(`/api/profiles/${id}/brand`, { follow: e.target.checked }); await c.refresh(true); toast("Saved. It counts for the next video."); }) }), h("span", { className: "grow" }, "Follow the music", h("span", { className: "soft small block" }, "In filmed videos, cuts, captions and cards come with the beat when one is close."))));
-}
-
 // ---------- the editing style ----------
 function styleView(c) {
   const { s } = c, l = s.look, id = s.profile.id, set = (part, value) => act(async () => { await call(`/api/profiles/${id}/look`, { part, value }); await c.refresh(true); });
@@ -145,7 +122,7 @@ function styleView(c) {
   const why = l.make === "drawn" ? (l.why ?? []).filter((x) => x.what) : [];
   return [h("section", { className: "card" }, h("h2", null, l.make === "drawn" ? l.name : "Your video style"), h("p", null, l.idea), h("div", { className: "stills" }, ["Opening", "Words", "The turn", "Ending"].map((t, i) => h("figure", null, h("iframe", { src: `/look/${id}/${i}?${key}`, title: t, tabIndex: -1, loading: "lazy" }), h("figcaption", null, t)))), working(c, `book:${id}`),
       h("p", { className: "soft small" }, s.book?.look ? `Every video of ${s.profile.name} is made in this style. No other profile gets the same one.` : "This is only a starting mix. It becomes your own once your references are learned.")),
-    worldCard(c),
+    h("section", { className: "card" }, h("h2", null, "Music"), h("label", { className: "row tick" }, h("input", { type: "checkbox", checked: s.profile.follow !== 0, onchange: act(async (e) => { await call(`/api/profiles/${id}/brand`, { follow: e.target.checked }); await c.refresh(true); toast("Saved. It counts for the next video."); }) }), h("span", { className: "grow" }, "Follow the music", h("span", { className: "soft small block" }, "In filmed videos, cuts, captions and cards come with the beat when one is close.")))),
     h("section", { className: "card" }, h("h2", null, "Change the details"), h("p", { className: "soft" }, "Your choice stays, whatever is learned later."), h("div", { className: "picks" }, Object.entries(l.parts).map(([k, p]) => h("label", { className: "field" }, h("span", null, p.label, l.mine.includes(k) ? h("em", null, " your choice") : null), h("select", { onchange: (e) => set(k, e.target.value)() }, l.mine.includes(k) ? h("option", { value: "" }, "Back to learned") : null, Object.entries(p.of).map(([v, t]) => h("option", { value: v, selected: l[k] === v }, t))))))),
     why.length ? h("section", { className: "card" }, h("h2", null, "Where it comes from"), why.map((w) => { const a = w.refs.map((x) => s.refs.find((r) => r.id === x)).filter(Boolean); return h("div", { className: "rule" }, h("p", null, w.what), a.length ? h("div", { className: "seen" }, a.map((r) => h("button", { type: "button", title: r.title, ariaLabel: r.title, onclick: () => c.go("learn/ref/" + r.id) }, cover(r)))) : null); })) : null];
 }

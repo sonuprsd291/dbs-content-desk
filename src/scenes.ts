@@ -20,7 +20,7 @@ const FACE: Record<Look["type"], { css: string; wide: number; high: number }> = 
   heavy: { css: '"Archivo Black","Brand"', wide: 0.7, high: 1 }, hand: { css: '"Hand","Brand"', wide: 0.56, high: 1.12 }, mono: { css: '"Space Mono","Brand"', wide: 0.62, high: 1.04 },
 };
 /** Fonts that are already on every Mac, used by name. */
-export const FONTS = '@font-face{font-family:"Narrow";src:local("Avenir Next Condensed Heavy"),local("AvenirNextCondensed-Heavy")}\n@font-face{font-family:"Hand";src:local("Noteworthy Bold"),local("Noteworthy-Bold")}\n';
+export const FONTS = '@font-face{font-family:"Narrow";src:local("Avenir Next Condensed Heavy"),local("AvenirNextCondensed-Heavy")}\n@font-face{font-family:"Hand";src:local("Noteworthy Bold"),local("Noteworthy-Bold")}\n@font-face{font-family:"Quote";font-style:italic;src:local("Times New Roman Italic"),local("TimesNewRomanPS-ItalicMT")}\n';
 const RADIUS = { sharp: 0, soft: 22, round: 46 }, EDGE = { none: 0, thin: 3, thick: 9 };
 const centred = (l: Look) => l.type === "serif" || l.type === "heavy" || l.type === "hand";
 /** The biggest size at which the longest line still fits. */

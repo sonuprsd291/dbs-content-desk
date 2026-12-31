@@ -27,7 +27,7 @@ const HINT = {
 
 export function startView(c) {
   const { s } = c, at = read() ?? { step: "hello", id: 0 }, p = at.id ? s.profile : null, step = at.step;
-  if (!v || vFor !== at.id) { v = { name: "", kind: "service", language: "hinglish", goal: "leads", weekly: 3, is_client: 0, niche: "", audience: "", asks: "", pains: "", ...(p ?? {}) }; v.look ||= "bold"; v.site = v.website || ""; v.draw = p ? s.draw : "people"; v.world = null; v.me = p && s.face ? s.face.name : ""; v.woman = p && s.face ? s.face.woman : null; vFor = at.id; }
+  if (!v || vFor !== at.id) { v = { name: "", kind: "service", language: "hinglish", goal: "leads", weekly: 3, is_client: 0, niche: "", audience: "", asks: "", pains: "", ...(p ?? {}) }; v.look ||= "bold"; v.site = v.website || ""; v.draw = p ? s.draw : "people"; v.me = p && s.face ? s.face.name : ""; v.woman = p && s.face ? s.face.woman : null; vFor = at.id; }
   const steps = STEPS.filter((k) => k !== "claude" || !s.ai || at.step === "claude"), n = steps.indexOf(step), hint = HINT[v.kind] ?? HINT.service;
   const stage = h("div", { className: "stagehalf", ariaHidden: "true" }), show = () => stage.replaceChildren(picture(s, p, step)), err = h("p", { className: "err", role: "alert", hidden: true });
   const open = (k, id = at.id) => { write({ ...at, step: k, id }); return c.refresh(true); }, next = () => open(steps[n + 1] ?? "done"), back = () => open(n ? steps[n - 1] : "hello");
@@ -71,17 +71,13 @@ export function startView(c) {
         async () => { await brand({ look: v.look, color: v.color || p.color, ...(p.logo ? {} : { nologo: true }) }); await next(); });
     },
     style: () => {
-      const all = s.worlds ?? [], free = (w) => (w.kinds.find((k) => k.on) ?? w.kinds.find((k) => k.kind === w.start && !k.by) ?? w.kinds.find((k) => !k.by))?.kind, open3 = all.filter((w) => free(w) !== undefined), near = open3.filter((w) => w.why), list = near.length ? near : open3;
-      const first = open3.find((w) => w.on && s.cast) ?? list[0]; v.world ??= first ? { id: first.id, kind: free(first) } : null;
-      const tile = (w) => h("button", { type: "button", className: "world", ariaPressed: String(v.world?.id === w.id), onclick: (e) => { v.world = { id: w.id, kind: free(w) }; e.currentTarget.closest(".startpage").querySelectorAll(".world").forEach((t) => t.setAttribute("aria-pressed", String(t === e.currentTarget))); say(); show(); } }, h("img", { src: `/worlds/${w.id}${free(w)}.jpg`, alt: "" }), h("b", null, w.name), w.best ? h("span", { className: "soft small" }, "Fits best") : null);
-      const why = h("p", { className: "small", role: "status" }), say = () => { const w = all.find((x) => x.id === v.world?.id); why.textContent = w ? `${w.line}.${w.why ? ` ${w.why}` : ""}` : ""; };
-      const rest = open3.filter((w) => !list.includes(w)), sex = h("div", { className: "seg", hidden: !v.me.trim(), role: "radiogroup", ariaLabel: "This character is" }, [[false, "Man"], [true, "Woman"]].map(([k, t]) => h("label", null, h("input", { type: "radio", name: "s-sex", checked: v.woman === k, onchange: () => { v.woman = k; } }), h("span", null, t))));
-      const people = h("div", { className: "field", hidden: v.draw !== "people" }, h("span", null, near.length ? "Styles that suit what you do" : "Style of the characters"), h("div", { className: "worlds" }, list.map(tile)), why, rest.length ? h("details", { open: rest.some((w) => w.id === v.world?.id) }, h("summary", null, `Other styles, ${rest.length}`), h("div", { className: "worlds" }, rest.map(tile))) : null,
+      const sex = h("div", { className: "seg", hidden: !v.me.trim(), role: "radiogroup", ariaLabel: "This character is" }, [[false, "Man"], [true, "Woman"]].map(([k, t]) => h("label", null, h("input", { type: "radio", name: "s-sex", checked: v.woman === k, onchange: () => { v.woman = k; } }), h("span", null, t))));
+      const people = h("div", { className: "field", hidden: v.draw !== "people" }, h("p", { className: "soft small" }, "Round 3D toy people in a bright studio act out your stories, in your colours. You can change every one of them later."),
         s.cast ? null : h("label", { className: "field" }, h("span", null, "Do you want to be a character?"), h("input", { type: "text", value: v.me, maxLength: 24, placeholder: "Your name, or leave it empty", oninput: (e) => { v.me = e.target.value; sex.hidden = !v.me.trim(); } })), s.cast ? null : sex);
-      const plain = h("p", { className: "soft small", hidden: v.draw === "people" }, "Your colours, your font and your photos. The app learns how to move them from the Reels you like."); say();
+      const plain = h("p", { className: "soft small", hidden: v.draw === "people" }, "Your colours, your font and your photos. The app learns how to move them from the Reels you like.");
       return page("When AI makes the video", "You can always film yourself instead. This is for the videos the app makes alone.", [
         s.canFilm ? h("fieldset", { className: "field" }, h("legend", null, "What is it made of?"), drawPick("s-draw", v.draw, (k) => { v.draw = k; people.hidden = k !== "people"; plain.hidden = k === "people"; show(); })) : h("p", null, "Your videos are motion graphics. For 3D characters, install Blender. It is free, from blender.org."), s.canFilm ? people : null, s.canFilm ? plain : null],
-        async () => { const on = s.canFilm && v.draw === "people"; if (on && !s.cast && v.me.trim() && v.woman === null) throw new Error("Choose man or woman, so the character looks right."); await call(`/api/profiles/${p.id}/style`, { draw: on ? "people" : "motion", ...(on && !s.cast ? { world: v.world, face: { name: v.me, woman: v.woman === true } } : {}) }); await next(); });
+        async () => { const on = s.canFilm && v.draw === "people"; if (on && !s.cast && v.me.trim() && v.woman === null) throw new Error("Choose man or woman, so the character looks right."); await call(`/api/profiles/${p.id}/style`, { draw: on ? "people" : "motion", ...(on && !s.cast ? { face: { name: v.me, woman: v.woman === true } } : {}) }); await next(); });
     },
     folders: () => {
       const row = (key, title, why, set, there) => h("div", { className: "place" }, h("span", { className: "glyph" }, icon({ folder: "picture", refs: "reel", adrefs: "reel", done: "folder" }[key])), h("div", null, h("b", null, title), h("p", { className: "soft small" }, why), there ? pathLine(there) : null, h("div", { className: "row" },
@@ -122,15 +118,15 @@ function handset(look, src, p, name, say, col) {
 }
 /** The same phone on the Brand page, from what is saved. */
 export function brandPhone(s) {
-  const p = s.profile, w = s.worlds?.find((x) => x.on), k = w?.kinds.find((x) => x.on) ?? w?.kinds[0], first = (t) => (t || "").split("\n").map((x) => x.trim()).find(Boolean);
-  return handset(p.look || "bold", k ? `/worlds/${w.id}${k.kind}.jpg` : "/worlds/toy2.jpg", p, p.name, first(p.asks) || first(p.niche) || p.name, p.color || "#003DFB");
+  const p = s.profile, first = (t) => (t || "").split("\n").map((x) => x.trim()).find(Boolean);
+  return handset(p.look || "bold", "/worlds/toy0.jpg", p, p.name, first(p.asks) || first(p.niche) || p.name, p.color || "#003DFB");
 }
-/** The phone. Before the brand is saved it stands with two others, because no two brands get the same people. */
+/** The phone. Before the brand is saved it stands with two filmed ones. */
 function picture(s, p, step) {
-  const world = p && ((step === "style" && v.world && s.worlds?.find((w) => w.id === v.world.id)) || s.worlds?.find((w) => w.on)), kind = (step === "style" && world?.kinds.find((k) => k.kind === v.world?.kind)) || (world?.kinds.find((k) => k.on) ?? world?.kinds[0]), own = kind ? `/worlds/${world.id}${kind.kind}.jpg` : "/worlds/studio1.jpg", img = (x) => h("img", { src: x, alt: "", draggable: false });
+  const img = (x) => h("img", { src: x, alt: "", draggable: false });
   const say = (v.asks || "").split("\n").map((x) => x.trim()).find(Boolean) || (v.niche || "").trim() || HINT[v.kind][2].split("\n")[0], name = v.name.trim() || "Your brand", col = v.color || "#003DFB";
-  const phone = handset(v.look, own, p, name, say, col);
-  if (p) return h("div", { className: "solo" }, phone, h("p", { className: "soft small" }, `${name} has its own characters and world. No other brand here gets the same.`));
-  return h("div", { className: "fan" }, h("div", { className: "handset wing" }, img("/worlds/toy0.jpg")), phone, h("div", { className: "handset wing" }, img("/worlds/stitch0.jpg")));
+  const phone = handset(v.look, "/worlds/toy0.jpg", p, name, say, col);
+  if (p) return h("div", { className: "solo" }, phone, h("p", { className: "soft small" }, `${name} gets its own colours, letters and logo on everything.`));
+  return h("div", { className: "fan" }, h("div", { className: "handset wing" }, img("/styles/hands.jpg")), phone, h("div", { className: "handset wing" }, img("/styles/cinema.jpg")));
 }
 const light = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return r * .299 + g * .587 + b * .114 > 165; };
