@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { copyFile, mkdir, readdir, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rename, rm, stat, statfs, utimes, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { FULL, castOfBrand, changeOne, fullCast, JOBS, lookFor, picName, PICS, saveCast, styleOf, suggestCast, whoPlays, type Cast, type Member } from "./cast.ts";
@@ -56,7 +56,7 @@ const ROLES: [RegExp, string, string][] = [
 ];
 export function atWork(c: Cast): { prop: string; place: string; face: Face }[] {
   const used = new Map<string, number>(), spare = ["report", "phone", "cup", "laptop", "chart", "mail"];
-  return c.people.map((m) => {
+  return c.people.map((m: Member) => {
     const text = `${m.role} ${m.plays.slice(0, 3).join(" ")}`.toLowerCase(), job = JOBS[m.job ?? ""] ?? Object.values(JOBS).find((j) => new RegExp(`(^|[^\\p{L}])(?:${j.is.source})(?![\\p{L}])`, "u").test(m.role.toLowerCase())), r = ROLES.find(([re]) => re.test(m.role.toLowerCase())) ?? ROLES.find(([re]) => re.test(text));
     let prop = job?.tool || r?.[1] || "phone"; if (TOYS.includes(prop) && !REAL(c)) prop = "phone"; if ((used.get(prop) ?? 0) > 1) prop = spare.find((x) => !used.has(x)) ?? prop; used.set(prop, (used.get(prop) ?? 0) + 1);
     let place = job?.set || r?.[2] || m.place; if (place === "studio" && !REAL(c)) place = "office";
@@ -95,6 +95,15 @@ export function shotsOf(x: Scene, lines: Said[], s: number, e: number, plays: Re
 }
 
 // ---------- Blender ----------
+/** Blender ends with "script failed", which helps nobody. The reason stands before it. */
+export function whyFailed(text: string): string {
+  if (/no space left|disk full|ENOSPC/i.test(text)) return "Your Mac has no free space left. Delete some big files and try again. What was filmed already is kept.";
+  const l = text.split("\n").map((x) => x.trim()).filter((x) => /Error|Exception/.test(x) && !/script failed/.test(x)); return `The 3D characters could not be filmed. ${(l.findLast((x) => /^\w*(Error|Exception)\b/.test(x)) ?? l.at(-1) ?? "Try again.").slice(0, 200)}`;
+}
+/** Free space on the disk of the app, in megabytes. */
+const freeMb = async () => { const x = await statfs(DATA); return (x.bavail * x.bsize) / 1e6; };
+/** Stops before the work starts when the pictures would not fit, and says how much is missing. */
+export const roomFor = (need: number, free: number) => { if (free < need) throw new Error(`Your Mac is almost full: ${(free / 1000).toFixed(1)} GB free, and filming needs about ${(need / 1000).toFixed(1)} GB for a while. Delete some big files, then press the button again.`); };
 let line: Promise<unknown> = Promise.resolve();
 /** One job at a time in Blender, with a few helpers side by side, behind everything else the computer does. */
 function blender(jobs: any[], onDone: (n: number, i: number) => void, size?: [number, number]): Promise<void> {
@@ -104,9 +113,9 @@ function blender(jobs: any[], onDone: (n: number, i: number) => void, size?: [nu
     const load = Array(Math.min(PARTS, jobs.length)).fill(0); for (const j of [...jobs].sort((a, q) => (q.n ?? 60) - (a.n ?? 60))) { const k = load.indexOf(Math.min(...load)); j.part = k; load[k] += (j.n ?? 60) + 8; }
     await writeFile(list, JSON.stringify({ jobs, ...(size ? { w: size[0], h: size[1] } : {}) })); let done = 0;
     try { await Promise.all(load.map((_, k) => new Promise<void>((ok, bad) => {
-      const c = spawn("nice", ["-n", "8", BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "-P", path.join(CODE, "film.py"), "--", list, `${k}/${load.length}`], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } }); let tail = "", broken = false; // Blender only prints an error inside a picture and goes on, so it is caught here
-      const read = (d: Buffer) => { const t = String(d); broken ||= t.includes("Traceback"); for (const m of t.matchAll(/^DONE (\d+)/gm)) onDone(++done, Number(m[1])); if (/Error|Traceback|line \d+/.test(t)) tail = (tail + t).slice(-900); }; c.stdout.on("data", read); c.stderr.on("data", read);
-      const stop = setTimeout(() => c.kill(), 90 * 60_000); c.on("error", bad); c.on("close", (code) => { clearTimeout(stop); code === 0 && !broken ? ok() : bad(new Error(`The 3D characters could not be filmed. ${tail.split("\n").filter((x) => /Error/.test(x)).at(-1) ?? ""}`.trim())); });
+      const c = spawn("nice", ["-n", "8", BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "-P", path.join(CODE, "film.py"), "--", list, `${k}/${load.length}`], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } }); let tail = "", broken = false, rest = ""; // Blender only prints an error inside a picture and goes on, so it is caught here
+      const read = (d: Buffer) => { const t = String(d); broken ||= t.includes("Traceback"); const whole = (rest + t).split("\n"); rest = whole.pop()!; for (const x of whole) { const m = /^DONE (\d+)/.exec(x); if (m) onDone(++done, Number(m[1])); } tail = (tail + t).slice(-6000); }; c.stdout.on("data", read); c.stderr.on("data", read);
+      const stop = setTimeout(() => c.kill(), 90 * 60_000); c.on("error", bad); c.on("close", (code) => { clearTimeout(stop); code === 0 && !broken ? ok() : bad(new Error(whyFailed(tail))); });
     }))); } catch (e) { for (const j of jobs) if (j.still) await rm(j.out, { force: true }); throw e; } // a broken picture is not kept for next time
     finally { await rm(list, { force: true }); }
   };
@@ -130,9 +139,14 @@ export async function filmShots(scenes: { from: string; shots: Shot[] }[], say: 
   await mkdir(CLIPS, { recursive: true }); const nameOf = (s: Shot) => createHash("sha1").update(version(s.world, s.kind) + (s.art ? artVersion() : "") + JSON.stringify(s)).digest("hex").slice(0, 20), todo = new Map<string, Shot>(); for (const s of scenes.flatMap((x) => x.shots)) { const n = nameOf(s); if (!existsSync(path.join(CLIPS, `${n}.mp4`))) todo.set(n, s); }
   const list = [...todo]; if (list.length) {
     const began = Date.now(), done: number[] = [], tell = () => { const m = Math.max(1, Math.round(filmLeft(list.map(([, s]) => s.n), done, (Date.now() - began) / 1000) / 60)); say(`Filming the 3D characters, ${done.length} of ${list.length}${done.length < list.length ? `. About ${m} ${m === 1 ? "minute" : "minutes"} left` : ""}`); }; tell();
+    // Two helpers film at once, and each shot becomes a small film as soon as its pictures are there. So little space is needed, and a stop later on loses nothing.
+    const big = list.map(([, s]) => s.n).sort((a, b) => b - a); roomFor(big.slice(0, PARTS + 1).reduce((a, n) => a + n * 4, 0) + 600, await freeMb());
+    const pack = async ([n, s]: [string, Shot]) => { const d = path.join(CLIPS, n); if ((await readdir(d)).length < s.n) throw new Error("Some pictures of the 3D characters are missing. Try again."); await toFilm(d, s.cuts.map((c) => c.t), `${d}-new.mp4`); await rename(`${d}-new.mp4`, `${d}.mp4`); await rm(d, { recursive: true, force: true }); };
+    let packing: Promise<void> = Promise.resolve(), bad: unknown;
     try {
-      await blender(list.map(([n, s]) => ({ ...s, out: path.join(CLIPS, n) })), (_, i) => { done.push(i); tell(); });
-      for (const [n, s] of list) { const d = path.join(CLIPS, n); if ((await readdir(d)).length < s.n) throw new Error("Some pictures of the 3D characters are missing. Try again."); await toFilm(d, s.cuts.map((c) => c.t), `${d}-new.mp4`); await rename(`${d}-new.mp4`, `${d}.mp4`); }
+      await blender(list.map(([n, s]) => ({ ...s, out: path.join(CLIPS, n) })), (_, i) => { done.push(i); tell(); packing = packing.then(() => pack(list[i])).catch((e) => { bad ??= e; }); }).finally(() => packing);
+      if (bad) throw bad;
+      for (const x of list) if (!existsSync(path.join(CLIPS, `${x[0]}.mp4`))) await pack(x);
     } finally { for (const [n] of list) await rm(path.join(CLIPS, n), { recursive: true, force: true }); }
   }
   const out: Record<string, string> = {};
@@ -182,7 +196,7 @@ export async function moveTo(p: any, b: Brand, w: any) {
 }
 export async function drawCast(p: any, b: Brand) {
   const c = castOfBrand({ id: p.id }); if (!c || !BLENDER) return; await mkdir(PICS, { recursive: true }); const does = atWork(c);
-  const jobs = c.people.map((m, i) => { const w = does[i], name = picName(p.id, i, c); return { name, ...setOf(c, b), mood: "neutral", seed: i + 1, n: 1, place: w.place, wall: m.wall, accent: b.main, wood: [c.wood, c.wood2], goods: JOBS[m.job ?? ""]?.goods ?? c.goods, cuts: [{ t: 0, who: 0, near: false }], people: [{ look: lookFor(m), talk: [], keys: [{ t: 0, face: w.face, prop: w.prop }] }], out: path.join(PICS, `make-${name}`) }; }).filter((j) => !existsSync(path.join(PICS, j.name)));
+  const jobs = c.people.map((m: Member, i) => { const w = does[i], name = picName(p.id, i, c); return { name, ...setOf(c, b), mood: "neutral", seed: i + 1, n: 1, place: w.place, wall: m.wall, accent: b.main, wood: [c.wood, c.wood2], goods: JOBS[m.job ?? ""]?.goods ?? c.goods, cuts: [{ t: 0, who: 0, near: false }], people: [{ look: lookFor(m), talk: [], keys: [{ t: 0, face: w.face, prop: w.prop }] }], out: path.join(PICS, `make-${name}`) }; }).filter((j) => !existsSync(path.join(PICS, j.name)));
   if (jobs.length) try { await blender(jobs, () => {}, [600, 750]); for (const j of jobs) await copyFile(path.join(j.out, "0000.png"), path.join(PICS, j.name)); } finally { for (const j of jobs) await rm(j.out, { recursive: true, force: true }); }
   for (const f of await readdir(PICS)) if (f.startsWith(`${p.id}-`) && f.endsWith(".png") && !c.people.some((_, i) => f === picName(p.id, i, c))) await rm(path.join(PICS, f), { force: true });
 }
@@ -190,8 +204,8 @@ export async function drawCast(p: any, b: Brand) {
 export const castUndrawn = (p: any) => { const c = castOfBrand({ id: p.id }); return !!c && !!BLENDER && !c.off && c.people.some((_, i) => !existsSync(path.join(PICS, picName(p.id, i, c)))); };
 /** Three seconds of a look with the first two people of a brand, in the place where this business works. */
 export async function filmLook(c: Cast, b: Brand, film: string, still: string) {
-  const does = atWork(c), a = 0, z = Math.max(1, c.people.findIndex((m) => m.part === "owner")), n = 47, me = c.people[a], you = c.people[z] ?? me, dir = `${film}-make`; await rm(dir, { recursive: true, force: true });
-  const who = you === me ? [me] : [me, you], shot = { ...setOf(c, b), mood: "neutral", seed: 3, n, place: does[a].place, wall: me.wall, accent: b.main, wood: [c.wood, c.wood2], goods: c.goods, cuts: [{ t: 0, who: -1, near: false }, { t: 1.6, who: 0, near: false }], people: who.map((m, i) => ({ look: lookFor(m), talk: [], keys: i ? [{ t: 0, face: "calm", prop: does[z].prop === does[a].prop ? "phone" : does[z].prop }, { t: 1, face: "happy", prop: does[z].prop === does[a].prop ? "phone" : does[z].prop }] : [{ t: 0, face: "happy", prop: does[a].prop }, { t: 1.7, face: "proud", prop: does[a].prop }] })), out: dir };
+  const does = atWork(c), a = 0, z = Math.max(1, c.people.findIndex((m) => m.part === "owner")), n = 47, me = c.people[a], you = c.people[z] ?? me, dir = `${film}-make`, other = does[z].prop === does[a].prop ? (does[a].prop === "phone" ? "cup" : "phone") : does[z].prop; await rm(dir, { recursive: true, force: true });
+  const who = you === me ? [me] : [me, you], shot = { ...setOf(c, b), mood: "neutral", seed: 3, n, place: does[a].place, wall: me.wall, accent: b.main, wood: [c.wood, c.wood2], goods: c.goods, cuts: [{ t: 0, who: -1, near: false }, { t: 1.6, who: 0, near: false }], people: who.map((m, i) => ({ look: lookFor(m), talk: [], keys: i ? [{ t: 0, face: "calm", prop: other }, { t: 1, face: "happy", prop: other }] : [{ t: 0, face: "happy", prop: does[a].prop }, { t: 1.7, face: "proud", prop: does[a].prop }] })), out: dir };
   try {
     await blender([shot], () => {}, [540, 960]); await toFilm(dir, shot.cuts.map((x) => x.t), `${dir}.mp4`);
     await ff("-i", `${dir}.mp4`, "-vf", "scale=540:-2", "-an", "-c:v", "libx264", "-crf", "22", "-pix_fmt", "yuv420p", "-movflags", "+faststart", film); await ff("-ss", "0.9", "-i", film, "-frames:v", "1", "-q:v", "4", still);

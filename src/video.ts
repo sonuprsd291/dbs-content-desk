@@ -411,7 +411,7 @@ async function filmed(id: number, v: Video, b: Brand, l: Look, p: any, L: Return
   const loud = (t: number) => { let i = starts.findLastIndex((s) => t >= s); if (i < 0) i = 0; const k = L.pieces[i]; return levels.get(k.clip.id)?.[Math.floor((k.s + t - starts[i]) * PER_SECOND)] ?? 0; };
   const plays = playersOf(v, c), plan = shotPlan(v, b, p, L, c, loud), clips = await filmShots(plan, say), out: Filmed = { scenes: {}, face: "" };
   let n = 1; for (const [from, f] of Object.entries(clips)) { const name = `assets/film${n++}.mp4`; await copyFile(f, path.join(assets, "..", name)); out.scenes[from] = { file: name, moves: movesOf(plan.find((x) => x.from === from)!.shots) }; }
-  const one = whoIs(mine[0].x.rows[0]?.value ?? ""); if (v.hook && one && plays[one.name]) { await copyFile(await faceFor(plays[one.name], one.face === "calm" || one.face === "happy" ? "shocked" : one.face, "", c, b), path.join(assets, "face.png")); out.face = "assets/face.png"; }
+  const lead = whoIs(mine[0].x.rows[0]?.value ?? ""); if (v.hook && lead && plays[lead.name]) { await copyFile(await faceFor(plays[lead.name], lead.face === "calm" || lead.face === "happy" ? "shocked" : lead.face, "", c, b), path.join(assets, "face.png")); out.face = "assets/face.png"; }
   return out;
 }
 /** When something to read arrives in a scene. A whoosh is a change of place, not a word. */
@@ -727,9 +727,12 @@ function rulePlan(v: Video, p: any, reel: any, key: StyleKey) {
   plainPlan(v, p, reel); const script = reel.script; if (!/on screen[^:\n]*:\s*\S/i.test(script)) v.hook = fromScript(script, "HOOK", 60) || v.hook; if (!adOf(reel)) v.ask = fromScript(script, "CTA", 70) || v.ask;
   if (STYLES[key].talk) layExtra(v, silentIn(v)); v.note = "";
 }
+/** A plan that was made but never became a video, because the work stopped on the way. It is used as it is, so nothing is paid twice. */
+export const planWaits = (v: Video, people: boolean) => !v.at && !!voiceOf(v) && v.scenes.length > 0 && v.items.some((x) => !x.off) && v.clips.every((c) => c.ready) && v.scenes.some((x) => x.kind === "people") === people;
 export async function make(id: number, how: string, say: Say) {
   const reel = one("SELECT * FROM reels WHERE id=?", id), p = one("SELECT * FROM profiles WHERE id=?", reel.profile_id), v = load(id), dir = dirOf(id);
   if (!v.clips.length) throw new Error("Add your clips first.");
+  if (!how && planWaits(v, drawOf(reel) === "people")) { say("Going on with the plan from before"); return void (await finish(id, v, p, say)); }
   const loc = await pickLocale(p.language);
   for (const [i, c] of v.clips.entries()) if (!c.ready) {
     say(`Reading clip ${i + 1} of ${v.clips.length}`);

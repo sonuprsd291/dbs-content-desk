@@ -37,16 +37,18 @@ class Over:
                 p=bsdf(o.data.materials[0])
                 if p: p.inputs["Base Color"].default_value=rgb(shape or col if o.data.materials[0].name.startswith("shape") else col)
         if se in("poster","mini") and not s.cut:
-            for o in walls: bpy.data.objects.remove(o)
+            for o in walls: o.hide_render=True
             walls=[]
         if se=="poster" and not s.cut:
-            b=mixc(s.main,"#FFFFFF",.10); s.back(b); slab((0,0,-.02),(14,9,.02),plain("own-floor",b,.95),.02); slab((0,3.1,1.95),(1.72,1.72,.07),plain("own-disc",mixc(s.second,"#FFFFFF",.15) if lumc(s.second)-lumc(b)>.15 or lumc(b)-lumc(s.second)>.2 else mixc(b,"#FFFFFF",.75),.9),(.06,1),(90,0,0))
+            own=s.a["surface"] in("own","satin"); b=mixc(s.main,"#05060C",.80) if lt=="stage" else mixc(s.main,"#FFFFFF",.84) if lt=="hard" and own else mixc(s.main,"#FFFFFF",.10); s.back(b); slab((0,0,-.02),(14,9,.02),plain("own-floor",b,.95),.02); slab((0,3.1,1.95),(1.72,1.72,.07),plain("own-disc",mixc(s.main,"#05060C",.35) if lt=="stage" else mixc(s.main,"#FFFFFF",.45) if lt=="hard" and own else mixc(s.second,"#FFFFFF",.15) if lumc(s.second)-lumc(b)>.15 or lumc(b)-lumc(s.second)>.2 else mixc(b,"#FFFFFF",.75),.9),(.06,1),(90,0,0))
         if se=="mini" and not s.cut:
             bpy.context.view_layer.update()
             for o in [o for o in bpy.data.objects if o.type=="MESH"]: # lamps that hang from a ceiling have nothing to hang from here
                 z=[(o.matrix_world@V(q)).z for q in o.bound_box]
-                if max(z)>4.4 or (max(z)>3.75 and o.data.materials and o.data.materials[0] and "lamp" in o.data.materials[0].name): bpy.data.objects.remove(o)
-            g=mixc(s.main,"#FFFFFF",.80); wl=shot["wall"]; slab((0,0,-1.2),(130,130,.02),plain("own-ground",g,.95,.62),.02); far=1.5 if shot["place"]=="street" else 0; slab((0,.75+far,-.14),(2.62+far*.2,2.55+far,.14),plain("own-base",mixc(s.main,"#FFFFFF",.08),.8),.10); slab((0,.75+far,.012),(2.5+far*.2,2.43+far,.012),plain("own-rug",mixc(wl,"#FFFFFF",.55),.95),.05); slab((0,3.16,1.80),(2.62,.10,1.94),plain("own-wall2",wl,.95),.05) if shot["place"]!="street" else None
+                if max(z)>4.4 or (max(z)>3.75 and o.data.materials and o.data.materials[0] and "lamp" in o.data.materials[0].name): o.hide_render=True; continue
+                x=[(o.matrix_world@V(q)).x for q in o.bound_box]; y=[(o.matrix_world@V(q)).y for q in o.bound_box]
+                if min(z)>1.2 and 1.1<min(y) and max(y)<2.2 and -2.2<min(x) and max(x)<-.6 and max(z)<3.2: o.hide_render=True # seen from above, a plant on a shelf would grow out of a head
+            g=mixc(s.main,"#FFFFFF",.80); wl=shot["wall"]; slab((0,0,-1.2),(130,130,.02),plain("own-ground",g,.95,.62),.02); far=1.5 if shot["place"]=="street" else 0; slab((0,.75+far,-.14),(2.62+far*.2,2.55+far,.14),plain("own-base",mixc(s.main,"#FFFFFF",.42),.8),.10); slab((0,.75+far,.012),(2.5+far*.2,2.43+far,.012),plain("own-rug",mixc(wl,"#FFFFFF",.55),.95),.05); slab((0,3.16,1.80),(2.62,.10,1.94),plain("own-wall2",wl,.95),.05) if shot["place"]!="street" else None
         if lt=="stage":
             dim(.16); bg[0].default_value=rgb(s.dark); bg[1].default_value=.25; shade(mixc(s.main,"#05060C",.62),mixc(s.main,"#05060C",.40))
             area((-1.9,-5.0,4.6),.9,430,(1,.95,.86),(0,0,1.75)); area((2.6,-4.6,2.2),2.6,34,(.86,.90,1),(0,0,1.8),shadow=False); area((2.6,2.2,3.4),.9,190,rgb(mixc(s.main,"#FFFFFF",.35))[:3],(0,0,2.0)); area((-2.6,2.2,3.0),.9,150,rgb(mixc(s.main,"#FFFFFF",.35))[:3],(0,0,1.9),shadow=False)

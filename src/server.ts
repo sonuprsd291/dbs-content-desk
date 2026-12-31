@@ -10,7 +10,7 @@ import { aiOn, checkAI, explain, keyEnd, refreshModels, removeKey, saveKey } fro
 import * as M from "./models.ts";
 import { MEDIA, ROOT, all, insert, one, patch, run, setSetting, setting } from "./db.ts";
 import { CHOICES, PARTS, PICS, castForScreen, castOfBrand, faceOfBrand, saveCast, saveFace } from "./cast.ts";
-import { canFilm, editCast, makeCast, moveTo } from "./film.ts";
+import { canFilm, castUndrawn, drawCast, editCast, makeCast, moveTo } from "./film.ts";
 import { WORLDS, hiddenOf, hideWorld, ready as worldReady, saveWorld, worldsForScreen, worldsGone } from "./world.ts";
 import * as W from "./site.ts";
 import { BRAND, brandFile, brandOf, closeRefs, folder, folderFile, isBrandFile as isOwnFile, makeSample, readiness, saveBrand, saveRef, setFolder, thumb } from "./brand.ts";
@@ -618,6 +618,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       const k = str(b.part, 20), v = str(b.value, 20), mine = JSON.parse(p.video_look || "{}"); if (!Object.hasOwn(LOOK, k) || (v && !Object.hasOwn(LOOK[k].of, v))) throw new Bad("Unknown choice.");
       if (v) mine[k] = v; else delete mine[k]; patch("profiles", id, { video_look: JSON.stringify(mine) }); return json(res, { ok: true });
     }
+    if (action === "looks3") return json(res, await editLooks3(need("profiles", id), b));
     if (action === "looks") return json(res, await editLooks(need("profiles", id), b));
     if (action === "cast") {
       const now = castOfBrand(p); if (typeof b.off === "boolean") { if (now) saveCast(id, { ...now, off: b.off }, now.by ?? "", now.at); return json(res, { ok: true }); }
@@ -823,7 +824,7 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
     if (url.pathname === "/look/gsap.js") return await sendFile(req, res, V.previewFile("gsap.js"));
     const lk = /^\/look\/(\d+)\/(font|[0-3])$/.exec(url.pathname);
     if (lk) { const p = need("profiles", Number(lk[1])); if (lk[2] === "font") return await sendFile(req, res, V.previewFile("font", p)); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); return void res.end(V.preview(p, Number(lk[2]))); }
-    if (["/app.js", "/core.js", "/ads.js", "/brand.js", "/plan.js", "/calendar.js", "/checks.js", "/desk.js", "/archive.js", "/learn.js", "/looks.js", "/posts.js", "/reels.js", "/start.js", "/styles.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
+    if (["/app.js", "/core.js", "/ads.js", "/brand.js", "/plan.js", "/calendar.js", "/checks.js", "/desk.js", "/archive.js", "/learn.js", "/looks.js", "/posts.js", "/reels.js", "/start.js", "/styles.js", "/who.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
     const l3 = /^\/look3film\/(\d{1,9})\.(mp4|jpg)$/.exec(url.pathname); if (l3) { need("looks3", Number(l3[1])); return await sendFile(req, res, T.look3File(Number(l3[1]), l3[2] as "mp4" | "jpg")); }
     const lf = /^\/lookfilm\/(\d{1,9})\.(mp4|jpg)$/.exec(url.pathname); if (lf) { need("looks", Number(lf[1])); return await sendFile(req, res, K.lookFile(Number(lf[1]), lf[2] as "mp4" | "jpg")); }
     if (/^\/styles\/[a-z]+\.(mp4|jpg)$/.test(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname)); // the small films of the editing styles
@@ -840,7 +841,7 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
       return await sendFile(req, res, L.refFile(r.id, k));
     }
     if (url.pathname.startsWith("/cast/")) {
-      const name = path.basename(url.pathname); if (!/^\d+-\d-\d+\.png$/.test(name)) throw new Bad("Not found.", 404);
+      const name = path.basename(url.pathname); if (!/^\d+-\d-\d+(-w)?\.png$/.test(name)) throw new Bad("Not found.", 404);
       return await sendFile(req, res, path.join(PICS, name), "", "private, max-age=3600");
     }
     if (url.pathname.startsWith("/brandfile/")) {

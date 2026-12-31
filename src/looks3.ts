@@ -5,6 +5,7 @@ import path from "node:path";
 import { DATA, all, db, insert, one, patch, run, setSetting, setting } from "./db.ts";
 import { canFilm, filmLook, lookVersion } from "./film.ts";
 import { brandOf } from "./brand.ts";
+import "./learn.ts"; // makes the table of the Reels
 import { castOfBrand } from "./cast.ts";
 
 db.exec("CREATE TABLE IF NOT EXISTS looks3 (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL, kind TEXT NOT NULL, made TEXT NOT NULL DEFAULT '')");
@@ -38,7 +39,7 @@ export const KINDS3: Record<string, Kind> = {
   goldstage: { name: "Warm backdrop", idea: "Warm evening light on a plain backdrop in your colour.", art: A("own", "sunset", "poster", "talk"), for: ["fine", "taste"] },
   smallroom: { name: "Small room", idea: "The room is a little model that you look into from above.", art: A("own", "day", "mini", "above"), for: ["craft", "tech", "learn"] },
   model: { name: "Shiny model", idea: "A small polished model room and a camera that moves around it.", art: A("satin", "day", "mini", "above"), for: ["craft", "care"] },
-  poster: { name: "Colour poster", idea: "One plain backdrop, one big circle and your people in front.", art: A("own", "hard", "poster", "hero"), for: ["show", "taste", "care"] },
+  poster: { name: "Colour poster", idea: "A pale backdrop, one big circle in your colour and your people in front.", art: A("own", "hard", "poster", "hero"), for: ["show", "taste", "care"] },
   sunny: { name: "Bright sun", idea: "Hard sunlight, sharp shadows and a low camera.", art: A("own", "hard", "room", "hero"), for: ["craft", "care"] },
   comicmodel: { name: "Comic model", idea: "A small room with outlines and flat colours, seen from above.", art: A("ink", "day", "mini", "above"), for: ["learn", "tech"] },
 };
@@ -49,7 +50,7 @@ const feels = (p: any) => { const t = `${p.niche} ${p.offers} ${p.name}`.toLower
 /** The looks that suit this business best and that no other business has. Only when all are taken does one come twice. */
 export function fitting(p: any, n: number): string[] {
   const mine = new Set(looks3Of(p.id).map((x) => x.kind)), gone = new Set<string>(JSON.parse(setting(`looks3_gone:${p.id}`, "[]"))), taken = all("SELECT kind FROM looks3 WHERE profile_id!=? AND kind!='day'", p.id).map((x) => x.kind), f = feels(p), out: string[] = [];
-  const ways = [...mine].map((k) => KINDS3[k].art), worth = (k: string) => KINDS3[k].for.filter((x) => f.includes(x)).length * 2 - taken.filter((x) => x === k).length * 9 - ways.filter((a) => a.surface === KINDS3[k].art.surface).length - ways.filter((a) => a.light === KINDS3[k].art.light).length - ways.filter((a) => a.set === KINDS3[k].art.set).length;
+  const ways = [...mine].map((k) => KINDS3[k].art), worth = (k: string) => KINDS3[k].for.filter((x) => f.includes(x)).length * 2 - taken.filter((x) => x === k).length * 9 - ways.filter((a) => a.surface === KINDS3[k].art.surface).length - ways.filter((a) => a.light === KINDS3[k].art.light).length * (KINDS3[k].art.light === "day" ? 1 : 4) - ways.filter((a) => a.set === KINDS3[k].art.set).length * (KINDS3[k].art.set === "room" ? 1 : 4);
   while (out.length < n) { const k = Object.keys(KINDS3).filter((x) => x !== "day" && !mine.has(x) && !gone.has(x) && !out.includes(x)).sort((a, b) => worth(b) - worth(a))[0]; if (!k) break; out.push(k); ways.push(KINDS3[k].art); }
   return out;
 }

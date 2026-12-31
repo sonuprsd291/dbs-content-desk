@@ -1,4 +1,4 @@
-import { looksCard } from "./looks.js";
+import { looks3Card, looksCard } from "./looks.js";
 import { productsCard } from "./plan.js";
 import { brandPhone } from "./start.js";
 import { act, call, h, icon, pathLine, pickFolder, send, split, toast, working } from "./common.js";
@@ -131,7 +131,7 @@ export function brandView(c) {
       h("fieldset", { className: "field" }, h("legend", null, "Design style"), h("div", { className: "looks" }, look("bold", "Bold", "Deep colour, big numbers"), look("clean", "Clean", "White, lots of space"), look("photo", "Photo", "Your photos fill the slide"))),
       p.look ? h("div", { className: "field" }, sample ? h("div", { className: "slides" }, sample.files.map((f, i) => h("img", { src: f, alt: `Sample slide ${i + 1}` }))) : null, sample && p.look === "photo" && !sample.photo ? h("p", { className: "warn" }, "Add photos to your folder to see this style properly.") : null, h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: showSample }, sample ? "Make the sample again" : "See a sample"))) : null,
       text("rules", "Design and wording rules", "Example: never use red. Captions in Roman Hindi.", 2)),
-    tab === "cast" ? castCard(c) : null, tab === "motion" ? looksCard(c) : null,
+    tab === "cast" ? [castCard(c), looks3Card(c)] : null, tab === "motion" ? looksCard(c) : null,
     card("folder", NAMES.folder, "A folder on this Mac. Your files in it are never changed. Folders named Reference or Storyboard are skipped, so other people's posts and sketches never get into yours.",
       p.folder ? pathLine(p.folder) : null, p.folder ? h("p", null, `${s.brand.photos} photos and ${s.brand.clips} clips`) : null,
       h("div", { className: "row" }, h("button", { className: "btn", type: "button", onclick: act(async () => { const to = await pickFolder("Your photos and clips"); if (!to) return; const x = await call(`/api/profiles/${id}/folder`, to); if (!x.cancelled) toast(`Found ${x.photos} photos and ${x.clips} clips.`); await c.refresh(true); }) }, p.folder ? "Change folder" : "Choose folder"), opens("folder", p.folder))),
@@ -151,7 +151,7 @@ export function brandView(c) {
       text("niche", "What exactly do you do?", "SEO and Meta ads for clinics", 2), text("offers", "What do you sell?", "", 2), h("label", { className: "field" }, h("span", null, "Check facts and promises"), h("small", { className: "soft" }, "Lists every claim before you post. Strong words like guaranteed need your proof first."), h("select", { onchange: async (e) => { try { await save({ claims: e.target.value }); toast("Saved."); } catch (x) { toast(x.message); } } }, [["", `Chosen by the app: ${s.rules.list.find((x) => x.k === s.rules.auto)?.name ?? "no rules needed"}`], ...s.rules.list.map((x) => [x.k, x.name]), ["off", "Do not check"]].map(([k, t]) => h("option", { value: k, selected: k === (p.claims ?? "") }, t)))), text("asks", "What do customers ask you?", "How much does it cost?\nHow long does it take?", 6, "One question on each line, in their words."),
       text("voice", "How do you speak?", "Short sentences, like on a call", 3), text("avoid", "Words to avoid", "guaranteed, cheapest"), text("handle", "Instagram name", "without the @"), text("website", "Website", "example.com")), tab === "products" ? productsCard(c) : null];
   paint();
-  const parts = split("Brand", items, tab, (k) => c.go(k ? "brand/" + k : "brand"), body.filter(Boolean));
+  const parts = split("Brand", items, tab, (k) => c.go(k ? "brand/" + k : "brand"), body.flat().filter(Boolean));
   // What people will see stands beside the design, and changes with every choice.
   if (tab === "") { parts.classList.add("withphone"); parts.append(h("div", { className: "seen-on", ariaHidden: "true" }, brandPhone(s), h("p", { className: "soft small" }, "How it looks on a phone"))); }
   return [h("h1", null, "Brand"), parts];

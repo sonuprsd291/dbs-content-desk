@@ -1,3 +1,4 @@
+import { voiceFor, womanOrMan } from "./who.js";
 import { claimsCard, isOpen, reelChecks } from "./checks.js";
 import { kindTag, BLANK, WORK, act, call, calm, h, icon, mmss, send, toast, usd, useLine, working, plain, SIZE, takesRow } from "./common.js";
 import { aboutAd, costText, openingsCard, purpose, runCard, spendField, wordsCard } from "./ads.js";
@@ -347,7 +348,7 @@ function voicePart(c, r, save, busy) {
     if (!x.key) return [h("p", { className: "soft" }, NOTE[x.id]), h("div", { className: "row" }, h("button", { className: "btn addkey", onclick: act(async () => { await call("/api/settings/key", { voice: true, api: x.id, use: true }); await c.settings(); }) }, `Add a ${x.name} key`))];
     const list = (on) => h("select", null, x.voices.map(([id, t]) => h("option", { value: id, selected: id === on }, t))), who = list(last), roles = rolesOf(words.value), used = [last ?? x.voices[0][0]];
     // A scene: the voice used before stays for you, and every other person gets one that is still free.
-    const cast = roles.map((n) => { const old = V0?.voice.api === x.id && V0.voice.cast?.[n], had = x.voices.some(([id]) => id === old) && old, me = /^(AAP|YOU|ME|HOST)$/.test(n), on = had || (me ? used[0] : [...x.voices].reverse().find(([id]) => !used.includes(id))?.[0] ?? used[0]); used.push(on); return [n, list(on)]; });
+    const cast = roles.map((n) => { const old = V0?.voice.api === x.id && V0.voice.cast?.[n], had = x.voices.some(([id]) => id === old) && old, me = /^(AAP|YOU|ME|HOST)$/.test(n), on = had || (me ? used[0] : voiceFor(x.voices, used, womanOrMan(n, `${r.script}\n${words.value}`, c.s.cast?.people))); used.push(on); return [n, list(on)]; });
     return [...(cast.length ? [h("p", { className: "soft" }, "This script has more than one person. Choose a voice for each."), ...cast.map(([n, e]) => h("label", { className: "field" }, h("span", null, n), e))] : [h("label", { className: "field" }, h("span", null, "Voice"), who)]), h("div", { className: "row", hidden: !V0 && r.stage === "approved" }, h("button", { className: "btn", id: "makevoice", disabled: busy, onclick: act(async () => { if (!words.value.trim()) return words.focus(); document.activeElement?.blur(); await to({ voice: { text: words.value, api: x.id, name: who.value, cast: Object.fromEntries(cast.map(([n, e]) => [n, e.value])) } })(); }) }, V0 ? "Make the voice again" : cast.length ? "Make the voices" : "Make the voice"))];
   };
   const pick2 = h("div", { className: "field" }); pick2.append(...choice()); let was = String(rolesOf(words.value)); words.oninput = () => { const now = String(rolesOf(words.value)); if (now !== was) { was = now; pick2.replaceChildren(...choice()); } };
