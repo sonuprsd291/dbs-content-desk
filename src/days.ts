@@ -26,9 +26,17 @@ const w = (list: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${list.split("|").
 const moves = "";
 const everyone = { buy: "festive", serve: "before", biz: "season" } as const;
 const about = { buy: "topic", serve: "topic", biz: "topic" } as const;
+/** 2028 and 2029, and for some a second date that is also kept. From Drik Panchang (New Delhi), read on 31 December 2026, and compared with the position of sun and moon on each day.
+ *  The Government of India list for these years is not out yet, and Eid, Bakrid and Muharram follow the moon as it is seen. Compare them again when the list comes. */
+const LATER: Record<string, [y28: string, y29: string, or28?: string, or29?: string]> = {
+  lohri: ["01-14", "01-13"], sankranti: ["01-15", "01-14"], pongal: ["01-15", "01-14"], basant: ["01-31", "01-19"], shivratri: ["02-23", "02-11"], eid: ["02-27", "02-15"], holi: ["03-11", "03-01"], goodfriday: ["04-14", "03-30"], easter: ["04-16", "04-01"],
+  ugadi: ["03-27", "04-14"], baisakhi: ["04-13", "04-14"], ramnavami: ["04-03", "04-23", "04-04"], akshaya: ["04-27", "05-16"], bakrid: ["05-05", "04-24"], buddha: ["05-08", "05-27"], muharram: ["06-03", "05-24"], rakhi: ["08-05", "08-23"], janmashtami: ["08-13", "09-01", "", "08-31"],
+  ganesh: ["08-23", "09-11"], onam: ["09-01", "08-22"], navratri: ["09-19", "10-08"], durga: ["09-26", "10-14"], dussehra: ["09-27", "10-16"], karwa: ["10-07", "10-26"], dhanteras: ["10-15", "11-04"], diwali: ["10-17", "11-05"], chhath: ["10-23", "11-11"], gurunanak: ["11-02", "11-21"],
+};
 const m = (key: string, name: string, date: string, lead: number, as: Day["as"], more: Partial<Day> & { alt?: string } = {}): Day => {
   const { alt, ...rest } = more;
-  return { key, name, from: "India", on: moves, dates: { 2027: `2027-${date}` }, ...(alt ? { or: { 2027: `2027-${alt}` } } : {}), lead, as, ...rest };
+  const [d28, d29, or28, or29] = LATER[key], or: Record<number, string> = {}; if (alt) or[2027] = `2027-${alt}`; if (or28) or[2028] = `2028-${or28}`; if (or29) or[2029] = `2029-${or29}`;
+  return { key, name, from: "India", on: moves, dates: { 2027: `2027-${date}`, 2028: `2028-${d28}`, 2029: `2029-${d29}` }, ...(Object.keys(or).length ? { or } : {}), lead, as, ...rest };
 };
 const f = (key: string, name: string, on: Day["on"], from: Day["from"], lead: number, as: Day["as"], more: Partial<Day> = {}): Day => ({ key, name, on, from, lead, as, ...more });
 

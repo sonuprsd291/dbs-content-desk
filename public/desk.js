@@ -1,4 +1,5 @@
 // The way through the app: five places, and one Content page where everything moves from Write to Post. The same for all kinds of content.
+import { backupHome } from "./checks.js";
 import { named } from "./ads.js";
 import { kindTag, act, call, h, icon, plain, tabline, toast, working } from "./common.js";
 import { isDrawn, toStep } from "./posts.js";
@@ -173,7 +174,7 @@ export function homeView(c) {
         film.length > 1 ? note("Film these together", `${left} shots left in ${film.length} Reels.`, "Open", () => c.go("shots/together")) : null,
         late > 1 ? note(`${late} Reels are late`, "Give them one free day each, from tomorrow.", "Move", async () => { const x = await call(`/api/profiles/${s.profile.id}/late`, {}); await c.refresh(true); toast(`${x.moved} Reels have new dates.`); }) : null,
         views.length ? note("Add the views", `${views.length} posted ${views.length === 1 ? "item has" : "items have"} no numbers yet.`, "Add", () => c.go("open/" + views[0].key)) : null) : null,
-      fest.length ? h("section", { className: "card" }, h("h2", null, "Special days"), fest.map((x) => note(x.name, day(x.date))), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.go("plan/days") }, "Plan them"))) : null))];
+      fest.length ? h("section", { className: "card" }, h("h2", null, "Special days"), fest.map((x) => note(x.name, day(x.date))), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.go("plan/days") }, "Plan them"))) : null, backupHome(c)))];
 }
 
 // ---------- ideas ----------

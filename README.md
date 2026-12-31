@@ -22,6 +22,9 @@ Settings has a model for each job; every job starts on Claude Opus 5.6, except c
 | `src/archive.ts` | Archive, put back and delete, for Reels, posts, references, ideas and profiles. Archiving hides and keeps everything; deleting also removes the files this app made or copied, never the person's own |
 | `src/cut.ts` | Caption lines, pause cutting, number check |
 | `src/media.ts` | ffmpeg work and carousel images |
+| `src/verify.ts` | Looks at every finished file: pictures, movement, colours, loudness, sound and the closing card |
+| `src/pace.ts` | Finds weak seconds: nothing happens, the picture stays the same, or words go too fast to read |
+| `src/backup.ts` | Copies all work to a folder every night |
 | `src/world.ts`, `src/skins.ts`, `src/studio.ts` | The world of each brand, and what its letters, cards, grounds, cuts and ending look like |
 | `src/cast.ts`, `src/film.ts` | The 3D characters of each brand, and filming them |
 | `characters/` | The people, places, things, light and movement of every world, drawn by Blender (`characters/worlds/` has one file for each) |
@@ -101,6 +104,10 @@ Settings, "Connect Marketing Hub". You sign in on the Hub's own page. This app k
 - Sending needs the box "Also let Claude make changes" on the Hub's sign-in page. Without it the app says it can only look, and offers to connect again.
 - `MARKETING_HUB_URL` points the app at another Hub address, for testing.
 
+## Backup
+
+Settings, Backup: choose a folder, best on another disk. After 2 in the morning, or as soon as the app is open again, everything in the data folder is copied there; only what changed is written. The seven databases before it are kept in `older`. Keys are never in it. Home says when the last one was made, and warns after three days without one. To go back, copy the folder to this Mac and choose it with File, Use another data folder.
+
 ## Festivals and special days
 
 The second view of the calendar lists the Indian and world days of the next 12 months that fit a profile, each linked to one of its products (Brand page, "Products to promote").
@@ -108,7 +115,7 @@ The second view of the calendar lists the Indian and world days of the next 12 m
 - **What fits:** `src/days.ts` holds the days. Each has words it must match in the niche, offers, audience or products, and a meaning for each kind of buyer: families, people who need a service, or businesses. Any day can be switched on or off.
 - **What is made:** a carousel, 21 days before its posting date, waiting in Check. It needs the finished brand, plus the product's customer worry, the answer to it, and its photo. Without Claude only the opening line is ours. With Claude, all slides are written from the same facts.
 - **Never:** days of prayer or mourning are shown but never used to sell. An archived or deleted post is not made again by itself.
-- **Dates:** moving festivals are listed for 2027 only. **Add 2028 to `dates` before the end of 2027.** A year that was not checked gives no date, not a guess.
+- **Dates:** moving festivals are listed for 2027, 2028 and 2029. 2028 and 2029 come from one published calendar (Drik Panchang). **Check them against the Government of India list when it comes out, and add 2030 to `LATER` before the end of 2029.** `npm test` fails when next year has no dates. A year that was not checked gives no date, not a guess.
 - The app must be running to make posts. It looks when it starts, every hour and after a change.
 
 ## Learn and Reels
@@ -130,6 +137,9 @@ The loop: a reference is studied, the studies become the playbook, every script,
 - **Worlds:** every brand lives in a world of its own, chosen from what it sells: toy studio, paper, garden, cloth, wood, glass and gold, or machines, each in three cuts. The world decides how people are built and move, the sets, light, camera, letters, cards, cuts, tune and small sounds. No two brands get the same one until all are taken. Change it under Learn, Video style; videos you already have stay as they are.
 - **3D characters:** each brand gets its own cast in its world, made by Claude from what the brand sells and never like that of another brand. See and change it under Brand, Look. Needs Blender, which is free. Blender draws 15 pictures a second and the Mac adds the ones in between, so movement is smooth without a hot computer. A video films only the scenes that changed. Without Blender the people are drawn flat.
 - **The brand's tune:** it plays softly under the voice, so nothing is silent. Your own song takes its place. Turn it off under Clips and music.
+- **The check of a finished video:** the app measures the file itself, on this Mac. What it finds is shown in plain words with one fix or "Keep anyway". Until one of the two is pressed, the video cannot be sent to Marketing Hub. Videos made before this check get a "Check this video" button.
+- **Weak seconds:** shown as marks along the video. Shorten cuts a quiet part out (0.4 seconds stay), a card can be added, or the moment is kept. These never stop you from posting.
+- **The closing card** stands still for its last second. The tune fades out under it and no new sound is heard after the last word.
 - **Edit by hand:** opens the HyperFrames editor on this Mac. "Use my edit" keeps that work; changing lines in Content Desk afterwards replaces it.
 - **Video files:** `data/edits/<reel>/`. The first upload is replaced by a clean copy, so keep the originals. Deleting the Reel deletes this folder.
 - **Music:** sound is measured and seen as a picture, not heard. Songs are not named.

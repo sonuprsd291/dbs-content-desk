@@ -68,3 +68,9 @@ test("an ad says what is missing, organic content does not, and a new offer or g
   C.editAd("reels", id, { who: "shops" }); assert.equal(V.videoOf(row(id))!.stale, false); C.editAd("reels", id, { offer: "Free first check" }); assert.equal(V.videoOf(row(id))!.stale, true); assert.ok(!/offer/.test(V.styleFor(row(id))!.ad!.join()));
   C.editAd("reels", id, { goal: "sales" }); assert.equal(V.videoOf(row(id))!.ask, "Shop now"); const brand = add({ goal: "leads", offer: "" }, { styled: undefined, style: "brand" }); C.editAd("reels", brand, { offer: "Free check" }); assert.equal(V.videoOf(row(brand))!.stale, false);
 });
+test("a filmed style is really drawn, ends still, and passes the check of the finished file", async () => {
+  const { filmStyle } = await import("../src/styled.ts"), { ff } = await import("../src/media.ts"), { verify } = await import("../src/verify.ts"), dir = mkdtempSync(path.join(tmpdir(), "content-hub-film-"));
+  await ff("-f", "lavfi", "-i", "testsrc2=s=1080x1920:r=30:d=3", "-f", "lavfi", "-i", "sine=f=300:r=48000:d=3", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", path.join(dir, "clip-1.mp4"));
+  const v = video([quiet(1, 3)]), plan = Y.planQuiet("diary", v, Y.wordsFor("diary", "First it was empty. Now it is full.", "One room", "Save this")), out = path.join(dir, "out.mp4"), brand = { name: "Shop", main: "#003DFB", accent: "#FFB000", font: "", website: "shop.com", handle: "" } as any;
+  await filmStyle({ v, dir, plan, lay: null, brand, seed: 1, out }); assert.deepEqual((await verify(out)).problems, []);
+});

@@ -27,6 +27,8 @@ import { LOOKS, chosenLook, drawOf, lookFile, lookPhoto, lookFor, lookMade, look
 import { keepWorld } from "./world.ts";
 import { BED, effects, tune, wav, type Mood } from "./sound.ts";
 import { filmStyle, beatOf } from "./styled.ts";
+import { encodeAgain, verify, type Code, type Report } from "./verify.ts";
+import { changes, weakIn, type Weak } from "./pace.ts";
 import { STYLES, type StyleKey, asAd, choose, fromScript, isStyle, offerFor, planQuiet, planTalk, talks, unfit, wordsFor } from "./styles.ts";
 import { STUDIO_KINDS, backdrop, floors, pickFloor, studioCaptions, studioEnd, studioFilmed, studioHook, studioScene, type Floor } from "./studio.ts";
 import { type Pace, SERVICES, align, splice, flow, place, joined, currentService, pauses, speak, speakTurns, ownWords, spoken, turnsOf, type Turn, unnamed, useService, voiceLines } from "./voice.ts";
@@ -38,7 +40,7 @@ process.env.HYPERFRAMES_NO_TELEMETRY = "1";
 const HF = path.join(ROOT, "node_modules/hyperframes"), CLI = path.join(ROOT, "node_modules/.bin/hyperframes");
 export const EDITS = path.join(DATA, "edits");
 export const dirOf = (id: number) => path.join(EDITS, String(id));
-const W = 1080, H = 1920, FPS = 30, END = 2.2;
+const W = 1080, H = 1920, FPS = 30, END = 2.4;
 
 export type Src = { s: number; e: number; text: string; words: Word[]; who?: string };
 export type Clip = { voice?: { api?: string; name: string; text: string; cast?: Record<string, string>; pace?: Pace; check?: Check; from?: { file: string; length: number; lines: Src[]; /** The lines have the time of every word. */ exact?: boolean } }; id: number; name: string; file: string; ready: boolean; length: number; lines: Src[]; /** Small mistakes taken out, with the whole clip kept to go back to. */ tidy?: { file: string; length: number; lines: Src[]; cuts: Slip[] } };
@@ -46,7 +48,8 @@ export type Clip = { voice?: { api?: string; name: string; text: string; cast?: 
 export type Item = { id: string; text: string; off?: boolean; key: string; zoom: "none" | "push" | "punch"; cover: number | null };
 /** Scenes filmed with the 3D characters, by the line they start at, and the face for the opening. */
 export type Filmed = { scenes: Record<string, { file: string; moves: number[] }>; face: string };
-export type Video = { /** What the person chose: a style, "auto", or "brand" for the look of the brand. Empty: the usual one. */ style?: string; /** The style it was made in, and why the app chose it. */ styled?: StyleKey; why?: string; /** What it was made of the last time, and in which look. */ drawn?: string; lookId?: number; /** The words on screen of a video in which nobody talks. */ say?: string[]; people?: string; next: number; clips: Clip[]; music: { file: string; name: string } | null; /** The brand's own tune under the voice. On, unless it is switched off. */ tune?: boolean; hook: string; hookIcons?: string[]; hookUntil: string; items: Item[]; scenes: Scene[]; ask: string; note: string; warn: string; by: string; at: string; length: number; stale: boolean };
+export type Video = { /** What the person chose: a style, "auto", or "brand" for the look of the brand. Empty: the usual one. */ style?: string; /** The style it was made in, and why the app chose it. */ styled?: StyleKey; why?: string; /** What it was made of the last time, and in which look. */ drawn?: string; lookId?: number; /** The words on screen of a video in which nobody talks. */ say?: string[]; people?: string; next: number; clips: Clip[]; music: { file: string; name: string } | null; /** The brand's own tune under the voice. On, unless it is switched off. */ tune?: boolean; hook: string; hookIcons?: string[]; hookUntil: string; items: Item[]; scenes: Scene[]; ask: string; note: string; warn: string; by: string; at: string; length: number; stale: boolean; /** What was found in the finished file, and the seconds in which little happens. */ report?: Report; weak?: Weak[]; /** Parts of a clip the person had shortened, and moments that stay as they are, in the time of the clip. */ trims?: Trim[]; rests?: (Trim & { kind: Weak["kind"] })[] };
+export type Trim = { file: string; s: number; e: number };
 const EMPTY: Video = { next: 1, clips: [], music: null, hook: "", hookUntil: "", items: [], scenes: [], ask: "", note: "", warn: "", by: "", at: "", length: 0, stale: false };
 export const videoOf = (r: any): Video | null => {
   try {
@@ -60,7 +63,7 @@ export const videoOf = (r: any): Video | null => {
 const load = (id: number) => videoOf(one("SELECT video FROM reels WHERE id=?", id)) ?? structuredClone(EMPTY);
 const store = (id: number, v: Video) => patch("reels", id, { video: JSON.stringify(v) });
 /** What the screen needs. Word times stay on the server. */
-export const forScreen = (v: Video | null) => v && { ...v, clips: v.clips.map((c) => ({ id: c.id, voice: c.voice && { ...c.voice, from: undefined, file: c.file, check: c.voice.check && { note: c.voice.check.note, unclear: c.voice.check.unclear.flatMap((x) => { const l = linesOf(c)[x.n]; return l ? [{ n: x.n, tried: x.tried, at: l.s, text: l.text, heard: x.heard }] : []; }) } }, name: c.name, ready: c.ready, length: c.length, talks: c.lines.length > 0, cuts: c.tidy?.cuts.map((x) => ({ s: x.s, text: x.text, why: x.why })) })), items: v.items.map((x) => { const g = find(v, x.id); return { ...x, from: g ? g.clip.name : "", secs: g ? g.src.e - g.src.s : 0 }; }) };
+export const forScreen = (v: Video | null) => v && { ...v, trims: undefined, rests: undefined, clips: v.clips.map((c) => ({ id: c.id, voice: c.voice && { ...c.voice, from: undefined, file: c.file, check: c.voice.check && { note: c.voice.check.note, unclear: c.voice.check.unclear.flatMap((x) => { const l = linesOf(c)[x.n]; return l ? [{ n: x.n, tried: x.tried, at: l.s, text: l.text, heard: x.heard }] : []; }) } }, name: c.name, ready: c.ready, length: c.length, talks: c.lines.length > 0, cuts: c.tidy?.cuts.map((x) => ({ s: x.s, text: x.text, why: x.why })) })), items: v.items.map((x) => { const g = find(v, x.id); return { ...x, from: g ? g.clip.name : "", secs: g ? g.src.e - g.src.s : 0 }; }) };
 
 // ---------- pure parts, tested ----------
 /** Line ids are "clip-line", for example 2-0. A silent clip is one line that lasts up to 4 seconds. */
@@ -76,7 +79,7 @@ export type Piece = { clip: Clip; s: number; e: number };
 export type Placed = { item: Item; src: Src; s: number; e: number };
 const f30 = (x: number) => Math.round(x * FPS) / FPS;
 /** The parts to cut, and when each line is heard in the finished video. */
-export function layout(v: Pick<Video, "clips" | "items">): { pieces: Piece[]; placed: Placed[]; length: number } {
+export function layout(v: Pick<Video, "clips" | "items" | "trims">): { pieces: Piece[]; placed: Placed[]; length: number } {
   const pieces: (Piece & { last: number })[] = [], spots: { item: Item; src: Src; piece: number }[] = [];
   for (const item of v.items.filter((x) => !x.off)) {
     const g = find(v, item.id); if (!g) continue;
@@ -88,10 +91,28 @@ export function layout(v: Pick<Video, "clips" | "items">): { pieces: Piece[]; pl
     spots.push({ item, src: g.src, piece: pieces.length - 1 });
   }
   for (const p of pieces) { p.s = f30(p.s); p.e = Math.max(p.s + 4 / FPS, f30(p.e)); }
+  // A quiet part that was shortened splits its piece in two. Everything after it moves forward, the words too.
+  if (v.trims?.length) { const cut = pieces.map((p) => split(p, v.trims!)); if (cut.some((x) => x.length > 1)) return trimmed(cut, spots); }
   const starts: number[] = []; let at = 0;
   for (const p of pieces) { starts.push(at); at += p.e - p.s; }
   return { pieces, length: at, placed: spots.map((x) => { const p = pieces[x.piece], o = starts[x.piece] - p.s; return { item: x.item, src: x.src, s: Math.max(starts[x.piece], x.src.s + o), e: Math.min(starts[x.piece] + p.e - p.s, x.src.e + o) }; }) };
 }
+function split(p: Piece, trims: Trim[]): Piece[] {
+  const out: Piece[] = []; let from = p.s;
+  for (const t of trims.filter((x) => x.file === p.clip.file).sort((a, b) => a.s - b.s)) { const s = f30(Math.max(t.s, from)), e = f30(t.e); if (s - from < 0.1 || p.e - e < 0.1 || e - s < 0.1) continue; out.push({ clip: p.clip, s: from, e: s }); from = e; }
+  return [...out, { clip: p.clip, s: from, e: p.e }];
+}
+function trimmed(cut: Piece[][], spots: { item: Item; src: Src; piece: number }[]) {
+  const starts: number[] = []; let at = 0; for (const x of cut) { starts.push(at); at += x.reduce((a, p) => a + p.e - p.s, 0); }
+  const placed = spots.map((x): Placed => {
+    const parts = cut[x.piece], start = starts[x.piece], end = start + parts.reduce((a, p) => a + p.e - p.s, 0);
+    const to = (t: number) => { let o = start; for (const p of parts) { if (t <= p.e) return o + Math.max(0, t - p.s); o += p.e - p.s; } return o + t - parts.at(-1)!.e; };
+    const s = Math.max(start, to(x.src.s)), e = Math.min(end, to(x.src.e)); return { item: x.item, s, e, src: { ...x.src, s, e, words: x.src.words.map((w) => ({ ...w, s: to(w.s), e: to(w.e) })) } };
+  });
+  return { pieces: cut.flat(), length: at, placed };
+}
+/** Where a moment of the finished video is in the clip it comes from. */
+export function sourceAt(L: Pick<ReturnType<typeof layout>, "pieces">, t: number) { let at = 0; for (const [i, p] of L.pieces.entries()) { const d = p.e - p.s; if (t < at + d) return { piece: i, file: p.clip.file, t: p.s + t - at }; at += d; } return null; }
 export type Group = { s: number; e: number; words: { t: string; key: boolean }[] };
 const bare = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\p{M}₹%]/gu, "");
 /** Two to four words at a time, at the moment they are said. */
@@ -324,7 +345,7 @@ export async function cut(v: Video, dir: string, out: string, L: ReturnType<type
   const args = files.flatMap((f) => ["-i", f]), mix = ["[vo]"]; let n = files.length; const own = v.music, tuned = !own && v.tune !== false, under = own || tuned;
   g.push(`[voice0]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,aformat=channel_layouts=stereo,apad=whole_dur=${n3(all)}${under ? ",asplit[vo][duck]" : "[vo]"}`);
   if (own) { args.push("-stream_loop", "-1", "-i", path.join(dir, own.file)); g.push(`[${n++}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:${n3(all)},loudnorm=I=${BED}:TP=-3,aresample=48000,afade=t=in:d=0.3,afade=t=out:st=${n3(all - 1.2)}:d=1.2[bed]`); }
-  if (tuned) { const f = path.join(out, "tune.wav"); await wav(f, tune(s.world, s.kind, s.seed, L.length, END, s.moods)); args.push("-i", f); g.push(`[${n++}:a]anull[bed]`); }
+  if (tuned) { const f = path.join(out, "tune.wav"); await wav(f, tune(s.world, s.kind, s.seed, L.length, END, s.moods, false)); args.push("-i", f); g.push(`[${n++}:a]anull[bed]`); }
   if (under) { g.push("[bed]highpass=f=90,equalizer=f=2200:t=q:w=1.1:g=-4[soft]", "[soft][duck]sidechaincompress=threshold=0.06:ratio=2.2:attack=25:release=350[low]"); mix.push("[low]"); }
   if (hits.length) { const f = path.join(out, "effects.wav"); await wav(f, effects(s.world, s.kind, s.seed, hits, all)); args.push("-i", f); g.push(`[${n++}:a]anull[fx]`); mix.push("[fx]"); }
   g.push(`${mix.join("")}${mix.length > 1 ? `amix=inputs=${mix.length}:duration=first:normalize=0,` : ""}alimiter=limit=0.84:level=false[aout]`);
@@ -333,6 +354,12 @@ export async function cut(v: Video, dir: string, out: string, L: ReturnType<type
   await Promise.all(["tune.wav", "effects.wav"].map((f) => rm(path.join(out, f), { force: true })));
 }
 
+/** The closing card comes in, slows down and then stands still for its last second, so it can be read. */
+const HELD = `
+const held = gsap.timeline({ paused: true });
+held.fromTo(tl,{time:0},{time:1.05,duration:1.05,ease:"none"},0);
+held.to(tl,{time:1.2,duration:.3,ease:"power1.out"},1.05);
+held.set({},{},${END});`;
 /** One scene file. Styles and scripts live inside the template, as HyperFrames wants. */
 const file = (id: string, l: Look, c: ReturnType<typeof colours>, part: Part, more = "") => `<template>
 <style>#root{position:absolute;inset:0;font-family:"Brand","Hindi",sans-serif;font-weight:700}
@@ -343,9 +370,9 @@ ${more ? `<div id="${id}-all">${more}` : ""}${part.html}${more ? `<div class="fl
 </div>
 <script>
 const tl = gsap.timeline({ paused: true });
-${part.js.join("\n")}
+${part.js.join("\n")}${id === "end" ? HELD : ""}
 window.__timelines = window.__timelines || {};
-window.__timelines["${id}"] = tl;
+window.__timelines["${id}"] = ${id === "end" ? "held" : "tl"};
 </script>
 </template>
 `;
@@ -435,7 +462,7 @@ function studioPages(v: Video, b: Brand, L: ReturnType<typeof layout>, logo: str
     const gone = list.filter((y) => y.x.kind === "brand"), own = K.logo(b, !!light); files["logo.html"] = file("logo", l, c, { css: `.mk0{position:absolute;right:44px;top:92px;padding:16px 22px;${own.css}}\n.mk0 img{display:block;max-width:250px;max-height:56px}`, html: `<div class="mk0" id="logo-box"><img src="${own.light ? light : logo}" alt=""></div>`, js: gone.flatMap((y) => [`tl.set("#logo-box",{opacity:0},${n3(y.s)});`, `tl.set("#logo-box",{opacity:1},${n3(y.e)});`]), hits: [] }); hosts.push(hostOf("logo", 0, L.length, 45));
   }
   const onLight = K.end.light, plate = onLight ? !!b.logo?.solid : !light, e = studioEnd(l, b, v.ask, logo ? `<img src="${onLight ? logo : light || logo}" alt=""${plate ? ` style="background:#fff;padding:26px 34px;border-radius:${Math.min(20, K.rad)}px"` : ""}>` : "", b.name, b.website || (b.handle ? "@" + b.handle : ""));
-  files["end.html"] = file("end", l, c, e); hits.push(...e.hits.map((x) => ({ ...x, t: n3(x.t + L.length) }))); hosts.push(hostOf("end", L.length, END, 50));
+  files["end.html"] = file("end", l, c, e); /* nothing new is heard after the last word */ hosts.push(hostOf("end", L.length, END, 50));
   files["index.html"] = rootPage(b, L, l, all, hosts, move);
   return { files, hits, grey, moods: list.map((y) => ({ t: n3(y.s), mood: y.x.kind === "brand" ? "brand" : y.x.mood ?? "neutral" })) };
 }
@@ -482,7 +509,7 @@ export function pages(v: Video, b: Brand, L: ReturnType<typeof layout>, logo: st
     host("pin", hookEnd, L.length - hookEnd, 39);
   }
   const ec = colours(l, b, l.end === "sign"), eg = floor(l, ec, "end", END, 1, false), site = b.website || (b.handle ? "@" + b.handle : ""), night = ec.ink === "#FFFFFF", e = ending(l, ec, v.ask, logo ? `<img id="end-logo" src="${night && b.logoDark ? logo.replace("assets/logo", "assets/logo-dark") : logo}" alt=""${night && !b.logoDark ? ' style="background:#fff;padding:20px 26px"' : ""}>` : "", b.name, site);
-  files["end.html"] = file("end", l, ec, { ...e, css: `${eg.css}\n${e.css}`, js: [...eg.js, ...e.js] }, eg.html); hits.push(...[...eg.hits, ...e.hits].map((x) => ({ ...x, t: n3(x.t + L.length) })));
+  files["end.html"] = file("end", l, ec, { ...e, css: `${eg.css}\n${e.css}`, js: [...eg.js, ...e.js] }, eg.html); // Nothing new is heard after the last word.
   host("end", L.length, END, 50);
 
   files["index.html"] = rootPage(b, L, l, all, hosts);
@@ -721,8 +748,48 @@ export async function finish(id: number, v = load(id), p = one("SELECT p.* FROM 
   const reel = one("SELECT * FROM reels WHERE id=?", id)!, k = styleOf(v, reel); await trueTimes(id, v, p.language, say);
   if (k) v.length = await makeStyled(id, v, p, reel, k, say);
   else { say("Cutting the clips and mixing the sound"); await build(id, v, brandOf(p), lookFor(p, reel), say); say("Drawing the scenes and words in your style"); v.length = await render(id); v.styled = undefined; v.drawn = drawOf(reel); v.lookId = drawOf(reel) === "motion" ? chosenLook(reel).id : undefined; v.why = undefined; v.say = undefined; }
-  Object.assign(v, { at: new Date().toISOString(), stale: false }); store(id, v);
+  Object.assign(v, { at: new Date().toISOString(), stale: false }); await inspect(id, v, say); store(id, v);
 }
+// ---------- looking at what came out ----------
+/** Checks the finished file and looks for weak seconds. A check that cannot be made never costs the person their video. */
+async function inspect(id: number, v: Video, say: Say) {
+  say("Checking the finished video"); const file = path.join(dirOf(id), "reel.mp4"); v.report = undefined; v.weak = undefined;
+  const [a, b] = await Promise.allSettled([verify(file), findWeak(v, file)]);
+  if (a.status === "fulfilled") v.report = a.value; else console.error("check of reel", id, a.reason);
+  if (b.status === "fulfilled") v.weak = b.value; else console.error("pace of reel", id, b.reason);
+}
+const speaks = (v: Video) => !v.styled || STYLES[v.styled].talk;
+async function findWeak(v: Video, file: string) {
+  const change = await changes(file), L = speaks(v) && v.items.length ? layout(v) : null, length = L?.length ?? v.length - 2.2;
+  const talk = L?.placed.flatMap((p) => (p.src.words.length ? p.src.words.map((w) => ({ s: w.s + p.s - p.src.s, e: w.e + p.s - p.src.s })) : p.item.text.trim() ? [{ s: p.s, e: p.e }] : [])) ?? [];
+  const list = weakIn(change, talk, L ? captions(L.placed, L.length).map((g) => ({ s: g.s, e: g.e, n: g.words.length })) : [], length).slice(0, 20); if (!L) return list;
+  const drawn = v.scenes.filter((x) => !x.off), at = (id: string) => L.placed.findIndex((p) => p.item.id === id);
+  return list.map((x): Weak => {
+    const mid = (x.s + x.e) / 2, a = sourceAt(L, x.s), z = sourceAt(L, x.e - 0.01), m = sourceAt(L, mid), i = L.placed.findIndex((p) => mid >= p.s && mid < p.e), line = L.placed[i];
+    return { ...x, kept: !!m && !!v.rests?.some((r) => r.kind === x.kind && r.file === m.file && m.t > r.s && m.t < r.e), trim: x.kind === "dead" && !!a && a.piece === z?.piece,
+      line: x.kind !== "rushed" && !v.styled && line?.item.text.trim() && !drawn.some((y) => i >= at(y.from) && i <= at(y.to)) ? line.item.id : undefined };
+  });
+}
+/** What still needs a decision before this goes out. */
+export const openIn = (v: Video | null) => (v?.report?.problems ?? []).filter((x) => !v!.report!.kept?.includes(x.code));
+export function keepProblems(id: number) { const v = load(id); if (v.report) { v.report.kept = v.report.problems.map((x) => x.code); store(id, v); } }
+/** Looks at a video that was made before the app checked them. */
+export async function checkVideo(id: number, say: Say) { const v = load(id); await inspect(id, v, say); store(id, v); if (!v.report) throw new Error("This video could not be checked. Make it again."); }
+/** One press: only the file is written again when that is enough. Otherwise the video is drawn again. */
+export async function fixVideo(id: number, say: Say) {
+  const open = openIn(load(id)); if (!open.length) return; if (open.some((x) => x.fix === "make")) return finish(id, undefined, undefined, say);
+  say("Writing the file again"); await encodeAgain(path.join(dirOf(id), "reel.mp4"), open.map((x) => x.code)); const v = load(id); v.at = new Date().toISOString(); await inspect(id, v, say); store(id, v);
+}
+/** One weak moment: cut most of it out, leave it, or show a card there. True when the video has to be made again. */
+export function answerWeak(id: number, n: number, how: "shorten" | "keep" | "card") {
+  const v = load(id), x = v.weak?.[n]; if (!x) throw new Error("This moment is no longer there. Refresh the page.");
+  if (how === "card") { if (!x.line) throw new Error("A card does not fit here."); const w = v.items.find((y) => y.id === x.line)!.text; v.scenes.push({ from: x.line, to: x.line, kind: "words", title: w.slice(0, 60), rows: [], art: "", turn: false, full: true }); store(id, v); return true; }
+  const L = speaks(v) && v.items.length ? layout(v) : null, a = L && sourceAt(L, x.s), z = L && sourceAt(L, x.e - 0.01);
+  if (how === "keep") { x.kept = true; let t = 0; for (const p of L?.pieces ?? []) { const s = Math.max(x.s, t), e = Math.min(x.e, t + p.e - p.s); if (e > s) (v.rests ??= []).push({ kind: x.kind, file: p.clip.file, s: p.s + s - t, e: p.s + e - t }); t += p.e - p.s; } store(id, v); return false; }
+  if (!x.trim || !a || !z || a.piece !== z.piece) throw new Error("This moment cannot be shortened."); (v.trims ??= []).push({ file: a.file, s: a.t + REST / 2, e: z.t - REST / 2 }); store(id, v); return true;
+}
+/** So much quiet stays, or the next words would fall over the last ones. */
+const REST = 0.4;
 /** What stands in front in a photo, without its background. Empty when there is no clear thing in it. The name says whether it is cut off at the bottom. */
 async function cutOut(from: string, project: string, name: string) { const at = name.replace(/\.\w+$/, ""), tmp = `${at}-free.png`; const low = await kit("cutout", from, path.join(project, tmp)).then((x) => !!JSON.parse(x).low, () => null); if (low === null) return ""; if (!low) return tmp; await rename(path.join(project, tmp), path.join(project, `${at}-low.png`)); return `${at}-low.png`; }
 /** How it is drawn changed, so the finished video does not fit any more. */
@@ -751,7 +818,7 @@ export async function lookPreview(p: any, lookId: number, say: Say = () => {}) {
   } finally { if (!process.env.KEEP_LOOK) await rm(dir, { recursive: true, force: true }); }
 }
 /** The person's own changes in the HyperFrames editor are kept: only the last step runs again. */
-export async function fromEditor(id: number, say: Say) { say("Making the video from the editor"); const len = await render(id), v = load(id); Object.assign(v, { length: len, at: new Date().toISOString(), stale: false }); store(id, v); }
+export async function fromEditor(id: number, say: Say) { say("Making the video from the editor"); const len = await render(id), v = load(id); Object.assign(v, { length: len, at: new Date().toISOString(), stale: false }); await inspect(id, v, say); store(id, v); }
 export async function openEditor(id: number) {
   if (load(id).styled) throw new Error("A video with an editing style cannot be opened in the editor. Change its lines on the page, or choose your brand's own look.");
   const project = path.join(dirOf(id), "project"); if (!existsSync(path.join(project, "index.html"))) throw new Error("Make the video first.");

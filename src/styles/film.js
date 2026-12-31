@@ -188,7 +188,7 @@ const end = async (u) => { const E = END[P.style] ?? { bg: "main", F: A(800) }, 
 
 window.ready = async () => { P = await (await fetch("plan.json")).json(); const F = [["Jakarta", "url(keep/jakarta.ttf)", { weight: "200 800" }]]; if (P.font) F.push(["Brand", `url(keep/${P.font})`, { weight: "200 900" }]); await Promise.all(F.map(async ([n, u, o]) => { const f = new FontFace(n, u, o); document.fonts.add(await f.load()); }));
   await Promise.all(Object.entries(P.icons).map(async ([k, s]) => { const i = new Image(); i.src = `data:image/svg+xml,${encodeURIComponent(s)}`; await i.decode(); ICON[k] = i; })); return true; };
-const draw = async (t) => { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.filter = "none"; plain(); if (t >= P.length - 1e-4) return end(t - P.length); if (!P.ad) return S[P.style](t);
+const draw = async (t) => { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.filter = "none"; plain(); if (t >= P.length - 1e-4) return end(Math.min(t - P.length, P.end - 1.1)); /* the closing card stands still for its last second */ if (!P.ad) return S[P.style](t);
   // While somebody talks, the offer takes the place and the letters of the opening words.
   const o = P.ad.offer && t >= P.ad.s && t < P.ad.e ? { text: P.ad.offer, s: P.ad.s } : null, was = [P.hook, P.hookEnd], talks = !LETTER[P.style]; P.now = !!o; if (o && talks) { P.hook = o.text; P.hookEnd = P.ad.e; }
   const low = { fast: [1.08, 0.38, 1130], show: [1.05, 0.38], cinema: [1.05, 0.4], diary: [1.12, 0.4, 1120] }[P.style]; busy = !!low && !!P.hook && t < P.hookEnd && !shotAt(t) && free(0, ...low) > 700;

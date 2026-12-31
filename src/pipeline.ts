@@ -12,6 +12,7 @@ import { castOfBrand } from "./cast.ts";
 import { BLENDER, bodyFor } from "./film.ts";
 import { drawPosters, fixPieces, hasPeople, piecesOf, plainPieces, playerFor, thingFor } from "./posters.ts";
 import * as media from "./media.ts";
+import { verify } from "./verify.ts";
 import { pick, type Lang } from "./questions.ts";
 
 export const newName = (ext: string) => randomBytes(12).toString("hex") + ext;
@@ -181,12 +182,14 @@ async function renderPost(post: any) {
   try {
     const p = one("SELECT * FROM profiles WHERE id=?", post.profile_id);
     const base = newName("");
-    let files: string[], length: number | null = null;
+    let files: string[], length: number | null = null, report = "";
     if (post.type === "reel") {
       const a = one("SELECT * FROM answers WHERE id=?", post.answer_id);
       files = [base + ".mp4", base + ".jpg"];
       const lines: Line[] = JSON.parse(post.lines);
       length = await media.renderReel({ src: file(a.file.replace(/\.[^.]+$/, "") + ".clean.mp4"), video: a.media === "video", duration: a.duration, lines, title: post.title, brand: brandOf(p), cta: askOf(p), cutPauses: a.kind === "answer", out: file(files[0]), cover: file(files[1]) });
+      // Only a video that ends on the closing card has to stand still at the end.
+      report = await verify(file(files[0]), a.kind === "answer" && !!askOf(p)).then((x) => JSON.stringify(x), (e) => { console.error("check of post", post.id, e); return ""; });
     } else {
       const slides: string[] = JSON.parse(post.slides);
       const can = hasPeople(p, !!BLENDER), saved = piecesOf(post), pieces = saved.length ? fixPieces(saved, slides, can) : plainPieces(slides, post.id, can), cast = castOfBrand(p), b = brandOf(p);
@@ -200,7 +203,7 @@ async function renderPost(post: any) {
     }
     // If it was edited while rendering, keep the queued state so the newest version is made.
     const now = one("SELECT rev FROM posts WHERE id=?", post.id);
-    if (now) patch("posts", post.id, { files: JSON.stringify(files), length, render: now.rev === post.rev ? "ready" : "queued" });
+    if (now) patch("posts", post.id, { report, files: JSON.stringify(files), length, render: now.rev === post.rev ? "ready" : "queued" });
     await Promise.all((now ? old : files).map((f) => rm(file(f), { force: true })));
   } catch (e) {
     console.error("post", post.id, e);

@@ -1,3 +1,4 @@
+import { isOpen, reelChecks } from "./checks.js";
 import { kindTag, BLANK, WORK, act, call, calm, h, icon, mmss, send, toast, usd, useLine, working, plain } from "./common.js";
 import { aboutAd, costText, openingsCard, purpose, runCard, spendField, wordsCard } from "./ads.js";
 import { hideIdea } from "./archive.js";
@@ -89,6 +90,7 @@ export function next(c, r) {
     const posted = { text: "I posted it", hint: "Press this when it is live.", tab: "post", run: async () => { part = "results"; await set({ stage: "posted" }, "Posted. Add the views in a few days, so we learn from it.")(); } };
     if (r.ad) { const live = { text: "It is running", run: async () => { part = "results"; await set({ stage: "posted" }, "Good. Add what it cost in a few days, so the next ads learn from it.")(); } }; return stale ? { ...video, tab: "edit" } : { text: "Download the video", hint: "Watch it first. Then add it with the words below in Meta Ads Manager.", tab: "post", run: async () => { if (!made) return at("post")(); location.href = `/cut/${r.id}/video?dl`; }, also: live }; }
     if (!made) return posted;
+    if (!stale && isOpen(r.video?.report)) return { text: "See what was found", hint: "The app checked the finished video. Fix it with one press, or keep it.", tab: "edit", run: at("edit", "#checks button"), also: posted };
     const plan = { text: r.sent ? "Send again" : "Schedule and post", hint: "Watch the video first. Then choose the day and the time.", tab: "post", run: () => schedule(c, `/api/reels/${r.id}/hub`, { date: r.date, time: r.at_time, sent: r.sent }) };
     if (r.video && (c.s.hub.on || c.s.hub.linked) && !stale) return r.sent && !r.sent.full && !r.sent.again ? posted : r.sent ? { ...posted, also: plan } : { ...plan, also: posted };
     return r.video ? { text: "Download the video", hint: "Watch it first. Then download it and post it.", tab: "post", run: async () => { location.href = `/cut/${r.id}/video?dl`; }, also: posted } : { text: "Watch and post it", tab: "post", run: at("post") };
@@ -380,7 +382,7 @@ function videoPart(c, r, save, busy, has) {
   return [h("section", { className: "card two" }, h("video", { className: "player", src: `/cut/${r.id}/video?${v.at}`, poster: `/cut/${r.id}/cover?${v.at}`, controls: true, playsInline: true, preload: "metadata" }),
       h("div", { className: "field" }, h("h2", null, `Your video, ${mmss(v.length)}`), r.spent.length ? h("details", null, h("summary", null, `Claude credit used: ${usd(r.spent.reduce((a, x) => a + x.usd, 0))}`), r.spent.map((x) => useLine(WORK[x.purpose] ?? x.purpose, x))) : null, v.note ? h("p", null, v.note) : null, v.warn ? h("p", { className: "warn" }, v.warn) : null, v.people ? h("p", { className: "soft" }, v.people) : null, v.stale ? h("p", { className: "warn" }, "The voice, clips or music changed after this video was made. Make it again.") : null,
         c.s.ai ? [h("label", { className: "field" }, h("span", null, "Ask for a change"), how), h("label", { className: "row tick" }, keep, h("span", { className: "grow" }, "Remember this for every video")), h("div", { className: "row" }, h("button", { className: "btn", disabled: busy || v.stale, onclick: act(async () => { if (!how.value.trim()) return how.focus(); how.blur(); await to({ how: how.value, remember: keep.checked })(); }) }, "Change it"))] : null)),
-    styleCard(c, r, busy), drawCard(c, r, busy),
+    reelChecks(c, r, busy, to), styleCard(c, r, busy), drawCard(c, r, busy),
     more(v.items.length ? inside(say ? "Words and clips" : "Lines, captions and scenes", lines) : null, r.way === "film" && r.found ? inside("Your folder", folderPart(c, r, true)) : null, inside(V0 ? "Your clips and music" : "Clips and music", clips), inside("Edit plan", planPart(c, r, save, busy)), v.styled ? null : inside("Edit by hand", hand),
       h("div", { className: "row off" }, h("a", { className: "btn", href: `/cut/${r.id}/video?dl` }, "Download"), h("button", { className: "btn link", disabled: busy, style: { marginBlock: "8px" }, onclick: () => c.sure("Start the edit again?", "Your changes to the lines and any work in the full editor are replaced.", "Start again", to({})) }, "Start the edit again")))];
 }
@@ -396,7 +398,7 @@ const saver = (c, r, save) => (k, label, props, fix = (x) => x) => h("label", { 
 function postPart(c, r, save) {
   const v = r.video, f = saver(c, r, save);
   return [h("section", { className: "card two" }, v?.at ? h("video", { className: "player", src: `/cut/${r.id}/video?${v.at}`, poster: `/cut/${r.id}/cover?${v.at}`, controls: true, playsInline: true, preload: "metadata" }) : null,
-    h("div", { className: "field" }, h("h2", null, v?.at ? `Watch it, ${mmss(v.length)}` : r.ad ? "The ad" : "Post it"), v?.stale ? h("p", { className: "warn" }, "Something changed after this video was made. Make it again.") : null, aiOf(v) ? h("p", { className: "soft" }, (r.ad ? "Say in Ads Manager that it is made with AI, if it asks." : "Turn on Instagram's AI label when you post.")) : null, r.stage === "posted" ? f("url", "Link to the post", { type: "text" }) : f("date", r.ad ? "Start it on" : "Post it on", { type: "date" }),
+    h("div", { className: "field" }, h("h2", null, v?.at ? `Watch it, ${mmss(v.length)}` : r.ad ? "The ad" : "Post it"), v?.stale ? h("p", { className: "warn" }, "Something changed after this video was made. Make it again.") : isOpen(v?.report) ? h("p", { className: "warn" }, "The check found something in this video.") : null, aiOf(v) ? h("p", { className: "soft" }, (r.ad ? "Say in Ads Manager that it is made with AI, if it asks." : "Turn on Instagram's AI label when you post.")) : null, r.stage === "posted" ? f("url", "Link to the post", { type: "text" }) : f("date", r.ad ? "Start it on" : "Post it on", { type: "date" }),
       h("div", { className: "row" }, v?.at ? h("a", { className: "btn", href: `/cut/${r.id}/video?dl` }, "Download") : null, v?.at ? h("button", { className: "btn link", onclick: () => { part = "edit"; c.draw(); } }, "Change the video") : null)))];
 }
 function resultsPart(c, r, save) {

@@ -114,16 +114,17 @@ const SONGS: Record<string, Song> = {
 /** The few notes that end every video of this brand. */
 export function motif(seed: number) { const r = dice(seed * 7919 + 17), shapes = [[0, 2, 4], [4, 2, 5], [2, 4, 5, 7], [0, 4, 2, 5], [5, 4, 7], [0, 2, 1, 5], [4, 5, 2, 7], [2, 0, 4, 5], [0, 5, 4, 7], [7, 4, 5]]; return shapes[Math.floor(r() * shapes.length)]; }
 /** The tune under one video. It changes with the story at the next bar, stops with the last word and closes with the brand's own notes. */
-export function tune(world: string, kind: number, seed: number, length: number, end: number, moods: Mood[] = []): Stereo {
+export function tune(world: string, kind: number, seed: number, length: number, end: number, moods: Mood[] = [], sign = true): Stereo {
   const s = SONGS[world] ?? SONGS.toy, r = dice(seed * 104729 + kind * 31 + 5), o: Out = { s: blank(length + end), rnd: dice(seed + 99) }, bpm = s.bpm[0] + (s.bpm[1] - s.bpm[0]) * r(), key = s.key + Math.floor(r() * 7) - 3, set = Math.floor(r() * 4), line = Array.from({ length: 16 }, () => 0); let at = 2 + Math.floor(r() * 3);
   for (let i = 0; i < line.length; i++) { at = Math.min(7, Math.max(0, at + [-2, -1, -1, 1, 1, 2][Math.floor(r() * 6)])); line[i] = at; }
   // The beat is stretched by a few hundredths, so that a bar ends exactly with the last word.
   const want = (60 / bpm) * s.beats, bars = Math.max(1, Math.round(length / want)), b = length / bars / s.beats, moodAt = (t: number) => moods.findLast((x) => x.t <= t + b * s.beats * 0.5)?.mood ?? "neutral"; let since = 0, was = "";
   for (let n = 0; n < bars; n++) { const t = n * b * s.beats, now = moodAt(t), mood = now === "problem" || now === "answer" ? now : "neutral"; if (mood !== was) since = 0; was = mood; const all = s.chords[mood], chords = all[set % all.length]; s.bar({ o, t, b, key, chord: chords[since++ % chords.length], mood, n, kind: kind % 3, r, tune: line, scale: s.scale }); }
   // What still rings is let go before the closing notes.
-  const cut = Math.round((length + 0.05) * RATE), fade = 0.35 * RATE; for (let i = Math.max(0, cut - fade); i < o.s.l.length; i++) { const k = Math.max(0, Math.min(1, (cut - i) / fade)); o.s.l[i] *= k; o.s.r[i] *= k; }
+  // Without them it rings out slowly while the closing card stands still.
+  const cut = Math.round((length + (sign ? 0.05 : Math.max(0.05, end - 0.3))) * RATE), fade = (sign ? 0.35 : Math.max(0.35, end - 0.3)) * RATE; for (let i = Math.max(0, cut - fade); i < o.s.l.length; i++) { const k = Math.max(0, Math.min(1, (cut - i) / fade)); o.s.l[i] *= k; o.s.r[i] *= k; }
   room(o.s, s.wet, s.size); level(o.s, BED, length);
-  if (end > 0.6) { const c: Out = { s: blank(end), rnd: o.rnd }, at = Math.round(length * RATE); s.last(c, 0.04, (i) => step(key, s.scale, i), motif(seed)); room(c.s, s.wet, s.size); level(c.s, SIGN, end); for (let i = 0; i < c.s.l.length && at + i < o.s.l.length; i++) { o.s.l[at + i] += c.s.l[i]; o.s.r[at + i] += c.s.r[i]; } }
+  if (sign && end > 0.6) { const c: Out = { s: blank(end), rnd: o.rnd }, at = Math.round(length * RATE); s.last(c, 0.04, (i) => step(key, s.scale, i), motif(seed)); room(c.s, s.wet, s.size); level(c.s, SIGN, end); for (let i = 0; i < c.s.l.length && at + i < o.s.l.length; i++) { o.s.l[at + i] += c.s.l[i]; o.s.r[at + i] += c.s.r[i]; } }
   const out = o.s, n = out.l.length, tail = Math.min(n, 0.5 * RATE); for (let i = 0; i < tail; i++) { const k = i / tail; out.l[n - 1 - i] *= k; out.r[n - 1 - i] *= k; } return out;
 }
 /** How loud a piece is for the ear (in LUFS): low notes count less and bright ones more, and silence is left out. */

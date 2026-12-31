@@ -208,6 +208,7 @@ export function upgrade() {
   for (const c of ["niche", "pains", "asks", "cta", "website", "dark", "accent", "look", "rules", "guide_name", "guide_text", "found", "logo", "logo_dark", "font", "folder", "done_folder"])
     if (!have.has(c)) db.exec(`ALTER TABLE profiles ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
   if (!have.has("nologo")) db.exec("ALTER TABLE profiles ADD COLUMN nologo INTEGER NOT NULL DEFAULT 0");
+  if (!all<{ name: string }>("PRAGMA table_info(posts)").some((x) => x.name === "report")) db.exec("ALTER TABLE posts ADD COLUMN report TEXT NOT NULL DEFAULT ''");
   if (!all<{ name: string }>("PRAGMA table_info(posts)").some((x) => x.name === "photos")) db.exec("ALTER TABLE posts ADD COLUMN photos TEXT NOT NULL DEFAULT '{}'");
   db.exec("CREATE TABLE IF NOT EXISTS refs (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REFERENCES profiles(id), title TEXT NOT NULL, link TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', hook TEXT NOT NULL DEFAULT '', learn TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))");
 }

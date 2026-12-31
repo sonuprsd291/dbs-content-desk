@@ -202,3 +202,13 @@ test("a voice without the time of its words is noticed, so the video never runs 
   const line = (text: string, words: any[]) => ({ s: 0, e: 2, text, words }), clip = (...lines: any[]) => ({ id: 1, name: "AI voice", file: "v.mp4", ready: true, length: 4, lines }) as any, w = [{ t: "Hello", s: 0, e: 1 }];
   assert.equal(V.guessed(clip(line("Hello", w), line("There", []))), true); assert.equal(V.guessed(clip(line("Hello", w), line(" ", []))), false); assert.equal(V.guessed(null), false);
 });
+test("a quiet part that was shortened moves every later word forward, and nothing else changes", () => {
+  const v = base([item("1-0", "one two three"), item("1-1", "four five six")]), was = V.layout(v); v.trims = [{ file: "a.mp4", s: 2.12, e: 2.28 }, { file: "other.mp4", s: 0, e: 9 }]; const L = V.layout(v), d = was.length - L.length;
+  assert.equal(L.pieces.length, was.pieces.length + 1); assert.ok(Math.abs(d - 0.16) < 0.04, String(d)); assert.ok(Math.abs(L.placed[0].s - was.placed[0].s) < 0.001); assert.ok(Math.abs(was.placed[1].s - d - L.placed[1].s) < 0.001);
+  const a = V.spokenAt(was).flatMap((x) => x.words), z = V.spokenAt(L).flatMap((x) => x.words); a.forEach((t, i) => assert.ok(Math.abs(t - (i > 2 ? d : 0) - z[i]) < 0.001, `word ${i}`));
+  assert.ok(Math.abs(L.pieces.reduce((n, p) => n + p.e - p.s, 0) - L.length) < 1e-9); const m = V.sourceAt(L, L.placed[1].s + 0.1)!; assert.ok(Math.abs(m.t - 2.4) < 0.01); assert.equal(m.file, "a.mp4");
+  v.trims = []; assert.deepEqual(V.layout(v), was);
+});
+test("the closing card stands still for its last second, and nothing new is heard on it", () => {
+  const v = base([item("1-0", "one two three")]), L = V.layout(v); for (const l of [startLook(1), { ...startLook(1), make: "cards" }] as any[]) { const p = V.pages(v, brand, L, "", l); assert.match(p.files["end.html"], /window\.__timelines\["end"\] = held/); assert.ok(p.hits.every((x) => x.t <= L.length)); }
+});

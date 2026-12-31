@@ -138,12 +138,14 @@ export async function renderReel(o: { src: string; video: boolean; duration: num
       if (o.video) g.push(`${n > 1 ? `[vs${i}]` : "[0:v]"}trim=${s.s}:${s.e},setpts=PTS-STARTPTS[v${i}]`);
     });
     if (o.video) g.push(`${segs.map((_, i) => `[v${i}][a${i}]`).join("")}concat=n=${n}:v=1:a=1[base][ac]`, "[ac]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]");
-    else g.push(`${segs.map((_, i) => `[a${i}]`).join("")}concat=n=${n}:v=0:a=1[ac]`, "[ac]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,asplit[aout][aw]", `[aw]showwaves=s=860x180:mode=cline:draw=full:rate=30:colors=${ink.replace("#", "0x")}[wave]`, "[3:v]format=yuv420p[bg]", `[bg][wave]overlay=110:850:shortest=1[base]`);
+    else g.push(`${segs.map((_, i) => `[a${i}]`).join("")}concat=n=${n}:v=0:a=1[ac]`, "[ac]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,asplit[aout][aw]", `[aw]showwaves=s=860x180:mode=cline:draw=full:rate=30:colors=${ink.replace("#", "0x")}[wave]`, "[3:v]scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[bg]", `[bg][wave]overlay=110:850:shortest=1[base]`);
     g.push("[1:v]fps=30,format=rgba[caps]", `[base][caps]overlay=0:${CAP.y}:eof_action=pass[wc]`, "[2:v]format=rgba[ti]", `[wc][ti]overlay=0:240${o.video ? ":enable='lt(t,3.2)'" : ""}[main]`);
-    if (END) g.push(`[main]trim=0:${len.toFixed(3)},setpts=PTS-STARTPTS,format=yuv420p,setsar=1,fps=30[m1]`, `[${o.video ? 3 : 4}:v]format=yuv420p,setsar=1,fps=30[m2]`, "[m1][m2]concat=n=2:v=1:a=0[vout]", `[aout]atrim=0:${len.toFixed(3)},apad=pad_dur=${END}[aend]`);
-    const vmap = END ? "[vout]" : "[main]", amap = END ? "[aend]" : "[aout]", all = len + END;
+    if (END) g.push(`[main]trim=0:${len.toFixed(3)},setpts=PTS-STARTPTS,format=yuv420p,setsar=1,fps=30[m1]`, `[${o.video ? 3 : 4}:v]scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1,fps=30[m2]`, "[m1][m2]concat=n=2:v=1:a=0[vout]", `[aout]atrim=0:${len.toFixed(3)},apad=pad_dur=${END}[aend]`);
+    // What the pictures themselves say about their colours wins over what the encoder is told, so it is set on the last picture.
+    g.push(`${END ? "[vout]" : "[main]"}setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709[vtag]`);
+    const vmap = "[vtag]", amap = END ? "[aend]" : "[aout]", all = len + END;
     await ff(...args, "-filter_complex", g.join(";"), "-map", vmap, "-map", amap, "-t", all.toFixed(3), "-r", "30",
-      "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", o.out);
+      "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", o.out);
     await ff("-ss", String(Math.min(1, len / 2)), "-i", o.out, "-frames:v", "1", "-q:v", "3", o.cover);
     return all;
   } finally { await rm(dir, { recursive: true, force: true }); }

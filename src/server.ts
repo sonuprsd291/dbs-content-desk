@@ -30,6 +30,8 @@ import * as H from "./hub.ts";
 import { syncAll } from "./link.ts";
 import { forScreen as styleList, isStyle } from "./styles.ts";
 import * as V from "./video.ts";
+import { backUp, backupState, chooseBackup, due } from "./backup.ts";
+import { encodeAgain, verify, type Report } from "./verify.ts";
 import * as K from "./looks.ts";
 import { PACES, SERVICES, currentService, hasKey, removeVoiceKey, rolesOf, saveVoiceKey, servicesFor, useService } from "./voice.ts";
 import { GATES } from "./write.ts";
@@ -112,7 +114,8 @@ async function upload(req: IncomingMessage, url: URL, profileId: number) {
   return { id };
 }
 
-const parsePost = (p: any) => ({ ...p, ad: adOf(p), sent: H.sentOf(p.hub_sent), lines: JSON.parse(p.lines), slides: JSON.parse(p.slides), files: JSON.parse(p.files), photos: JSON.parse(p.photos), design: piecesOf(p), warn: p.warn ? p.warn.split("\n") : [] });
+const reportOf = (p: any): Report | null => (p.report ? JSON.parse(p.report) : null);
+const parsePost = (p: any) => ({ ...p, ad: adOf(p), sent: H.sentOf(p.hub_sent), lines: JSON.parse(p.lines), slides: JSON.parse(p.slides), files: JSON.parse(p.files), photos: JSON.parse(p.photos), design: piecesOf(p), report: reportOf(p), warn: p.warn ? p.warn.split("\n") : [] });
 const localDay = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const monday = (d: Date) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 
@@ -133,7 +136,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
     like: questions[0] ? closeRefs(p.id, questions[0].text, 1)[0] ?? null : null,
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
-    hub: { on: H.hubOn(), linked: !!p.hub_id, look: H.lookOnly(), ...H.hubCalendar(p) }, weeks, themes: goodThemes(p.id), reels: await Promise.all(R.reelCards(p.id).map(async (x) => ({ ...x, found: lies(await found(x)) }))), skills: L.skillsOf(p.id), jobs: L.jobsOf(), results: L.results(p.id),
+    hub: { on: H.hubOn(), linked: !!p.hub_id, look: H.lookOnly(), ...H.hubCalendar(p) }, weeks, themes: goodThemes(p.id), reels: await Promise.all(R.reelCards(p.id).map(async (x) => ({ ...x, found: lies(await found(x)) }))), skills: L.skillsOf(p.id), jobs: L.jobsOf(), backup: backupState(), results: L.results(p.id),
     reel: reel ? { ...R.reelFull(reel), ...(reel.ad ? { gates: AD_GATES } : {}), found: await found(reel), style: V.styleFor(reel) } : null, styles: styleList(), ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), adBook: L.playbookOf(p.id, true), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), posters: Object.entries(POSTERS).filter(([k]) => k !== "people" || C.canDrawPeople(p)).map(([k, x]) => ({ k, name: x.name, rows: x.rows, own: !!x.own })), ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(), goals: AD_GOALS,
   };
 }
@@ -283,6 +286,7 @@ function schedule(table: "posts" | "reels", row: any, b: any) {
   if (`${date}T${time}` <= new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 16)) throw new Bad("That time has passed. Choose a later one.");
   if (!need("profiles", row.profile_id).hub_id) throw new Bad("Link this profile to a Marketing Hub client first.");
   const sent = H.sentOf(row.hub_sent); if (sent && !sent.full && !sent.again) throw new Bad("It is already in Marketing Hub. Change it there."); if (sent?.status === "published") throw new Bad("It is already posted.");
+  const report = table === "reels" ? V.videoOf(row)?.report : reportOf(row); if (report?.problems.some((x) => !report.kept?.includes(x.code))) throw new Bad("The check found something in this video. Fix it, or choose Keep anyway, then send it.");
   if (L.busy(key)) throw new Bad("Wait until it is finished.");
   L.job(key, "Sending it to Marketing Hub", async () => { await C.sendOn(table, row.id, date, time, L.step(key)); patch(table, row.id, table === "reels" ? { date, at_time: time, stage: "scheduled" } : { due: date, at_time: time }); });
 }
@@ -442,6 +446,14 @@ async function editVideo(r: any, b: any) {
     L.job(key, "Saying that line again", then(() => V.sayAgain(id, n, L.step(key)))); return { ok: true };
   }
   if (b.pace) { if (!Object.hasOwn(PACES, b.pace)) throw new Bad("Unknown speed."); L.job(key, "Setting the speed and the pauses", then(() => V.setPace(id, b.pace, L.step(key)))); return { ok: true }; }
+  if (b.keepProblems) { V.keepProblems(id); return { ok: true }; }
+  if (b.look2) { if (!V.videoOf(r)?.at) throw new Bad("Make the video first."); L.job(key, "Checking the video", () => V.checkVideo(id, L.step(key))); return { ok: true }; }
+  if (b.fixProblems) { L.job(key, "Fixing the video", then(() => V.fixVideo(id, L.step(key)))); return { ok: true }; }
+  if (b.weak !== undefined) {
+    const n = Number(b.weak), how = str(b.answer, 10); if (!Number.isInteger(n) || !["shorten", "keep", "card"].includes(how)) throw new Bad("Choose what to do.");
+    if (how !== "keep" && r.stage === "posted") throw new Bad("This one is already posted.");
+    const again = await plain(async () => V.answerWeak(id, n, how as "shorten" | "keep" | "card")); if (again) L.job(key, "Making the video again", then(() => V.finish(id, undefined, undefined, L.step(key)))); return { ok: true };
+  }
   if (b.hand) { L.job(key, "Making the video from the editor", then(() => V.fromEditor(id, L.step(key)))); return { ok: true }; }
   if (b.save) {
     V.change(id, { say: Array.isArray(b.say) ? b.say.map((x: any) => str(x, 120)).filter(Boolean).slice(0, 12) : undefined, hook: str(b.hook, 90), ask: str(b.ask, 120), items: (Array.isArray(b.items) ? b.items : []).slice(0, 500).map((x: any) => ({ id: str(x.id, 20), text: str(x.text, 300), off: !!x.off })), scenes: Array.isArray(b.scenes) ? b.scenes.map(Number) : undefined });
@@ -663,6 +675,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       if (!post.answer_id) throw new Bad("Archive this post and make it again from the Calendar.");
       if (post.status !== "check") throw new Bad("Only a post you have not kept can be made again.");
       patch("answers", post.answer_id, { status: "queued" }); void work();
+    } else if (action === "keepreport") { const x = reportOf(post); if (x) patch("posts", id, { report: JSON.stringify({ ...x, kept: x.problems.map((y) => y.code) }) }); }
+    else if (action === "fixreport") {
+      const x = reportOf(post), f = path.join(MEDIA, JSON.parse(post.files)[0] ?? ""); if (!x || !f.endsWith(".mp4")) throw new Bad("There is nothing to fix."); if (x.problems.some((y) => y.fix === "make")) { patch("posts", id, { render: "queued" }); void work(); }
+      else L.job(`post:${id}`, "Fixing the video", async () => { await encodeAgain(f, x.problems.map((y) => y.code)); patch("posts", id, { report: JSON.stringify(await verify(f, false)) }); });
     } else if (action === "render") { patch("posts", id, { render: "queued" }); void work(); }
     else if (action === "write") {
       const how = str(b.how, 1000); if (!Object.hasOwn(C.TYPES, post.type) || post.answer_id || !(post.status === "plan" || (post.status === "check" && how))) throw new Bad("This post is already written.");
@@ -707,6 +723,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       try { await saveKey(str(b.key, 400)); } catch (e) { throw new Bad(explain(e)); }
       setSetting("ai", "on"); return json(res, { ok: true });
     }
+    if (idText === "backup") {
+      if (b.off) await chooseBackup("");
+      else if (!b.now) { let dir = str(b.path, 1000); if (!dir) try { dir = (await media.sh("osascript", ["-e", 'tell application "System Events" to activate', "-e", 'tell application "System Events" to return POSIX path of (choose folder with prompt "Choose the folder for your backup")'], 5 * 60_000)).trim(); } catch (e) { if (/-128/.test(String(e))) return json(res, { cancelled: true }); throw new Bad("The folder window could not open."); } await plain(() => chooseBackup(dir)); }
+      if (!b.off) { L.clearJob("backup"); L.job("backup", "Making the backup", () => backUp()); } return json(res, { ok: true });
+    }
     if (idText === "share") { setSetting("share", b.on ? "on" : "off"); await toggleShare(); return json(res, { ok: true }); }
   }
   throw new Bad("Not found.", 404);
@@ -733,7 +754,7 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
     if (url.pathname === "/look/gsap.js") return await sendFile(req, res, V.previewFile("gsap.js"));
     const lk = /^\/look\/(\d+)\/(font|[0-3])$/.exec(url.pathname);
     if (lk) { const p = need("profiles", Number(lk[1])); if (lk[2] === "font") return await sendFile(req, res, V.previewFile("font", p)); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); return void res.end(V.preview(p, Number(lk[2]))); }
-    if (["/app.js", "/ads.js", "/brand.js", "/plan.js", "/calendar.js", "/desk.js", "/archive.js", "/learn.js", "/looks.js", "/posts.js", "/reels.js", "/start.js", "/styles.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
+    if (["/app.js", "/ads.js", "/brand.js", "/plan.js", "/calendar.js", "/checks.js", "/desk.js", "/archive.js", "/learn.js", "/looks.js", "/posts.js", "/reels.js", "/start.js", "/styles.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
     const lf = /^\/lookfilm\/(\d{1,9})\.(mp4|jpg)$/.exec(url.pathname); if (lf) { need("looks", Number(lf[1])); return await sendFile(req, res, K.lookFile(Number(lf[1]), lf[2] as "mp4" | "jpg")); }
     if (/^\/styles\/[a-z]+\.(mp4|jpg)$/.test(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname)); // the small films of the editing styles
     if (/^\/worlds\/[a-z]+\d\.jpg$/.test(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname)); // the pictures of the worlds
@@ -794,5 +815,9 @@ const look = () => { if (aiOn() && M.modelsAge() > 24 * 3600_000) refreshModels(
 setTimeout(look, 3000).unref();
 setInterval(look, 3600_000).unref();
 const pick = () => void L.pickUp().catch((e) => console.error("references", e)).then(() => void L.keepNumbers().catch((e) => console.error("numbers", e))).then(() => L.keepLearning()).then(() => keepLooking()).then(() => F.fileFinished()).catch((e) => console.error("Finished work", e));
+// Once a day, when nothing is being made, everything is copied to the folder the person chose.
+const copyAll = () => { const b = backupState(); if (b.folder && due(b.last, new Date()) && !Object.values(L.jobsOf()).some((j) => j.busy)) L.job("backup", "Making the backup", () => backUp()); };
+setTimeout(copyAll, 60_000).unref();
+setInterval(copyAll, 15 * 60_000).unref();
 setTimeout(pick, 5000).unref();
 setInterval(pick, 60_000).unref();
