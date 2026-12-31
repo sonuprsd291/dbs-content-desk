@@ -65,7 +65,7 @@ async function eraseProfile(p: any) {
   await dropLooks(p.id); const cast = castOfBrand(p); if (cast) for (const i of cast.people.keys()) await drop(path.join(PICS, picName(p.id, i, cast)));
   for (const t of ["answers", "questions", "plan", "products", "playbooks", "lessons", "skills", "hooks", "asks", "hidden", "ideas", "thoughts"]) run(`DELETE FROM ${t} WHERE profile_id=?`, p.id);
   run("DELETE FROM settings WHERE k LIKE ?", `noref:${p.id}:%`);
-  for (const k of ["site:", "style:", "looks_read:", "looks_alone:", "looks_face:"]) run("DELETE FROM settings WHERE k=? OR k LIKE ?", k + p.id, `${k}${p.id}:%`);
+  for (const k of ["site:", "style:", "looks_read:", "looks_alone:", "looks_face:", "noworld:"]) run("DELETE FROM settings WHERE k=? OR k LIKE ?", k + p.id, `${k}${p.id}:%`);
   run("DELETE FROM settings WHERE k=? OR k LIKE ? ESCAPE '!'", `photos:p${p.id}`, `voice!_${p.id}!_%`);
   await dropHome(p.home);
   run("DELETE FROM profiles WHERE id=?", p.id); // what Claude cost stays in Usage, as Deleted profile

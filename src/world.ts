@@ -1,7 +1,7 @@
 // The world of a brand: what everything in its videos is made of. Characters, sets, movement, letters, cuts and tune all follow it.
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { all, db, one, patch, ROOT } from "./db.ts";
+import { all, db, one, patch, ROOT, setSetting } from "./db.ts";
 
 export type World = { id: string; kind: number };
 type Card = { name: string; line: string; idea: string; kinds: [string, string, string]; /** Its own idea, where a variation is a look of its own. */ also?: [string, string, string] };
@@ -78,15 +78,25 @@ const own = (p: any): World | null => {
   try { const c = JSON.parse(p.characters || "null"); if (c?.people?.length) return ok({ id: c.world ?? "toy", kind: c.kind }) ?? { id: "toy", kind: 0 }; } catch {}
   return null;
 };
+/** Styles the owner took out for this one brand. Other brands keep them. */
+export function hiddenOf(id: number): string[] { try { const x = JSON.parse(String(one("SELECT v FROM settings WHERE k=?", `noworld:${id}`)?.v ?? "[]")); return Array.isArray(x) ? x.filter((k) => Object.hasOwn(WORLDS, k)) : []; } catch { return []; } }
+export function hideWorld(id: number, world: string, back = false) {
+  if (!Object.hasOwn(WORLDS, world)) throw new Error("That style was not found.");
+  const now = hiddenOf(id).filter((x) => x !== world);
+  if (!back && worldOf({ id }).id === world) throw new Error("This brand uses that style now. Choose another one first, then remove it.");
+  setSetting(`noworld:${id}`, JSON.stringify(back ? now : [...now, world]));
+}
 const rowOf = (id: number) => one("SELECT * FROM profiles WHERE id=?", id);
 const othersOf = (id: number) => all("SELECT * FROM profiles WHERE id!=?", id).map((x) => ({ name: String(x.name), world: own(x) })).filter((x) => x.world !== null) as { name: string; world: World }[];
 /** The world of a brand. Until something is made in it, it is a proposal that follows what is known about the brand. */
-export function worldOf(p: any): World { const row = rowOf(Number(p?.id)) ?? p ?? {}; return own(row) ?? pickWorld(row, othersOf(Number(row.id)).map((x) => x.world)); }
+export function worldOf(p: any): World { const row = rowOf(Number(p?.id)) ?? p ?? {}; const gone = hiddenOf(Number(row.id)); return own(row) ?? pickWorld(row, othersOf(Number(row.id)).map((x) => x.world), (w) => ready(w) && !gone.includes(w.id)); }
 export function saveWorld(id: number, w: any): World { const x = ok(w); if (!x) throw new Error("That world was not found."); patch("profiles", id, { world: JSON.stringify(x) }); return x; }
 /** Called before the first character or video is made, so the world never changes by itself afterwards. */
 export function keepWorld(p: any): World { const w = worldOf(p), row = rowOf(Number(p.id)); return row && !row.world ? saveWorld(Number(p.id), w) : w; }
 /** For the picker: every world, which one is on, and which brand already uses it. */
 export function worldsForScreen(p: any) {
-  const now = worldOf(p), used = othersOf(Number(p.id)), fit = suited(rowOf(Number(p.id)) ?? p), place = (id: string) => { const i = fit.findIndex((x) => x.id === id); return i < 0 ? 9 : i; };
-  return Object.entries(WORLDS).map(([id, w]) => ({ id, name: w.name, line: w.line, on: id === now.id, why: fit.find((x) => x.id === id)?.why ?? "", best: place(id) === 0, start: fit.find((x) => x.id === id)?.kind ?? 0, kinds: w.kinds.map((name, kind) => ({ kind, name, on: id === now.id && kind === now.kind, by: used.find((x) => x.world.id === id && x.world.kind === kind)?.name ?? "" })).filter((k) => k.on || ready({ id, kind: k.kind })) })).filter((w) => w.kinds.length).sort((a, b) => place(a.id) - place(b.id));
+  const now = worldOf(p), gone = hiddenOf(Number(p.id)), used = othersOf(Number(p.id)), fit = suited(rowOf(Number(p.id)) ?? p), place = (id: string) => { const i = fit.findIndex((x) => x.id === id); return i < 0 ? 9 : i; };
+  return Object.entries(WORLDS).map(([id, w]) => ({ id, name: w.name, line: w.line, on: id === now.id, why: fit.find((x) => x.id === id)?.why ?? "", best: place(id) === 0, start: fit.find((x) => x.id === id)?.kind ?? 0, kinds: w.kinds.map((name, kind) => ({ kind, name, on: id === now.id && kind === now.kind, by: used.find((x) => x.world.id === id && x.world.kind === kind)?.name ?? "" })).filter((k) => k.on || ready({ id, kind: k.kind })) })).filter((w) => w.kinds.length && (w.on || !gone.includes(w.id))).sort((a, b) => place(a.id) - place(b.id));
 }
+/** The styles that were taken out for this brand, to bring one back. */
+export const worldsGone = (p: any) => hiddenOf(Number(p.id)).filter((id) => ready({ id, kind: 0 })).map((id) => ({ id, name: WORLDS[id].name }));

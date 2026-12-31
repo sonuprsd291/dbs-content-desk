@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 process.env.CONTENT_HUB_DATA = mkdtempSync(path.join(os.tmpdir(), "world-"));
-const { WORLDS, keepWorld, pickWorld, saveWorld, worldOf, worldsForScreen } = await import("../src/world.ts"), { insert, patch } = await import("../src/db.ts");
+const { WORLDS, hideWorld, keepWorld, pickWorld, saveWorld, worldOf, worldsForScreen, worldsGone } = await import("../src/world.ts"), { insert, patch } = await import("../src/db.ts");
 const V = await import("../src/video.ts"), { startLook, partsOf, ideaOf } = await import("../src/look.ts"), { SKINS, skinOf } = await import("../src/skins.ts"), { contrast } = await import("../src/design.ts"), { lookOf } = await import("../src/learn.ts"), { plainCast, saveCast, castOfBrand } = await import("../src/cast.ts");
 
 const TRADE: [string, string][] = [["Perfume shop", "studio"], ["Carton packaging", "fold"], ["Herbal skin care", "fold"], ["Laptop repair service center", "studio"], ["Handmade clothes", "stitch"], ["Coaching classes", "studio"], ["Marketing agency", "toy"], ["Plant-based water bottles", "fold"], ["NGO for girls", "studio"], ["Jewellery", "studio"], ["Dental clinic", "studio"]], every = () => true;
@@ -25,6 +25,14 @@ test("a world stays once something is made in it, and an old cast stays in the t
   assert.deepEqual(s.map((x) => x.id).sort(), ["fold", "stitch", "studio", "toy"], "the four that were taken out are not offered"); const g = add("G", "Shop"); saveWorld(g, { id: "glass", kind: 1 }); const own = worldsForScreen({ id: g }).find((x) => x.id === "glass")!; assert.ok(own.on && own.kinds.length === 1, "who has one keeps it");
 });
 test("outside the toy studio the world decides letters, surface and corners, and Claude reads what it looks like", () => { const l = { ...startLook(1), world: "glass", kind: 0 }; assert.deepEqual(Object.keys(partsOf(l)), ["make", "place", "sound"]); assert.match(ideaOf(l), /gold/); assert.equal(Object.keys(partsOf(startLook(1))).length, 6); });
+test("a style that is taken out for one brand is gone there only, is not suggested again, and can come back", () => {
+  const add = (name: string, niche: string) => Number(insert("profiles", { workspace_id: 1, name, niche, kind: "business", color: "#0A7F5A", language: "english", token: name })), a = add("Studio A", "Websites and branding agency"), b = add("Studio B", "Marketing agency"), ids = (id: number) => worldsForScreen({ id }).map((w) => w.id), why = (id: number) => worldsForScreen({ id }).filter((w) => w.why).map((w) => w.id);
+  saveWorld(a, { id: "studio", kind: 0 }); saveWorld(b, { id: "stitch", kind: 1 }); const before = why(a);
+  hideWorld(a, "toy"); hideWorld(a, "fold"); assert.deepEqual(ids(a).sort(), ["stitch", "studio"]); assert.ok(ids(b).includes("toy") && ids(b).includes("fold"), "another brand keeps them");
+  assert.deepEqual(why(a), before.filter((x) => !["toy", "fold"].includes(x)), "nothing else moves up in their place"); assert.throws(() => hideWorld(a, "studio"), /uses that style now/); assert.throws(() => hideWorld(a, "moon"));
+  const n = add("Studio C", "Marketing agency"), first = worldOf({ id: n }).id; hideWorld(n, first === "toy" ? "fold" : "toy"); assert.notEqual(worldOf({ id: n }).id, first === "toy" ? "fold" : "toy");
+  assert.deepEqual(worldsGone({ id: a }).map((w) => w.name), ["Toy studio", "Paper"]); hideWorld(a, "fold", true); assert.ok(ids(a).includes("fold")); assert.ok(!ids(a).includes("toy"));
+});
 
 // ---------- every design, in many brand colours ----------
 const COLOURS: [string, string][] = [["#003DFB", "#FF9E2C"], ["#5A1846", "#D8B36C"], ["#FFD400", "#111111"], ["#0B4D3A", ""], ["#FF7FB0", "#7CE9FF"], ["#101010", "#FFFFFF"], ["#F4F1E8", "#C65D1E"]];

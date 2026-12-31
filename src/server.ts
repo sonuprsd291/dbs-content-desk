@@ -11,7 +11,7 @@ import * as M from "./models.ts";
 import { MEDIA, ROOT, all, insert, one, patch, run, setSetting, setting } from "./db.ts";
 import { CHOICES, PARTS, PICS, castForScreen, castOfBrand, faceOfBrand, saveCast, saveFace } from "./cast.ts";
 import { canFilm, editCast, makeCast, moveTo } from "./film.ts";
-import { WORLDS, ready as worldReady, saveWorld, worldsForScreen } from "./world.ts";
+import { WORLDS, hiddenOf, hideWorld, ready as worldReady, saveWorld, worldsForScreen, worldsGone } from "./world.ts";
 import * as W from "./site.ts";
 import { BRAND, brandFile, brandOf, closeRefs, folder, folderFile, isBrandFile as isOwnFile, makeSample, readiness, saveBrand, saveRef, setFolder, thumb } from "./brand.ts";
 import * as media from "./media.ts";
@@ -136,7 +136,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
   });
   const questions = all("SELECT * FROM questions WHERE profile_id=? AND status='open' ORDER BY source!='day', id", p.id), refs = L.refCards(p.id), reel = open.reel ? one("SELECT * FROM reels WHERE id=? AND profile_id=?", open.reel, p.id) : null, ref = open.ref ? one("SELECT * FROM refs WHERE id=? AND profile_id=? AND archived=''", open.ref, p.id) : null;
   return {
-    profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), cast: castForScreen(p), castChoices: { ...CHOICES, part: PARTS }, worlds: worldsForScreen(p), canFilm: canFilm(), face: faceOfBrand(p.id), draw: K.usualDraw(p.id), site: W.siteOf(p.id), looksAlone: K.alone(p.id), looks: (K.startLookOf(p.id), K.lookForScreen(p.id)), teach: { organic: K.teachers(p.id, false).length, ads: K.teachers(p.id, true).length }, profile: { ...p, characters: "", guide_text: "", guide: p.guide_text.length, done: F.placeOf(p, "done"), trouble: F.folderTrouble() }, questions, refs, brand: await readiness(p), shoot: await photoList(p), products: productsOf(p.id), plan: await planOf(p),
+    profiles: profiles.map(({ id, name, color }) => ({ id, name, color })), cast: castForScreen(p), castChoices: { ...CHOICES, part: PARTS }, worlds: worldsForScreen(p), worldsGone: worldsGone(p), canFilm: canFilm(), face: faceOfBrand(p.id), draw: K.usualDraw(p.id), site: W.siteOf(p.id), looksAlone: K.alone(p.id), looks: (K.startLookOf(p.id), K.lookForScreen(p.id)), teach: { organic: K.teachers(p.id, false).length, ads: K.teachers(p.id, true).length }, profile: { ...p, characters: "", guide_text: "", guide: p.guide_text.length, done: F.placeOf(p, "done"), trouble: F.folderTrouble() }, questions, refs, brand: await readiness(p), shoot: await photoList(p), products: productsOf(p.id), plan: await planOf(p),
     like: questions[0] ? closeRefs(p.id, questions[0].text, 1)[0] ?? null : null,
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map((x) => ({ ...parsePost(x), claims: Q.postClaims(p, x) })),
@@ -614,8 +614,9 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       if (w && !castOfBrand(p)) { const k = worldsForScreen(p).find((x) => x.id === w.id)?.kinds.find((x) => x.kind === w.kind); if (!k) throw new Bad("That style was not found."); if (k.by) throw new Bad(`${k.by} already uses this one. Choose another, so every brand stays unique.`); saveWorld(id, w); }
       if (b.face && !castOfBrand(p)) saveFace(id, b.face); patch("profiles", id, { draw: b.draw }); return json(res, { ok: true });
     }
+    if (action === "hideworld") { await plain(() => hideWorld(id, str(b.id, 20), !!b.back)); return json(res, { ok: true }); }
     if (action === "world") {
-      const w = { id: str(b.id, 20), kind: Math.round(Number(b.kind)) }; if (!Object.hasOwn(WORLDS, w.id) || ![0, 1, 2].includes(w.kind) || !worldReady(w)) throw new Bad("That world was not found.");
+      const w = { id: str(b.id, 20), kind: Math.round(Number(b.kind)) }; if (!Object.hasOwn(WORLDS, w.id) || ![0, 1, 2].includes(w.kind) || !worldReady(w) || hiddenOf(id).includes(w.id)) throw new Bad("That world was not found.");
       const by = worldsForScreen(p).find((x) => x.id === w.id)?.kinds.find((x) => x.kind === w.kind)?.by; if (by) throw new Bad(`${by} already uses this one. Choose another, so every brand stays unique.`);
       L.job(`cast:${id}`, "Making your characters in the new world", () => moveTo(p, brandOf(p), w)); return json(res, { ok: true });
     }
