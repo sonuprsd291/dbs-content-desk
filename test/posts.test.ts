@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -19,7 +19,7 @@ test("only what can be drawn is kept", () => {
 test("a post keeps to one element style on every slide, with several elements", () => {
   const slides = ["Your phone is quiet", "Call them", "It costs money", "Ask us"], mixed = P.fixPieces([{ style: "check", rows: [{ text: "x" }, { text: "y" }] }, { style: "people", who: "brand" }, { style: "cut", art: "money", arts: ["clock", "phone", "star", "nonsense"] }, { style: "words" }], slides);
   assert.equal(P.lookOf(mixed), ""); for (const [k, l] of Object.entries(P.LOOKS)) { const x = P.inLook(mixed, slides, k); assert.ok(x.every((y) => l.of.includes(y.style)), k); assert.equal(x.length, 4); }
-  assert.deepEqual(mixed[2].arts, ["clock", "phone"]); assert.equal(P.inLook(mixed, slides, "cards")[0].style, "check"); assert.equal(P.inLook(mixed, slides, "cut")[1].art, "ring"); assert.throws(() => P.inLook(mixed, slides, "people", false));
+  assert.deepEqual(mixed[2].arts, ["clock", "phone"]); assert.equal(P.inLook(mixed, slides, "cards")[0].style, "check"); for (const k of Object.keys(P.LOOKS)) assert.ok(P.POSTERS[P.inLook(mixed, slides, k)[0].style].rows || k === "chat", `the list is not lost in ${k}`); assert.equal(P.inLook(mixed, slides, "cut")[1].art, "ring"); assert.throws(() => P.inLook(mixed, slides, "people", false));
   for (let n = 0; n < 6; n++) assert.notEqual(P.lookOf(P.plainPieces(slides, n, true)), "", "also without Claude"); const said = P.posterText("carousel", ["Chat"], true, "", "cut"); assert.match(said, /The person chose cut/); assert.doesNotMatch(said, /- people/); assert.match(P.posterText("carousel", ["Chat"], true), /Two looks are never mixed/);
 });
 test("two brands do not get the same design, and words are safe in the page", () => {
@@ -33,7 +33,9 @@ test("a photo is chosen only when it fits", () => {
 test("a carousel goes through its steps, with a photo and a clip from the folder", async () => {
   execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc=s=600x800:d=1", "-frames:v", "1", path.join(pics, "Parts on table.jpg")]); execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc=s=720x1280:d=2:r=25", "-pix_fmt", "yuv420p", path.join(pics, "Workshop.mp4")]);
   const pid = insert("profiles", { name: "Test shop", token: "a".repeat(32), folder: pics, color: "#0B7A75", kind: "shop", language: "english", goal: "leads", weekly: 3 }), id = insert("posts", { profile_id: pid, type: "carousel", topic: "Which parts do you need?", title: "x", status: "plan", render: "none" });
-  await C.writePost(id); let x = one("SELECT * FROM posts WHERE id=?", id)!; assert.deepEqual([x.status, x.step, x.render], ["check", "words", "none"]); assert.equal(JSON.parse(x.photos)[0], "Parts on table.jpg"); assert.throws(() => C.toStep(x, "design"), /ADD/);
+  await C.writePost(id); let x = one("SELECT * FROM posts WHERE id=?", id)!; assert.deepEqual([x.status, x.step, x.render], ["check", "words", "none"]); assert.deepEqual(JSON.parse(x.photos), {}, "one photo does not mix into a drawn post"); assert.ok(x.look && x.look !== "photo");
+  const mine = JSON.parse(x.slides) as string[]; mine.forEach((s, i) => copyFileSync(path.join(pics, "Parts on table.jpg"), path.join(pics, `${s.replace(/[^a-z ]/gi, " ").trim()} ${i}.jpg`))); const two = insert("posts", { profile_id: pid, type: "carousel", topic: "Which parts do you need?", title: "x", status: "plan", render: "none" }); await C.writePost(two); const y2 = one("SELECT * FROM posts WHERE id=?", two)!; assert.equal(y2.look, "photo", "fitting photos make a photo post by themselves"); assert.ok(Object.keys(JSON.parse(y2.photos)).length * 2 >= mine.length); assert.ok(JSON.parse(y2.design).every((d: any) => P.LOOKS.photo.of.includes(d.style)));
+  assert.throws(() => C.toStep(x, "design"), /ADD/);
   const port = 4600 + Math.floor(Math.random() * 90) * 2, u = `http://localhost:${port}`, srv = spawn(process.execPath, ["src/server.ts"], { stdio: "ignore", env: { ...process.env, HOME: data, CONTENT_HUB_KEYS: path.join(data, "keys"), CONTENT_DESK_FOLDER: path.join(data, "work"), PORT: String(port), SHARE_PORT: String(port + 1) } });
   const post = (b: any) => fetch(`${u}/api/posts/${id}`, { method: "POST", headers: { "content-type": "application/json", origin: u }, body: JSON.stringify(b) }), now = () => one("SELECT * FROM posts WHERE id=?", id)!, made = async () => { for (let i = 0; i < 160 && now().render !== "ready"; i++) { assert.notEqual(now().render, "failed", now().error); await new Promise((r) => setTimeout(r, 150)); } assert.equal(now().render, "ready"); return JSON.parse(now().files) as string[]; };
   try {

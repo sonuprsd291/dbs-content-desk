@@ -14,7 +14,7 @@ const nice = (k) => k[0].toUpperCase() + k.slice(1);
 /** One element style for the whole post, shown as pictures. `pick` gets its key; "" lets the app choose. */
 export function lookTiles(c, on, pick, free = false, busy = false) {
   const tile = (k, name, line) => h("button", { type: "button", className: "world", disabled: busy, ariaPressed: String(on === k), onclick: (e) => { for (const x of e.currentTarget.parentNode.children) x.setAttribute("aria-pressed", String(x === e.currentTarget)); pick(k); } }, k ? h("img", { src: `/elements/${k}.jpg`, alt: "", loading: "lazy" }) : h("span", { className: "bychance", ariaHidden: "true" }, "?"), h("b", null, name), h("span", { className: "soft small" }, line));
-  return h("div", { className: "worlds looktiles" }, free ? tile("", "The app chooses", "To fit the topic") : null, c.s.postLooks.map((x) => tile(x.k, x.name, x.line)));
+  return h("div", { className: "worlds looktiles" }, free ? tile("", "The app chooses", "Your photos first, if they fit") : null, c.s.postLooks.map((x) => tile(x.k, x.name, x.line)));
 }
 /** What can be changed on one slide without leaving the style of the post. */
 function elements(c, p, i, busy, send) {
@@ -22,7 +22,7 @@ function elements(c, p, i, busy, send) {
   const box = (label, on, list, put) => h("label", { className: "field" }, h("span", null, label), h("select", { disabled: busy, onchange: (e) => send({ at: i, ...put(e.target.value) })() }, list.map(([v, t]) => h("option", { value: v, selected: v === on }, t))));
   const kinds = L ? L.of.filter((k) => d.rows.length >= (c.s.posters.find((x) => x.k === k)?.rows ?? 0)) : [], out = [];
   if (kinds.length > 1) out.push(box("Shown as", d.style, kinds.map((k) => [k, c.s.posters.find((x) => x.k === k).name]), (style) => ({ style })));
-  if (d.style === "people") out.push(box("Who", d.who, [["customer", "The customer"], ["brand", "The owner"], ["both", "Both together"]], (who) => ({ who })), box("Mood", d.face, [["calm", "Calm"], ["happy", "Happy"], ["worried", "Worried"], ["shocked", "Shocked"]], (face) => ({ face })));
+  if (["people", "says"].includes(d.style)) out.push(box("Who", d.who, [["customer", "The customer"], ["brand", "The owner"], ...(d.style === "people" ? [["both", "Both together"]] : [])], (who) => ({ who })), box("Mood", d.face, [["calm", "Calm"], ["happy", "Happy"], ["worried", "Worried"], ["shocked", "Shocked"]], (face) => ({ face })));
   if (["cut", "icons", "note"].includes(d.style)) { const have = [d.art, ...d.arts], names = c.s.things.map((x) => [x, nice(x)]).sort((a, b) => a[1].localeCompare(b[1])); if (d.art === "leak") names.unshift(["leak", "Leaking bucket"]);
     const at = (j) => box(j ? `Element ${j + 1}` : "Main element", have[j] ?? "", j ? [["", "None"], ...names] : names, (v) => { const a = [...have]; a[j] = v; return { arts: a.filter(Boolean) }; }); out.push(at(0)); if (d.art !== "leak") { out.push(at(1)); if (have[1]) out.push(at(2)); } }
   return out.length ? h("div", { className: "elements" }, out) : null;
