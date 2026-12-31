@@ -23,7 +23,8 @@ export async function readiness(p: any): Promise<{ ready: boolean; steps: Step[]
   const photos = f.items.filter((x) => x.type === "photo").length, clips = f.items.length - photos;
   const steps: Step[] = [
     { key: "look", ok: !!(p.logo || p.nologo) && !!p.look, need: p.logo || p.nologo ? "Choose a design style" : "Add the logo" },
-    { key: "folder", ok: f.items.length > 0, need: !p.folder ? "Choose your photo folder" : f.error || "Put your own photos or clips in this folder" },
+    // An empty folder is fine: a post is then drawn in the design of the brand, and the photos are used once they are there.
+    { key: "folder", ok: !!p.folder && !f.error, need: f.error || "Choose your photo folder" },
     { key: "refs", ok: refs >= 3, need: !p.refs_folder ? "Choose the folder of Reels you like" : `Save ${3 - refs} more ${refs === 2 ? "Reel" : "Reels"} in it` },
     { key: "audience", ok: p.audience.length > 8 && p.pains.length > 8, need: p.audience.length > 8 ? "Write what worries them" : "Write who they are" },
     { key: "niche", ok: p.niche.length > 8 && asks >= 3, need: p.niche.length > 8 ? `Add ${3 - asks} more customer ${asks === 2 ? "question" : "questions"}` : "Write what you do" },
