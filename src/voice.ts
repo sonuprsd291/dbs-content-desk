@@ -1,4 +1,5 @@
 // AI voiceover. The person picks a service; each has its own key and voices. Only the words to speak are sent.
+import { goOn, signalNow } from "./stop.ts";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { BLANK } from "./cut.ts";
 import { homedir } from "node:os";
@@ -28,10 +29,10 @@ const keyOf = (id: string) => keys()[SERVICES[id]?.env]?.trim() ?? "";
 async function send(id: string, key: string, url: string, body?: unknown): Promise<Reply> {
   const x = SERVICES[id];
   try {
-    const r = await fetch((TEST ? `${TEST}/${id}` : x.url) + url, { method: body ? "POST" : "GET", headers: { ...x.head(key), "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(180_000) });
+    const r = await fetch((TEST ? `${TEST}/${id}` : x.url) + url, { method: body ? "POST" : "GET", headers: { ...x.head(key), "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.any([AbortSignal.timeout(180_000), signalNow()].filter((x): x is AbortSignal => !!x)) });
     const bytes = Buffer.from(await r.arrayBuffer()); let json: any = {}; try { json = JSON.parse(bytes.toString("utf8")); } catch { /* sound, not text */ }
     return { status: r.status, ok: r.ok, json, bytes };
-  } catch { throw new Error(`Could not reach ${x.name}. Check the internet and try again.`); }
+  } catch { goOn(); throw new Error(`Could not reach ${x.name}. Check the internet and try again.`); }
 }
 /** Plain words for what went wrong. */
 function fail(id: string, r: Reply): Error {

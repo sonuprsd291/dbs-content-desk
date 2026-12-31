@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { ROOT } from "./db.ts";
+import { goOn, signalNow } from "./stop.ts";
 import { BROWSER } from "./toolpath.ts";
 import { mapTime, toSegments, total, type Line, type Word } from "./cut.ts";
 import { bright, endCard, keyWord, type Brand } from "./design.ts";
@@ -16,9 +17,11 @@ const FONT = path.join(ROOT, "public", "fonts", "PlusJakartaSans.ttf");
 const W = 1080, H = 1920;
 
 export async function sh(cmd: string, args: string[], timeout = 15 * 60_000) {
+  goOn();
   try {
-    return (await exec(cmd, args, { maxBuffer: 64e6, timeout })).stdout;
+    return (await exec(cmd, args, { maxBuffer: 64e6, timeout, signal: signalNow() })).stdout;
   } catch (e: any) {
+    goOn();
     throw new Error(String(e.stderr || e.message).trim().split("\n").slice(-3).join(" ").slice(0, 400));
   }
 }

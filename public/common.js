@@ -79,7 +79,7 @@ setInterval(() => { for (const e of document.querySelectorAll(".since")) e.textC
 /** Shows work that is still running, or why it stopped. */
 export function working(c, key) {
   const j = c.s.jobs[key]; if (!j) return null;
-  return j.busy ? h("div", { className: "field" }, h("p", { className: "busy" }, h("span", { role: "status" }, j.label), since(j.at)), h("p", { className: "soft small" }, "You can leave this page. It carries on.")) : h("div", { className: "row" }, h("p", { className: "err grow", role: "alert" }, j.error), h("button", { className: "btn link", onclick: act(async () => { await call(`/api/jobs/${encodeURIComponent(key)}/clear`, {}); await c.refresh(true); }) }, "OK"));
+  return j.busy ? h("div", { className: "field" }, h("p", { className: "busy" }, h("span", { role: "status" }, j.label), since(j.at)), h("div", { className: "row" }, h("p", { className: "soft small grow" }, j.stop ? "You can leave this page. It carries on." : j.label === "Stopping" ? "This takes a moment." : "You can leave this page. It carries on."), j.stop ? h("button", { className: "btn", onclick: act(async () => { await call(`/api/jobs/${encodeURIComponent(key)}/stop`, {}); await c.refresh(true); }) }, "Stop") : null)) : h("div", { className: "row" }, h("p", { className: "err grow", role: "alert" }, j.error), h("button", { className: "btn link", onclick: act(async () => { await call(`/api/jobs/${encodeURIComponent(key)}/clear`, {}); await c.refresh(true); }) }, "OK"));
 }
 export const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 

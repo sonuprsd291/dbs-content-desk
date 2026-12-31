@@ -100,7 +100,7 @@ export function looksDue(pid: number, ad: boolean): boolean {
   const now = teachers(pid, ad), read = new Set<number>(was ? JSON.parse(was) : []); return was ? now.filter((r) => !read.has(r.id)).length >= NEXT : now.length >= FIRST;
 }
 /** The previews show the brand. When its colours, letters or logo change, or the app draws looks in a new way, they are made again. */
-const DRAWN = 4;
+const DRAWN = 5;
 const faceOf = (p: any) => JSON.stringify([DRAWN, p.color, p.dark, p.accent, p.logo, p.logo_dark, p.font]);
 export const drawnNow = (p: any) => setSetting(`looks_face:${p.id}`, faceOf(p));
 export const oldPreviews = (p: any) => setting(`looks_face:${p.id}`) !== faceOf(p) && looksOf(p.id).some((x) => existsSync(lookFile(x.id, "mp4")));

@@ -1,3 +1,4 @@
+import { goOn, signalNow } from "./stop.ts";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -49,14 +50,14 @@ export type Pic = { name: string; data: string };
 export async function ask<S extends z.ZodType>(purpose: string, profileId: number | null, system: string, user: string, schema: S, pics: Pic[] = []): Promise<z.infer<S>> {
   const m = modelFor(purpose), format = betaZodOutputFormat(schema);
   // Not `parse`: it throws on an answer that was cut off, before its cost is written down.
-  const r = await claude().beta.messages.create({
+  goOn(); const r = await claude().beta.messages.create({
     model: m.id,
     max_tokens: 20000,
     ...(m.line === "haiku" ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }), // Haiku has no second model to fall back to
     system,
     messages: [{ role: "user", content: [...pics.flatMap((x) => [{ type: "text" as const, text: x.name }, { type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data: x.data } }]), { type: "text" as const, text: user }] }],
     output_config: { effort: "medium", format },
-  });
+  }, { signal: signalNow() });
   used({ profile_id: profileId, purpose, model: r.model, input: r.usage.input_tokens, output: r.usage.output_tokens, usd: costOf(models().find((x) => x.id === r.model) ?? m, r.usage.input_tokens, r.usage.output_tokens) });
   if (r.stop_reason === "max_tokens") throw new Error("Claude's answer was too long and was cut off. Try again.");
   let out: z.infer<S> | null = null; try { if (r.stop_reason === "end_turn") out = format.parse(r.content.map((b) => (b.type === "text" ? b.text : "")).join("")) as z.infer<S>; } catch { /* said below */ }
@@ -69,7 +70,7 @@ export async function research(purpose: string, system: string, user: string, o:
   const m = modelFor(purpose), messages: any[] = [{ role: "user", content: user }], pages = new Set<string>(); let text = "";
   const tools: any[] = o.page ? [{ type: "web_fetch_20250910", name: "web_fetch", max_uses: 2, max_content_tokens: 25000, allowed_domains: [new URL(o.page).hostname] }] : [{ type: "web_search_20260318", name: "web_search", max_uses: o.searches ?? 5, allowed_domains: o.sites }];
   for (let turn = 0; turn < 4; turn++) {
-    const r = await claude({ timeout: 9 * 60_000 }).beta.messages.create({ model: m.id, max_tokens: 8000, system, messages, tools, output_config: { effort: "low" }, ...(m.line === "haiku" ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }) });
+    const r = await claude({ timeout: 9 * 60_000 }).beta.messages.create({ model: m.id, max_tokens: 8000, system, messages, tools, output_config: { effort: "low" }, ...(m.line === "haiku" ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }) }, { signal: signalNow() });
     const u: any = r.usage, cost = models().find((x) => x.id === r.model) ?? m, read = u.cache_read_input_tokens ?? 0, kept = u.cache_creation_input_tokens ?? 0;
     used({ profile_id: null, purpose, model: r.model, input: u.input_tokens + read + kept, output: u.output_tokens, usd: costOf(cost, u.input_tokens + read * 0.1 + kept * 1.25, u.output_tokens) + (u.server_tool_use?.web_search_requests ?? 0) * 0.01 }); // a search costs a cent
     for (const b of r.content as any[]) {
@@ -98,12 +99,13 @@ Offers: ${p.offers || "not given"}
 How they speak: ${p.voice || "not given; copy the way they speak in the recording"}
 Never say: ${p.avoid || "nothing listed"}
 Goal: ${GOAL[p.goal]}
-The one ask to use: ${p.cta || "not given; write one that fits the goal"}
+What the ask should get people to do: ${p.cta ? `${p.cta} (this is the action, never the words: each piece asks for it in a line of its own)` : "not given; choose what fits the goal"}
 Brand rules: ${p.rules || "not given"}
 </profile>${p.guide_text ? `\n<brand_guide>\n${p.guide_text.slice(0, 6000)}\n</brand_guide>` : ""}${p.playbook ? `\n<playbook learned_from="references and own results">\n${p.playbook}\n</playbook>` : ""}`;
 export const liked = (refs: any[]) => refs.length ? `\n<references>\n${refs.map((r) => `- ${r.title}${r.hook ? ` (opening: ${r.hook})` : ""}: ${r.learn}`).join("\n")}\n</references>` : "";
 
-export const HONEST = `Never generic. Every title, slide and question must name something that belongs to this niche and this audience: their product, their situation, their worry, their words. Test each line: if any other business could post it unchanged, rewrite it.
+export const HONEST = `The ask is written for this one piece and could not end any other. It grows out of what the piece just showed: it names the same problem, thing or next small step in the words the piece used, and it leads to the action in the profile. If the piece was about a missing website, the ask is about their website, not about "a free consultation". One action only, short enough to say in one breath, at most 9 words where it stands on a screen. Never copy the saved ask word for word, never use one you see in earlier pieces. Never promise something in it, such as a free check, a guide, a price or a reply time, that is not in the offers or the saved ask.
+Never generic. Every title, slide and question must name something that belongs to this niche and this audience: their product, their situation, their worry, their words. Test each line: if any other business could post it unchanged, rewrite it.
 The references are posts this person likes. Learn how they open and how they are built. Never copy their sentences or claims.
 Use only facts that are in the recording or the profile. Never make up a number, price, result, name or quote. If a post needs a fact that is missing, write [ADD: what is needed]. Use it only for a missing fact inside words that are spoken, shown or in the caption, never for photos, clips or screen recordings: those are described without a bracket.
 Write the way this person talks. Short, everyday words. No hype, no emoji lists, no em dashes.`;

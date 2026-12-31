@@ -71,6 +71,14 @@ export type Skin = {
   strike?: (b: Brand) => string;
   /** The logo is small at the top of every scene. */
   topLogo?: boolean;
+  /** Strong words are light and slanted beside bold ones. */
+  slant?: boolean;
+  /** Captions follow the voice word by word. */
+  caption?: "spoken" | "pill";
+  /** Shows how far the story is. */
+  guide?: "line" | "steps";
+  /** Messages, lists and searches happen on a screen. */
+  screen?: "phone" | "window";
   photo?: { cut: boolean; /** Large, on the bottom edge of the picture. */ stand?: boolean; css: string; behind: (id: string, f: Floor, b: Brand, js: string[], len: number) => string };
   caps: (l: Look, b: Brand) => string;
   capIn: (sel: string, t: number) => string[];

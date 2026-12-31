@@ -1,4 +1,5 @@
 // Films the people scenes of a video with the brand's own 3D characters. Blender does the drawing on this computer, for free.
+import { Stopped, goOn, signalNow } from "./stop.ts";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -108,14 +109,14 @@ let line: Promise<unknown> = Promise.resolve();
 /** One job at a time in Blender, with a few helpers side by side, behind everything else the computer does. */
 function blender(jobs: any[], onDone: (n: number, i: number) => void, size?: [number, number]): Promise<void> {
   const go = async () => {
-    const list = path.join(PICS, `list-${Date.now()}.json`); await mkdir(PICS, { recursive: true });
+    goOn(); const list = path.join(PICS, `list-${Date.now()}.json`); await mkdir(PICS, { recursive: true });
     // The longest first, always to the helper with the least to do.
     const load = Array(Math.min(PARTS, jobs.length)).fill(0); for (const j of [...jobs].sort((a, q) => (q.n ?? 60) - (a.n ?? 60))) { const k = load.indexOf(Math.min(...load)); j.part = k; load[k] += (j.n ?? 60) + 8; }
     await writeFile(list, JSON.stringify({ jobs, ...(size ? { w: size[0], h: size[1] } : {}) })); let done = 0;
     try { await Promise.all(load.map((_, k) => new Promise<void>((ok, bad) => {
       const c = spawn("nice", ["-n", "8", BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "-P", path.join(CODE, "film.py"), "--", list, `${k}/${load.length}`], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } }); let tail = "", broken = false, rest = ""; // Blender only prints an error inside a picture and goes on, so it is caught here
       const read = (d: Buffer) => { const t = String(d); broken ||= t.includes("Traceback"); const whole = (rest + t).split("\n"); rest = whole.pop()!; for (const x of whole) { const m = /^DONE (\d+)/.exec(x); if (m) onDone(++done, Number(m[1])); } tail = (tail + t).slice(-6000); }; c.stdout.on("data", read); c.stderr.on("data", read);
-      const stop = setTimeout(() => c.kill(), 90 * 60_000); c.on("error", bad); c.on("close", (code) => { clearTimeout(stop); code === 0 && !broken ? ok() : bad(new Error(whyFailed(tail))); });
+      const stop = setTimeout(() => c.kill(), 90 * 60_000), off = signalNow(), end = () => { c.kill(); bad(new Stopped()); }; off?.addEventListener("abort", end, { once: true }); c.on("error", bad); c.on("close", (code) => { clearTimeout(stop); off?.removeEventListener("abort", end); code === 0 && !broken ? ok() : bad(new Error(whyFailed(tail))); });
     }))); } catch (e) { for (const j of jobs) if (j.still) await rm(j.out, { force: true }); throw e; } // a broken picture is not kept for next time
     finally { await rm(list, { force: true }); }
   };

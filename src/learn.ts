@@ -5,6 +5,7 @@ import { mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { DATA, all, db, insert, making, one, patch, run } from "./db.ts";
+import { canStop, goOn, over, stopWork } from "./stop.ts";
 import { ff, kit, kitReady, locales, sh, transcribe } from "./media.ts";
 import { measure, type Facts } from "./measure.ts";
 import { aiOn, explain } from "./ai.ts";
@@ -57,18 +58,20 @@ upgradeLearn();
 for (const r of all("SELECT id, video FROM refs WHERE video LIKE '%/refs/%'")) { const f = path.join(REFS, `${r.id}.mp4`); if (r.video !== f && path.basename(r.video) === `${r.id}.mp4` && !existsSync(r.video) && existsSync(f)) patch("refs", r.id, { video: f }); }
 
 // ---------- longer work runs in the background; the screen shows it ----------
-type Job = { label: string; error: string; busy: boolean; at: number };
+type Job = { label: string; error: string; busy: boolean; at: number; stop?: boolean };
 const jobs = new Map<string, Job>();
 export const jobsOf = () => Object.fromEntries(jobs);
 export const busy = (key: string) => !!jobs.get(key)?.busy;
-export function job(key: string, label: string, fn: () => Promise<unknown>) {
+/** stop: false is for work that must not end halfway, like sending something out or moving files. */
+export function job(key: string, label: string, fn: () => Promise<unknown>, stop = true) {
   if (busy(key)) return;
-  const j: Job = { label, error: "", busy: true, at: Date.now() };
+  const j: Job = { label, error: "", busy: true, at: Date.now(), stop }, c = stop ? canStop(key) : null;
   jobs.set(key, j);
-  void making.run(key, fn).then(() => jobs.delete(key), (e) => { j.busy = false; j.error = explain(e); console.error(key, j.error); });
+  void making.run(key, fn).finally(() => { if (c) over(key, c); }).then(() => jobs.delete(key), (e) => { if (c?.signal.aborted) { jobs.delete(key); return; } j.busy = false; j.error = explain(e); console.error(key, j.error); });
 }
 /** Longer work says which part it is on. */
-export const step = (key: string) => (text: string) => { const j = jobs.get(key); if (j) j.label = text; };
+export const step = (key: string) => (text: string) => { goOn(); const j = jobs.get(key); if (j) j.label = text; };
+export const stopJob = (key: string) => { const j = jobs.get(key); if (!j?.busy || !j.stop) return false; j.stop = false; j.label = "Stopping"; return stopWork(key); };
 export const clearJob = (key: string) => { if (!busy(key)) jobs.delete(key); };
 
 // ---------- references ----------

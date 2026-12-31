@@ -93,3 +93,14 @@ test("words that say no themselves never get a line through them", async () => {
   const draw = (text: string, said: string) => studioScene(l, b, S.floors(b).light, "s1", { from: "1-0", to: "1-0", kind: "phrase", title: "", rows: [{ line: "1-0", text, value: "", mark: "bad", icon: "none" }], art: "", turn: false, full: true } as any, [{ id: "1-0", text: said, key: "", zoom: "none", s: 0, e: 3, words: said.split(" ").map((_, i) => i * 0.2) }] as any, { x: 80, y: 270, w: 920, h: 1130 }, 0, 3).html;
   assert.doesNotMatch(draw("No access", "and it says he has no access."), /s1-w0-b/); assert.match(draw("More clicks", "You do not need more clicks."), /s1-w0-b/);
 });
+test("a look saved before the captions, the line and the screens stays as it was", () => {
+  const { caption, guide, screen, ...old } = M.startRecipe(3) as any, r: any = M.fixRecipe(old); for (const k of ["caption", "guide", "screen"] as const) assert.equal(r[k], Object.keys(M.CHOICES[k])[0]);
+});
+test("captions follow the voice, a line runs through the video, and chats stand on a phone that names nobody", () => {
+  const l: any = { ...startLook(1), make: "cards", motion: { ...M.startRecipe(1), caption: "spoken", guide: "steps", screen: "phone" } }, b = brand(COLOURS[0]), made: any = V.pages(video, b, V.layout(video), "assets/logo.svg", l, {});
+  const files = Object.entries(made.files) as [string, string][]; assert.ok(files.some(([f]) => /guide/.test(f))); const chat = files.map(([, h]) => h).find((h) => /Messages<\/b>/.test(h)); if (video.scenes.some((x: any) => x.kind === "chat")) assert.ok(chat);
+});
+test("the closing card says the ask of its own script, and the saved one only without it", () => {
+  const p: any = { cta: "Send us a message", goal: "leads", language: "English" };
+  assert.equal(V.endOf(p, { script: "HOOK\nWho owns your page?\n\nCTA\nCheck who owns your page today", topic: "x" } as any), "Check who owns your page today"); assert.equal(V.endOf(p, { script: "HOOK\nWho?", topic: "x" } as any), "Send us a message");
+});

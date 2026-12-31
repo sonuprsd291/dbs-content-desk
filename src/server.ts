@@ -308,7 +308,7 @@ function schedule(table: "posts" | "reels", row: any, b: any) {
   const report = table === "reels" ? V.videoOf(row)?.report : reportOf(row); if (report?.problems.some((x) => !report.kept?.includes(x.code))) throw new Bad("The check found something in this video. Fix it, or choose Keep anyway, then send it.");
   if (BLANK.test(table === "posts" ? [row.title, row.caption, row.slides, row.design, row.body].join(" ") : C.captionOf(row.script))) throw new Bad("Fill in the part marked [ADD] first.");
   proven(table, row); if (L.busy(key)) throw new Bad("Wait until it is finished.");
-  L.job(key, "Sending it to Marketing Hub", async () => { await C.sendOn(table, row.id, date, time, L.step(key)); patch(table, row.id, table === "reels" ? { date, at_time: time, stage: "scheduled" } : { due: date, at_time: time }); });
+  L.job(key, "Sending it to Marketing Hub", async () => { await C.sendOn(table, row.id, date, time, L.step(key)); patch(table, row.id, table === "reels" ? { date, at_time: time, stage: "scheduled" } : { due: date, at_time: time }); }, false);
 }
 async function editReel(r: any, action: string, b: any) {
   const id = r.id, asAd = await adAction("reels", r, action, b); if (asAd) return asAd;
@@ -391,7 +391,7 @@ async function editShoot(r: any, b: any) {
   if (!x.ready) throw new Bad(`Put your clips in ${F.BINS.raw} first.`);
   L.job(key, "Taking in what you shot", async () => {
     try { await S.takeIn(id, L.step(key)); if (R.STAGES.indexOf(r.stage) < 3) patch("reels", id, { stage: "shot" }); await V.makeShot(id, S.extraOf(id), L.step(key)); } finally { R.settle(id); }
-  }); return { ok: true };
+  }, false); return { ok: true };
 }
 const lookIn = (pid: number, id: any) => { const x = K.looksOf(pid).find((y) => y.id === Number(id)); if (!x) throw new Bad("That look is not there any more.", 404); return x; };
 /** The motion graphics looks of a business. Claude is asked once for new looks, the previews are made on this Mac. */
@@ -716,6 +716,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   }
   if (what === "lessons" && action === "remove") { run("DELETE FROM lessons WHERE id=?", need("lessons", id).id); return json(res, { ok: true }); }
   if (what === "hooks" && action === "remove") { run("DELETE FROM hooks WHERE id=?", need("hooks", id).id); return json(res, { ok: true }); }
+  if (what === "jobs" && action === "stop") { if (!L.stopJob(decodeURIComponent(idText))) throw new Bad("This is already finished, or it cannot be stopped halfway."); return json(res, { ok: true }); }
   if (what === "jobs" && action === "clear") { L.clearJob(decodeURIComponent(idText)); return json(res, { ok: true }); }
   if (what === "reels") return json(res, await editReel(need("reels", id), action, b));
   if (what === "questions" && action === "skip") {
@@ -791,7 +792,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (idText === "backup") {
       if (b.off) await chooseBackup("");
       else if (!b.now) { let dir = str(b.path, 1000); if (!dir) try { dir = (await media.sh("osascript", ["-e", 'tell application "System Events" to activate', "-e", 'tell application "System Events" to return POSIX path of (choose folder with prompt "Choose the folder for your backup")'], 5 * 60_000)).trim(); } catch (e) { if (/-128/.test(String(e))) return json(res, { cancelled: true }); throw new Bad("The folder window could not open."); } await plain(() => chooseBackup(dir)); }
-      if (!b.off) { L.clearJob("backup"); L.job("backup", "Making the backup", () => backUp()); } return json(res, { ok: true });
+      if (!b.off) { L.clearJob("backup"); L.job("backup", "Making the backup", () => backUp(), false); } return json(res, { ok: true });
     }
     if (idText === "share") { setSetting("share", b.on ? "on" : "off"); await toggleShare(); return json(res, { ok: true }); }
   }
@@ -889,7 +890,7 @@ setTimeout(look, 3000).unref();
 setInterval(look, 3600_000).unref();
 const pick = () => void L.pickUp().catch((e) => console.error("references", e)).then(() => void L.keepNumbers().catch((e) => console.error("numbers", e))).then(() => L.keepLearning()).then(() => keepLooking()).then(() => F.fileFinished()).catch((e) => console.error("Finished work", e));
 // Once a day, when nothing is being made, everything is copied to the folder the person chose.
-const copyAll = () => { const b = backupState(); if (b.folder && due(b.last, new Date()) && !working()) L.job("backup", "Making the backup", () => backUp()); };
+const copyAll = () => { const b = backupState(); if (b.folder && due(b.last, new Date()) && !working()) L.job("backup", "Making the backup", () => backUp(), false); };
 setTimeout(copyAll, 60_000).unref();
 setInterval(copyAll, 15 * 60_000).unref();
 // The rules every client shares: when a month has passed, the app reads what is new.
