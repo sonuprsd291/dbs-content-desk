@@ -21,7 +21,8 @@ import * as L from "./learn.ts";
 import { PARTS as LOOK, colours, ideaOf, partsOf } from "./look.ts";
 import * as R from "./reels.ts";
 import { AD_GATES, AD_TYPES, GOALS as AD_GOALS, adOf, cleanAd, hasBlank } from "./ads.ts";
-import { NO, POSTERS, fixPieces, pieceWords, piecesOf } from "./posters.ts";
+import { ICON_NAMES } from "./icons.ts";
+import { LOOKS, NO, POSTERS, fixPieces, pieceWords, piecesOf } from "./posters.ts";
 import * as C from "./content.ts";
 import * as A from "./archive.ts";
 import * as F from "./folders.ts";
@@ -138,7 +139,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
     hub: { on: H.hubOn(), linked: !!p.hub_id, look: H.lookOnly(), ...H.hubCalendar(p) }, weeks, themes: goodThemes(p.id), reels: await Promise.all(R.reelCards(p.id).map(async (x) => ({ ...x, found: lies(await found(x)) }))), skills: L.skillsOf(p.id), jobs: L.jobsOf(), backup: backupState(), results: L.results(p.id),
-    reel: reel ? { ...R.reelFull(reel), ...(reel.ad ? { gates: AD_GATES } : {}), found: await found(reel), style: V.styleFor(reel) } : null, styles: styleList(), ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), adBook: L.playbookOf(p.id, true), core: Core.coreState(), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), posters: Object.entries(POSTERS).filter(([k]) => k !== "people" || C.canDrawPeople(p)).map(([k, x]) => ({ k, name: x.name, rows: x.rows, own: !!x.own })), ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(), goals: AD_GOALS,
+    reel: reel ? { ...R.reelFull(reel), ...(reel.ad ? { gates: AD_GATES } : {}), found: await found(reel), style: V.styleFor(reel) } : null, styles: styleList(), ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), adBook: L.playbookOf(p.id, true), core: Core.coreState(), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), posters: Object.entries(POSTERS).filter(([k]) => k !== "people" || C.canDrawPeople(p)).map(([k, x]) => ({ k, name: x.name, rows: x.rows, own: !!x.own, texts: !!x.rows || !!x.texts })), postLooks: Object.entries(LOOKS).filter(([k]) => k !== "people" || C.canDrawPeople(p)).map(([k, x]) => ({ k, name: x.name, line: x.line, of: x.of })), things: ICON_NAMES, ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(), goals: AD_GOALS,
   };
 }
 /** What lies in the folder of a video the person shoots. */
@@ -195,7 +196,7 @@ function editPost(post: any, b: any) {
       redraw ||= o.photos !== post.photos;
     }
   }
-  if (b.style !== undefined) { const at = Number.isInteger(b.at) ? b.at : null; try { o.design = JSON.stringify(C.styled(post, p, at, String(b.style))); } catch (e) { throw new Bad((e as Error).message); } redraw ||= o.design !== post.design; }
+  if (Number.isInteger(b.at) && (b.style !== undefined || b.arts !== undefined || b.who !== undefined || b.face !== undefined)) { try { o.design = JSON.stringify(C.setPiece(post, p, b.at, b)); } catch (e) { throw new Bad((e as Error).message); } redraw ||= o.design !== post.design; }
   // One slide gets a photo or a clip from the folder, or loses it.
   if (b.photo !== undefined && Number.isInteger(b.at)) { const x = { ...JSON.parse(post.photos) }; if (b.photo) x[b.at] = str(b.photo, 500); else delete x[b.at]; o.photos = JSON.stringify(x); redraw ||= o.photos !== post.photos; }
   const changed = redraw || (o.caption !== undefined && o.caption !== post.caption) || (o.body !== undefined && o.body !== post.body);
@@ -600,7 +601,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       try { return json(res, { items: await C.planMix(p, types, n, str(b.focus, 300)) }); } catch (e) { throw new Bad(explain(e)); }
     }
     if (action === "items") {
-      const list = (Array.isArray(b.list) ? b.list : []).slice(0, 31).map((x: any) => ({ type: str(x.type, 20), topic: str(x.topic, 300), date: DATE.test(x.date ?? "") ? x.date : "", skill_id: Number(x.skill_id) || null, ref_id: Number(x.ref_id) || null, way: x.type === "reel" ? wayOf(x) : undefined, ad: x.ad ? newAd(x.ad) : null }));
+      const list = (Array.isArray(b.list) ? b.list : []).slice(0, 31).map((x: any) => ({ type: str(x.type, 20), topic: str(x.topic, 300), date: DATE.test(x.date ?? "") ? x.date : "", skill_id: Number(x.skill_id) || null, ref_id: Number(x.ref_id) || null, way: x.type === "reel" ? wayOf(x) : undefined, ad: x.ad ? newAd(x.ad) : null, look: str(x.look, 20) }));
       if (!list.length || list.some((x: any) => !x.topic)) throw new Bad("Write the topic first.");
       if (list.some((x: any) => x.type !== "reel" && !Object.hasOwn(C.TYPES, x.type))) throw new Bad("Unknown kind."); if (list.some((x: any) => x.ad && !AD_TYPES.includes(x.type))) throw new Bad("An ad is a Reel, a picture or a carousel.");
       lastWay(p, list); return json(res, { items: C.addItems(p, list) });
@@ -696,6 +697,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       await mustBeReady(post.profile_id, !C.TYPES[post.type].drawn);
       if (L.busy(`post:${id}`)) throw new Bad("It is already being written.");
       if (aiOn()) L.job(`post:${id}`, how ? "Changing the post" : "Writing the post", () => C.writePost(id, how)); else await plain(() => C.writePost(id, how));
+    } else if (action === "look") {
+      const look = str(b.look, 20); if (!C.TYPES[post.type]?.drawn || post.answer_id || !["plan", "check"].includes(post.status)) throw new Bad("This post has no style to choose.");
+      if (post.status === "plan") { if (look && !Object.hasOwn(LOOKS, look)) throw new Bad("Choose a style."); patch("posts", id, { look }); return json(res, { ok: true }); }
+      if (L.busy(`post:${id}`)) throw new Bad("It is already being changed."); if (!Object.hasOwn(LOOKS, look) || (look === "people" && !C.canDrawPeople(one("SELECT * FROM profiles WHERE id=?", post.profile_id)))) throw new Bad("Choose another style.");
+      L.job(`post:${id}`, `Changing it to ${LOOKS[look].name.toLowerCase()}`, () => C.changeLook(id, look));
     } else if (action === "hub") {
       if (post.ad) throw new Bad("An ad is not posted. It runs in Meta Ads Manager."); if (post.status !== "kept") throw new Bad("Keep the post first."); if (post.type === "video") throw new Bad("Marketing Hub posts to Facebook and Instagram. Upload long videos to YouTube yourself.");
       if (post.render !== "ready") throw new Bad("Wait until it is made.");
@@ -768,6 +774,7 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
     if (["/app.js", "/core.js", "/ads.js", "/brand.js", "/plan.js", "/calendar.js", "/checks.js", "/desk.js", "/archive.js", "/learn.js", "/looks.js", "/posts.js", "/reels.js", "/start.js", "/styles.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
     const lf = /^\/lookfilm\/(\d{1,9})\.(mp4|jpg)$/.exec(url.pathname); if (lf) { need("looks", Number(lf[1])); return await sendFile(req, res, K.lookFile(Number(lf[1]), lf[2] as "mp4" | "jpg")); }
     if (/^\/styles\/[a-z]+\.(mp4|jpg)$/.test(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname)); // the small films of the editing styles
+    if (/^\/elements\/[a-z]+\.jpg$/.test(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname)); // one picture for each element style
     if (/^\/worlds\/[a-z]+\d\.jpg$/.test(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname)); // the pictures of the worlds
     if (url.pathname.startsWith("/cut/")) {
       const [, , rid, k] = url.pathname.split("/"), r = need("reels", Number(rid)); if (!["video", "cover", "voice"].includes(k)) throw new Bad("Not found.", 404);

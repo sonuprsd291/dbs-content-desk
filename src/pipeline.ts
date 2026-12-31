@@ -194,11 +194,11 @@ async function renderPost(post: any) {
     } else {
       const slides: string[] = JSON.parse(post.slides);
       const can = hasPeople(p, !!BLENDER), saved = piecesOf(post), pieces = saved.length ? fixPieces(saved, slides, can) : plainPieces(slides, post.id, can), cast = castOfBrand(p), b = brandOf(p);
-      const photos: Record<number, string> = {}, clips: Record<number, string> = {}, people: Record<number, string> = {};
+      const photos: Record<number, string> = {}, clips: Record<number, string> = {}, people: Record<number, string> = {}, pals: Record<number, string> = {};
       for (const [i, rel] of Object.entries(JSON.parse(post.photos))) { const f = +i < slides.length ? await folderFile(p, String(rel)) : null; if (f) (f.type === "clip" ? clips : photos)[+i] = f.full; }
-      for (const [i, x] of pieces.entries()) if (x.style === "people" && !photos[i] && !clips[i]) { const m = playerFor(cast, x.who), t = thingFor(slides[i]); if (m) people[i] = await bodyFor(m, x.face, t === "form" ? "report" : ["ring", "chat", "web", "search"].includes(t) ? "phone" : "", cast!, b); }
+      for (const [i, x] of pieces.entries()) if (x.style === "people" && !photos[i] && !clips[i]) { const two = x.who === "both", m = playerFor(cast, two ? "customer" : x.who), t = thingFor(slides[i]); if (m) people[i] = await bodyFor(m, x.face, t === "form" ? "report" : ["ring", "chat", "web", "search"].includes(t) ? "phone" : "", cast!, b); const o = two ? playerFor(cast, "brand") : null; if (o && o !== m) pals[i] = await bodyFor(o, x.face === "happy" ? "happy" : "calm", "", cast!, b); }
       files = slides.map((_, i) => `${base}-${String(i + 1).padStart(2, "0")}.${clips[i] ? "mp4" : "png"}`); if (!saved.length) patch("posts", post.id, { design: JSON.stringify(pieces) });
-      await drawPosters({ b, pid: p.id, slides, pieces, label: post.day_name || (LABEL[post.theme] ?? ""), photos, clips, people, tall: post.type === "story", seed: post.id }, files.map(file));
+      await drawPosters({ b, pid: p.id, slides, pieces, label: post.day_name || (LABEL[post.theme] ?? ""), photos, clips, people, pals, tall: post.type === "story", seed: post.id }, files.map(file));
       await zip("/usr/bin/zip", ["-jq", file(base + ".zip"), ...files.map(file)]);
       files.push(base + ".zip", ...Object.keys(clips).map((i) => files[+i].replace(/mp4$/, "jpg")));
     }

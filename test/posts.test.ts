@@ -16,9 +16,11 @@ test("only what can be drawn is kept", () => {
   assert.equal(P.fixPieces([{ style: "people" }], ["a"], false)[0].style, "words", "no person without a cast");
   const two = P.fixPieces([{ style: "compare", rows: [{ text: "x" }, { text: "y" }, { text: "z" }] }], ["a"])[0].rows; assert.deepEqual(two.map((r) => r.mark), ["bad", "good"]);
 });
-test("a style that needs its own words is not forced on a slide", () => {
-  const now = P.fixPieces([{ style: "check", rows: [{ text: "x" }, { text: "y" }] }, { style: "words" }], ["a", "Call them"]);
-  assert.deepEqual(P.restyle(now, ["a", "Call them"], "steps").map((x) => x.style), ["steps", "words"]); assert.deepEqual(P.restyle(now, ["a", "Call them"], "cut").map((x) => x.art), ["bulb", "ring"]);
+test("a post keeps to one element style on every slide, with several elements", () => {
+  const slides = ["Your phone is quiet", "Call them", "It costs money", "Ask us"], mixed = P.fixPieces([{ style: "check", rows: [{ text: "x" }, { text: "y" }] }, { style: "people", who: "brand" }, { style: "cut", art: "money", arts: ["clock", "phone", "star", "nonsense"] }, { style: "words" }], slides);
+  assert.equal(P.lookOf(mixed), ""); for (const [k, l] of Object.entries(P.LOOKS)) { const x = P.inLook(mixed, slides, k); assert.ok(x.every((y) => l.of.includes(y.style)), k); assert.equal(x.length, 4); }
+  assert.deepEqual(mixed[2].arts, ["clock", "phone"]); assert.equal(P.inLook(mixed, slides, "cards")[0].style, "check"); assert.equal(P.inLook(mixed, slides, "cut")[1].art, "ring"); assert.throws(() => P.inLook(mixed, slides, "people", false));
+  for (let n = 0; n < 6; n++) assert.notEqual(P.lookOf(P.plainPieces(slides, n, true)), "", "also without Claude"); const said = P.posterText("carousel", ["Chat"], true, "", "cut"); assert.match(said, /The person chose cut/); assert.doesNotMatch(said, /- people/); assert.match(P.posterText("carousel", ["Chat"], true), /Two looks are never mixed/);
 });
 test("two brands do not get the same design, and words are safe in the page", () => {
   assert.notEqual(page(), page({ pid: 2 })); assert.ok(!page({ slides: ["<script>x</script>"] }).includes("<script>x")); assert.ok(page().includes("A &#60;b"));
@@ -40,7 +42,10 @@ test("a carousel goes through its steps, with a photo and a clip from the folder
     assert.equal((await post({ step: "design" })).status, 200); let f = await made(); assert.equal(f.filter((y) => y.endsWith(".png")).length, 3);
     assert.equal(readFileSync(path.join(MEDIA, f[0])).readUInt32BE(20), 1350);
     await post({ at: 1, photo: "Workshop.mp4" }); f = await made(); assert.ok(f[1].endsWith(".mp4") && existsSync(path.join(MEDIA, f[1].replace(/mp4$/, "jpg"))));
-    await post({ at: 2, style: "words" }); await made(); assert.equal(JSON.parse(now().design)[2].style, "words"); assert.equal((await post({ at: 0, style: "zzz" })).status, 400);
+    const go = (look: string) => fetch(`${u}/api/posts/${id}/look`, { method: "POST", headers: { "content-type": "application/json", origin: u }, body: JSON.stringify({ look }) }), until = async (look: string) => { for (let i = 0; i < 60 && now().look !== look; i++) await new Promise((r) => setTimeout(r, 100)); await made(); return JSON.parse(now().design); };
+    assert.equal((await go("cut")).status, 200); assert.ok((await until("cut")).every((y: any) => y.style === "cut")); assert.equal((await go("zzz")).status, 400);
+    assert.equal((await post({ at: 2, arts: ["phone", "clock", "money"] })).status, 200); await made(); assert.deepEqual([JSON.parse(now().design)[2].art, JSON.parse(now().design)[2].arts], ["phone", ["clock", "money"]]); assert.equal((await post({ at: 2, style: "chat" })).status, 400, "another style does not slip into one slide");
+    await go("words"); await until("words"); await go("cut"); assert.deepEqual((await until("cut"))[2].arts, ["clock", "money"], "a style that was there comes back as it was"); assert.equal((await post({ at: 0, style: "zzz" })).status, 400);
     await post({ step: "" }); assert.equal(now().step, ""); assert.equal((await post({ status: "kept" })).status, 200); assert.equal((await post({ step: "words" })).status, 400, "a kept post has no way back to the words");
   } finally { srv.kill(); }
   patch("posts", id, { status: "dropped" });

@@ -61,9 +61,9 @@ export function coreText(kinds: string | string[], ad = false, topic = ""): stri
   return `<core_rules>\nThese count for every client. Instructions and corrections from the person come first. The playbook and the brand decide the look, the voice and the subject. The number of words and slides here stays.\n${Object.entries(KINDS).flatMap(([k, name]) => { const of = list.filter((x) => x.kind === k); return of.length ? [`${name}:\n${of.map((x) => `- ${x.text}`).join("\n")}`] : []; }).join("\n")}\n</core_rules>`;
 }
 /** A carousel stays light also when the answer was not: at most two slides keep small texts and two others a supporting line. */
-export function light<T extends { style: string; sub?: string; rows?: unknown[] }>(design: T[]): T[] {
+export function light<T extends { style: string; sub?: string; rows?: unknown[] }>(design: T[], most = 2): T[] {
   let rows = 0, subs = 0;
-  return design.map((x) => { const o = { ...x }; if (o.rows?.length && ++rows > 2) o.rows = []; if (o.sub && (o.rows?.length || ++subs > 2)) o.sub = ""; return o; });
+  return design.map((x) => { const o = { ...x }; if (o.rows?.length && ++rows > most) o.rows = []; if (o.sub && (o.rows?.length || ++subs > 2)) o.sub = ""; return o; });
 }
 
 // ---------- the person teaches ----------

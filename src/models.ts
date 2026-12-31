@@ -11,7 +11,7 @@ const BASE: Model[] = [
 const LINES = ["opus", "sonnet", "haiku"]; // the lines this app was tested with
 export const START = "claude-opus-5-6";
 export const JOBS: Record<string, string> = { write: "Writing scripts and posts", plan: "Changing scripts and planning shots", check: "Scoring scripts", video: "Editing videos", learn: "Studying references", small: "Small jobs" };
-const JOB: Record<string, string> = { revise: "plan", shots: "plan", check: "check", video: "video", study: "learn", looks: "learn", playbook: "learn", grow: "learn", craft: "check", cast: "plan", voicetext: "small", voicecheck: "small", core: "plan", coretidy: "plan" };
+const JOB: Record<string, string> = { revise: "plan", shots: "plan", check: "check", video: "video", study: "learn", looks: "learn", playbook: "learn", grow: "learn", craft: "check", cast: "plan", voicetext: "small", voicecheck: "small", core: "plan", coretidy: "plan", arrange: "plan" };
 export const jobOf = (purpose: string) => JOB[purpose] ?? "write";
 
 type Saved = { at: string; models: Model[] };

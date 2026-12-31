@@ -1,3 +1,4 @@
+import { drawnTypes, lookTiles } from "./posts.js";
 import { act, call, h, tabline, toast, working, plain } from "./common.js";
 import { aboutAd, named, purpose } from "./ads.js";
 import { planView } from "./plan.js";
@@ -103,7 +104,8 @@ export function newItem(c, date = "", from = {}) {
   // A script that is written already goes in here, for a Reel and for an ad. It becomes the Reel at once, on its date.
   let draw = c.s.draw; const drawn = drawField("itemdraw", draw, (k) => { draw = k; }), { mine, own } = ownBox(() => fit()), has = () => type === "reel" && own.open;
   const main = h("button", { className: "btn main", onclick: (e) => (has() ? take : save(true))(e) }), later = h("button", { className: "btn", onclick: (e) => save(false)(e) }, "Only plan it");
-  const fit = () => { how.hidden = own.hidden = type !== "reel"; drawn.hidden = !has() || way !== "voice"; later.hidden = has(); main.textContent = has() ? "Use my script" : c.s.ai ? "Write it" : "Start it"; topic.placeholder = has() ? "Empty: the first line of your script" : "One situation or one question your customer has"; about.textContent = has() ? "A name for it, if you like" : goal.ad() ? "Which problem does it start with?" : "What is it about?"; };
+  let look = ""; const looks = h("details", null, h("summary", null, "Element style"), h("p", { className: "soft small" }, "One style for the whole post. Leave it to the app, or choose."), lookTiles(c, "", (k) => { look = k; }, true));
+  const fit = () => { looks.hidden = !drawnTypes.includes(type); how.hidden = own.hidden = type !== "reel"; drawn.hidden = !has() || way !== "voice"; later.hidden = has(); main.textContent = has() ? "Use my script" : c.s.ai ? "Write it" : "Start it"; topic.placeholder = has() ? "Empty: the first line of your script" : "One situation or one question your customer has"; about.textContent = has() ? "A name for it, if you like" : goal.ad() ? "Which problem does it start with?" : "What is it about?"; };
   const take = act(async () => { if (!mine.value.trim()) return mine.focus(); const { ids } = await call(`/api/profiles/${c.s.profile.id}/reels`, { ...from, topic: topic.value, date: d.value, way, draw, ad: goal.ad(), script: mine.value }); if (d.value) month = d.value.slice(0, 7); c.dlg().close(); await c.go(`reels/${ids[0]}`, "script"); });
   const save = (write) => act(async () => {
     if (!topic.value.trim()) return topic.focus();
@@ -111,13 +113,13 @@ export function newItem(c, date = "", from = {}) {
     if (type === "reel" && ad && write) { const { ids } = await call(`/api/profiles/${c.s.profile.id}/reels`, { ...from, topic: topic.value, date: d.value, way, ad, write }); if (d.value) month = d.value.slice(0, 7); c.dlg().close(); return c.go(`open/r${ids[0]}`); }
     if (type === "reel" && write) { c.dlg().close(); return newReel(c, { ...from, topic: topic.value, date: d.value, way }); }
     if (type === "reel") { await call(`/api/profiles/${c.s.profile.id}/reels`, { ...from, topic: topic.value, date: d.value, way, ad }); if (d.value) month = d.value.slice(0, 7); c.dlg().close(); await c.refresh(true); return toast(d.value ? "Added to your calendar." : "Saved in Write. It has no date yet."); }
-    const { items: [x] } = await call(`/api/profiles/${c.s.profile.id}/items`, { list: [{ type, topic: topic.value, date: d.value, ad }] });
+    const { items: [x] } = await call(`/api/profiles/${c.s.profile.id}/items`, { list: [{ type, topic: topic.value, date: d.value, ad, look }] });
     if (d.value) month = d.value.slice(0, 7);
     try { if (write) await call(`/api/posts/${x.id}/write`, {}); } finally { c.dlg().close(); if (write) await c.go(`open/p${x.id}`); else await c.refresh(true); }
     if (!write) toast("Added to your calendar.");
   });
   c.openDialog(h("h2", null, "New content"), h("fieldset", { className: "field" }, h("legend", null, "What is it for?"), goal.pick), h("fieldset", { className: "field" }, h("legend", null, "What kind?"), h("div", { className: "kinds" }, kinds.map((x) => x[1]))), how, own, drawn,
-    h("label", { className: "field" }, about, topic), goal.more, h("label", { className: "field" }, dated, d),
+    h("label", { className: "field" }, about, topic), looks, goal.more, h("label", { className: "field" }, dated, d),
     h("div", { className: "row" }, main, later));
   fit();
 }

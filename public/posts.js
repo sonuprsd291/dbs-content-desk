@@ -9,7 +9,24 @@ const wordOf = (p) => (p.type === "story" ? "Frame" : "Slide"), nameAt = (p, i) 
 /** All pictures and clips of a post, in order. */
 export const slideFiles = (p) => p.files.filter((f) => /\.(png|mp4)$/.test(f));
 export const slidePic = (f, alt, base = "/media/", play = false) => (f.endsWith(".mp4") ? h("video", { src: base + f, poster: base + f.replace(/mp4$/, "jpg"), controls: !play, autoplay: play, muted: true, loop: true, playsInline: true, preload: play ? "auto" : "none", ariaLabel: alt }) : h("img", { src: base + f, alt }));
-const needs = (c, k) => c.s.posters.find((x) => x.k === k)?.rows ?? 0;
+const needs = (c, k) => !!c.s.posters.find((x) => x.k === k)?.texts;
+const nice = (k) => k[0].toUpperCase() + k.slice(1);
+/** One element style for the whole post, shown as pictures. `pick` gets its key; "" lets the app choose. */
+export function lookTiles(c, on, pick, free = false, busy = false) {
+  const tile = (k, name, line) => h("button", { type: "button", className: "world", disabled: busy, ariaPressed: String(on === k), onclick: (e) => { for (const x of e.currentTarget.parentNode.children) x.setAttribute("aria-pressed", String(x === e.currentTarget)); pick(k); } }, k ? h("img", { src: `/elements/${k}.jpg`, alt: "", loading: "lazy" }) : h("span", { className: "bychance", ariaHidden: "true" }, "?"), h("b", null, name), h("span", { className: "soft small" }, line));
+  return h("div", { className: "worlds looktiles" }, free ? tile("", "The app chooses", "To fit the topic") : null, c.s.postLooks.map((x) => tile(x.k, x.name, x.line)));
+}
+/** What can be changed on one slide without leaving the style of the post. */
+function elements(c, p, i, busy, send) {
+  const d = p.design[i], L = c.s.postLooks.find((x) => x.k === p.look); if (!d || p.photos[i]) return null;
+  const box = (label, on, list, put) => h("label", { className: "field" }, h("span", null, label), h("select", { disabled: busy, onchange: (e) => send({ at: i, ...put(e.target.value) })() }, list.map(([v, t]) => h("option", { value: v, selected: v === on }, t))));
+  const kinds = L ? L.of.filter((k) => d.rows.length >= (c.s.posters.find((x) => x.k === k)?.rows ?? 0)) : [], out = [];
+  if (kinds.length > 1) out.push(box("Shown as", d.style, kinds.map((k) => [k, c.s.posters.find((x) => x.k === k).name]), (style) => ({ style })));
+  if (d.style === "people") out.push(box("Who", d.who, [["customer", "The customer"], ["brand", "The owner"], ["both", "Both together"]], (who) => ({ who })), box("Mood", d.face, [["calm", "Calm"], ["happy", "Happy"], ["worried", "Worried"], ["shocked", "Shocked"]], (face) => ({ face })));
+  if (["cut", "icons", "note"].includes(d.style)) { const have = [d.art, ...d.arts], names = c.s.things.map((x) => [x, nice(x)]).sort((a, b) => a[1].localeCompare(b[1])); if (d.art === "leak") names.unshift(["leak", "Leaking bucket"]);
+    const at = (j) => box(j ? `Element ${j + 1}` : "Main element", have[j] ?? "", j ? [["", "None"], ...names] : names, (v) => { const a = [...have]; a[j] = v; return { arts: a.filter(Boolean) }; }); out.push(at(0)); if (d.art !== "leak") { out.push(at(1)); if (have[1]) out.push(at(2)); } }
+  return out.length ? h("div", { className: "elements" }, out) : null;
+}
 /** Moves a post to one of its steps. */
 export const toStep = (c, p, step) => act(async () => { await call(`/api/posts/${p.id}`, { step }); await c.refresh(true); scrollTo(0, 0); });
 
@@ -37,18 +54,19 @@ export function designStep(c, p) {
   if (p.render === "failed") return [h("section", { className: "card" }, h("p", { className: "err" }, `This could not be drawn. ${p.error}`), h("div", { className: "row" }, h("button", { className: "btn main", onclick: act(async () => { await call(`/api/posts/${p.id}/render`, {}); await c.refresh(true); }) }, "Try again")))];
   const files = slideFiles(p), busy = p.render !== "ready", send = (b) => act(async () => { await call(`/api/posts/${p.id}`, b); await c.refresh(true); });
   const pick = (i, type) => act(async () => { const f = await pickFile(c, type); if (f) { await call(`/api/posts/${p.id}`, { at: i, photo: f }); await c.refresh(true); } });
-  const styles = (i) => c.s.posters.filter((x) => (p.photos[i] ? x.own : !x.own && (p.design[i]?.rows.length ?? 0) >= x.rows)), clip = (i) => /\.(mp4|mov|m4v)$/i.test(p.photos[i] ?? "");
+  const clip = (i) => /\.(mp4|mov|m4v)$/i.test(p.photos[i] ?? "");
   const one = (t, i) => {
-    const d = p.design[i], photo = p.photos[i], list = styles(i), now = photo && !["photo", "print"].includes(d?.style) ? "" : d?.style;
+    const d = p.design[i], photo = p.photos[i];
     return h("article", { className: "card shape" + (p.type === "story" ? " tall" : "") }, files[i] ? h("div", { className: busy ? "view wait" : "view" }, slidePic(files[i], `${nameAt(p, i)}: ${t}`, "/media/", !calm())) : h("div", { className: "view wait" }),
       h("div", { className: "field" }, p.type === "picture" ? null : h("b", null, nameAt(p, i)),
-        clip(i) ? null : h("label", { className: "field" }, h("span", null, "Style"), h("select", { disabled: busy, onchange: (e) => e.target.value && send({ at: i, style: e.target.value })() }, now ? null : h("option", { value: "", selected: true }, "By the app"), list.map((x) => h("option", { value: x.k, selected: x.k === now }, x.name)))),
+        photo && !clip(i) ? h("label", { className: "field" }, h("span", null, "Shown as"), h("select", { disabled: busy, onchange: (e) => send({ at: i, style: e.target.value })() }, [["photo", "Full photo"], ["print", "Photo on paper"]].map(([k, t]) => h("option", { value: k, selected: d?.style === k }, t)))) : elements(c, p, i, busy, send),
         photo ? h("div", { className: "row off" }, h("img", { className: "pic", src: thumbUrl(c.s.profile.id, photo), alt: "" }), h("span", { className: "soft small grow" }, clip(i) ? "Your clip, without its sound" : "Your photo")) : null,
         h("div", { className: "row" }, h("button", { className: "btn", disabled: busy, onclick: pick(i, "photo") }, photo ? "Other photo" : "Use my photo"), p.type === "picture" ? null : h("button", { className: "btn", disabled: busy, onclick: pick(i, "clip") }, photo ? "Other clip" : "Use my clip"), photo ? h("button", { className: "btn link", disabled: busy, onclick: send({ at: i, photo: "" }) }, "Remove") : null)));
   };
-  const same = c.s.posters.filter((x) => !x.own && !x.rows);
-  return [h("section", { className: "card" }, busy ? h("p", { className: "busy", role: "status" }, files.length ? "Drawing it again" : "Drawing it in your brand's design") : h("p", { className: "soft" }, Object.keys(p.photos).length ? "Your own photos are used where they fit. Change any style or photo below." : c.s.profile.folder ? "No photo in your folder fits these words, so it is drawn. You can add one yourself." : "It is drawn in your brand's design. Add your photo folder on the Brand page to use your own pictures."),
-      p.slides.length > 1 ? h("label", { className: "field" }, h("span", null, "One style for all"), h("select", { disabled: busy, onchange: (e) => e.target.value && send({ style: e.target.value })() }, h("option", { value: "" }, "Mixed, chosen to fit the words"), same.map((x) => h("option", { value: x.k }, x.name)))) : null,
+  const now = c.s.postLooks.find((x) => x.k === p.look), noPhoto = p.look === "photo" && Object.keys(p.photos).length < p.slides.length;
+  const change = (k) => act(async () => { if (k === p.look) return; if (k === "photo" && !c.s.profile.folder) { toast("Add your photo folder on the Brand page first."); return c.refresh(true); } await call(`/api/posts/${p.id}/look`, { look: k }); await c.refresh(true); })();
+  return [h("section", { className: "card" }, busy ? h("p", { className: "busy", role: "status" }, files.length ? "Drawing it again" : "Drawing it in your brand's design") : h("p", { className: "soft" }, noPhoto ? "Your folder has no fitting photo for some slides, so they show only words. Add one below." : now ? `${p.type === "picture" ? "It is" : "Every " + wordOf(p).toLowerCase() + " is"} made in one style: ${now.name}.` : "This one mixes several styles. Choose one below to make it calmer."),
       h("div", { className: "row" }, h("button", { className: "btn main grow", disabled: busy, onclick: toStep(c, p, "") }, "Looks good"), h("button", { className: "btn", onclick: toStep(c, p, "words") }, "Change the words"))),
-    h("div", { className: "shapes" }, p.slides.map(one)), askBox(c, p, "Example: make slide 2 a checklist")];
+    p.answer_id ? null : h("section", { className: "card" }, h("h2", null, "Element style"), h("p", { className: "soft" }, `One style for the whole ${p.type === "picture" ? "picture" : p.type}. Your words stay the same.`), lookTiles(c, p.look, change, false, busy), c.s.ai ? h("p", { className: "soft small" }, "Claude chooses fitting elements the first time, for a few cents. Going back to a style you had is free.") : null),
+    h("div", { className: "shapes" }, p.slides.map(one)), askBox(c, p, "Example: show a clock and money on slide 2")];
 }
