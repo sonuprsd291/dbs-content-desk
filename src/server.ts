@@ -20,6 +20,7 @@ import * as L from "./learn.ts";
 import { PARTS as LOOK, colours, ideaOf, partsOf } from "./look.ts";
 import * as R from "./reels.ts";
 import { AD_GATES, AD_TYPES, GOALS as AD_GOALS, adOf, cleanAd, hasBlank } from "./ads.ts";
+import { NO, POSTERS, fixPieces, pieceWords, piecesOf } from "./posters.ts";
 import * as C from "./content.ts";
 import * as A from "./archive.ts";
 import * as F from "./folders.ts";
@@ -111,7 +112,7 @@ async function upload(req: IncomingMessage, url: URL, profileId: number) {
   return { id };
 }
 
-const parsePost = (p: any) => ({ ...p, ad: adOf(p), sent: H.sentOf(p.hub_sent), lines: JSON.parse(p.lines), slides: JSON.parse(p.slides), files: JSON.parse(p.files), photos: JSON.parse(p.photos), warn: p.warn ? p.warn.split("\n") : [] });
+const parsePost = (p: any) => ({ ...p, ad: adOf(p), sent: H.sentOf(p.hub_sent), lines: JSON.parse(p.lines), slides: JSON.parse(p.slides), files: JSON.parse(p.files), photos: JSON.parse(p.photos), design: piecesOf(p), warn: p.warn ? p.warn.split("\n") : [] });
 const localDay = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const monday = (d: Date) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 
@@ -133,7 +134,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
     answers: all("SELECT a.id, a.kind, a.note, a.status, a.step, a.error, q.title FROM answers a LEFT JOIN questions q ON q.id=a.question_id WHERE a.profile_id=? AND a.status!='done' AND a.status!='removed' ORDER BY a.id", p.id),
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map(parsePost),
     hub: { on: H.hubOn(), linked: !!p.hub_id, look: H.lookOnly(), ...H.hubCalendar(p) }, weeks, themes: goodThemes(p.id), reels: await Promise.all(R.reelCards(p.id).map(async (x) => ({ ...x, found: lies(await found(x)) }))), skills: L.skillsOf(p.id), jobs: L.jobsOf(), results: L.results(p.id),
-    reel: reel ? { ...R.reelFull(reel), ...(reel.ad ? { gates: AD_GATES } : {}), found: await found(reel), style: V.styleFor(reel) } : null, styles: styleList(), ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), adBook: L.playbookOf(p.id, true), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(), goals: AD_GOALS,
+    reel: reel ? { ...R.reelFull(reel), ...(reel.ad ? { gates: AD_GATES } : {}), found: await found(reel), style: V.styleFor(reel) } : null, styles: styleList(), ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), adBook: L.playbookOf(p.id, true), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), posters: Object.entries(POSTERS).filter(([k]) => k !== "people" || C.canDrawPeople(p)).map(([k, x]) => ({ k, name: x.name, rows: x.rows, own: !!x.own })), ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(), goals: AD_GOALS,
   };
 }
 /** What lies in the folder of a video the person shoots. */
@@ -156,6 +157,7 @@ function editPost(post: any, b: any) {
   const o: Record<string, any> = {};
   const p = one("SELECT * FROM profiles WHERE id=?", post.profile_id);
   let redraw = false;
+  if (b.step !== undefined) { try { return C.toStep(post, String(b.step)); } catch (e) { throw new Bad((e as Error).message); } }
   if (b.title !== undefined) { o.title = str(b.title, 120); redraw ||= o.title !== post.title && post.type === "reel"; }
   if (b.caption !== undefined) o.caption = str(b.caption, C.TYPES[post.type]?.drawn === false ? 5000 : 2200);
   if (b.body !== undefined) o.body = str(b.body, 20000);
@@ -177,6 +179,11 @@ function editPost(post: any, b: any) {
     const s = b.slides.map((x: unknown) => str(x, 400)).filter(Boolean).slice(0, 10);
     if (s.length < (C.TYPES[post.type]?.min ?? 2)) throw new Bad(post.type === "carousel" ? "A carousel needs at least 2 slides." : "Write the words first.");
     o.slides = JSON.stringify(s); redraw ||= o.slides !== post.slides;
+    if (C.TYPES[post.type]?.drawn) {
+      // The design follows its slide too. The small texts of a slide can be changed with it.
+      const was = C.designOf(post, p), sent = Array.isArray(b.design) ? b.design : was, keep = b.slides.map((x: unknown, i: number) => [str(x, 400), i] as const).filter(([t]: readonly [string, number]) => t).slice(0, 10);
+      const next = fixPieces(keep.map(([, i]: readonly [string, number]) => ({ ...(was[i] ?? NO), ...(sent[i] ? { sub: sent[i].sub, rows: sent[i].rows } : {}) })), s, C.canDrawPeople(p)); o.design = JSON.stringify(next); redraw ||= o.design !== (post.design || JSON.stringify(was));
+    }
     if (b.photos && typeof b.photos === "object") {
       // Photos follow their slide when an empty slide is removed.
       const keep = b.slides.map((x: unknown, i: number) => ({ t: str(x, 400), f: b.photos[i] })).filter((x: any) => x.t).slice(0, 10);
@@ -184,24 +191,27 @@ function editPost(post: any, b: any) {
       redraw ||= o.photos !== post.photos;
     }
   }
+  if (b.style !== undefined) { const at = Number.isInteger(b.at) ? b.at : null; try { o.design = JSON.stringify(C.styled(post, p, at, String(b.style))); } catch (e) { throw new Bad((e as Error).message); } redraw ||= o.design !== post.design; }
+  // One slide gets a photo or a clip from the folder, or loses it.
+  if (b.photo !== undefined && Number.isInteger(b.at)) { const x = { ...JSON.parse(post.photos) }; if (b.photo) x[b.at] = str(b.photo, 500); else delete x[b.at]; o.photos = JSON.stringify(x); redraw ||= o.photos !== post.photos; }
   const changed = redraw || (o.caption !== undefined && o.caption !== post.caption) || (o.body !== undefined && o.body !== post.body);
   if (changed) {
     const a = post.answer_id ? one("SELECT * FROM answers WHERE id=?", post.answer_id) : null;
     const m = { ...post, ...o };
-    const rest = [...JSON.parse(m.slides), C.spoken(m.body)]; o.warn = (post.ad ? C.adWarn(p, adOf(post), m.title, m.caption, rest) : warnings(p, a, m.title, m.caption, rest)).join("\n");
+    const rest = [...JSON.parse(m.slides), ...pieceWords(piecesOf(m)), C.spoken(m.body)]; o.warn = (post.ad ? C.adWarn(p, adOf(post), m.title, m.caption, rest) : warnings(p, a, m.title, m.caption, rest)).join("\n");
     o.client_state = ""; o.client_note = ""; // the client approved the old version, not this one
   }
-  if (redraw) { o.render = "queued"; o.rev = post.rev + 1; }
+  if (redraw) { o.render = post.step === "words" ? "none" : "queued"; o.rev = post.rev + 1; }
   if (b.status !== undefined) {
     if (!["check", "kept", "posted"].includes(b.status)) throw new Bad("Unknown status.");
-    if (["kept", "posted"].includes(b.status) && (hasBlank(adOf(post)) || BLANK.test([o.title ?? post.title, o.caption ?? post.caption, o.slides ?? post.slides, o.body ?? post.body].join(" ")))) throw new Bad("Fill in the part marked [ADD] first.");
+    if (["kept", "posted"].includes(b.status) && (hasBlank(adOf(post)) || BLANK.test([o.title ?? post.title, o.caption ?? post.caption, o.slides ?? post.slides, o.design ?? post.design, o.body ?? post.body].join(" ")))) throw new Bad("Fill in the part marked [ADD] first.");
     o.status = b.status;
     if (b.status === "posted") o.posted_at = post.posted_at || localDay(new Date());
     else o.posted_at = null;
   }
   for (const k of ["views", "saves", "leads"]) if (b[k] !== undefined) o[k] = count(b[k]);
   patch("posts", post.id, o);
-  if (redraw) void work();
+  if (redraw && o.render === "queued") void work();
 }
 
 const fileOf = (posts: any[], name: string) => posts.find((x) => (JSON.parse(x.files) as string[]).includes(name));
@@ -723,7 +733,7 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
     if (url.pathname === "/look/gsap.js") return await sendFile(req, res, V.previewFile("gsap.js"));
     const lk = /^\/look\/(\d+)\/(font|[0-3])$/.exec(url.pathname);
     if (lk) { const p = need("profiles", Number(lk[1])); if (lk[2] === "font") return await sendFile(req, res, V.previewFile("font", p)); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); return void res.end(V.preview(p, Number(lk[2]))); }
-    if (["/app.js", "/ads.js", "/brand.js", "/plan.js", "/calendar.js", "/desk.js", "/archive.js", "/learn.js", "/looks.js", "/reels.js", "/start.js", "/styles.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
+    if (["/app.js", "/ads.js", "/brand.js", "/plan.js", "/calendar.js", "/desk.js", "/archive.js", "/learn.js", "/looks.js", "/posts.js", "/reels.js", "/start.js", "/styles.js"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
     const lf = /^\/lookfilm\/(\d{1,9})\.(mp4|jpg)$/.exec(url.pathname); if (lf) { need("looks", Number(lf[1])); return await sendFile(req, res, K.lookFile(Number(lf[1]), lf[2] as "mp4" | "jpg")); }
     if (/^\/styles\/[a-z]+\.(mp4|jpg)$/.test(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname)); // the small films of the editing styles
     if (/^\/worlds\/[a-z]+\d\.jpg$/.test(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname)); // the pictures of the worlds

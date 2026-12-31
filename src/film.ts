@@ -134,6 +134,11 @@ export async function faceFor(m: Member, face: Face, prop: string, c: Cast, b: B
   const j = { still: 1, fit: "face", ...setOf(c, b), accent: b.main, wall: "", w: 900, h: 1000, people: [{ look: lookFor(m), face_: face, prop }] }, f = path.join(CLIPS, `${createHash("sha1").update(version(c.world, c.kind) + JSON.stringify(j)).digest("hex").slice(0, 20)}.png`);
   if (!existsSync(f)) { await mkdir(CLIPS, { recursive: true }); await blender([{ ...j, out: f }], () => {}); } return f;
 }
+/** A whole person, cut out, for a post. */
+export async function bodyFor(m: Member, face: string, prop: string, c: Cast, b: Brand): Promise<string> {
+  const j = { still: 1, fit: "whole", ...setOf(c, b), accent: b.main, wall: "", w: 1000, h: 1250, people: [{ look: lookFor(m), face_: face, prop }] }, f = path.join(CLIPS, `${createHash("sha1").update(version(c.world, c.kind) + JSON.stringify(j)).digest("hex").slice(0, 20)}.png`);
+  if (!existsSync(f)) { await mkdir(CLIPS, { recursive: true }); await blender([{ ...j, out: f }], () => {}); } return f;
+}
 /** Makes the cast of a brand and a picture of each one for the Brand page. */
 export async function makeCast(p: any, b: Brand, wish = "", given?: Cast) {
   if (!BLENDER) throw new Error("The 3D characters need Blender, a free program from blender.org. Install it and open the app again.");

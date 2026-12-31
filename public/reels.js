@@ -175,7 +175,7 @@ export const fillBlanks = (text, answers) => String(text ?? "").replace(GAP, (t,
 /** Takes the optional lines out that nobody filled in. */
 export const dropOptional = (text, list) => { const keys = new Set(list.filter((x) => x.maybe).flatMap((x) => x.pieces.filter((p) => p.key).map((p) => p.key))); return String(text ?? "").split("\n").filter((x) => !(/^\W*optional\b/i.test(x) && x.match(GAP))).join("\n").replace(GAP, (t, n) => (keys.has(gapKey(n)) ? "not given" : t)); };
 const typed = (id) => { try { return JSON.parse(localStorage[`blanks-${id}`] ?? "{}"); } catch { return {}; } };
-function blankForm(c, r, gaps) {
+export function blankForm(c, r, gaps, save) {
   const mine = typed(r.id), keep = () => { localStorage[`blanks-${r.id}`] = JSON.stringify(mine); }, must = gaps.filter((g) => !g.maybe), maybe = gaps.filter((g) => g.maybe), keysOf = (l) => l.flatMap((g) => g.pieces.filter((p) => p.key).map((p) => p.key)), done = (l) => keysOf(l).every((k) => mine[k]?.trim());
   const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   const box = (p) => h("input", { type: "text", maxLength: 200, value: mine[p.key] ?? "", autocomplete: "off", ariaLabel: cap(p.name), title: cap(p.name), placeholder: p.name, size: Math.min(44, Math.max(12, p.name.length + 2)), oninput: (e) => { mine[p.key] = e.target.value; keep(); for (const o of e.target.form.querySelectorAll("input[data-k]")) if (o !== e.target && o.dataset.k === p.key) o.value = e.target.value; } });
@@ -188,8 +188,8 @@ function blankForm(c, r, gaps) {
   };
   return h("form", { className: "field gap blanks", onsubmit: act(async (e) => {
     e.preventDefault(); const empty = [...e.target.querySelectorAll(".must input")].find((x) => !x.value.trim()); if (!keysOf(gaps).some((k) => mine[k]?.trim())) return empty?.focus();
-    const all = done(must), skip = all && !keysOf(maybe).some((k) => mine[k]?.trim()), put = (t) => fillBlanks(skip ? dropOptional(t, gaps) : t, mine), topic = put(r.topic);
-    await call(`/api/reels/${r.id}`, { script: put(r.script), ...(topic !== r.topic ? { topic } : {}) }); delete localStorage[`blanks-${r.id}`]; await c.refresh(true); toast(all ? "The script is complete." : "Saved. The empty ones are still open.");
+    const all = done(must), skip = all && !keysOf(maybe).some((k) => mine[k]?.trim()), put = (t) => fillBlanks(skip ? dropOptional(t, gaps) : t, mine), topic = save ? "" : put(r.topic);
+    if (save) await save(put); else await call(`/api/reels/${r.id}`, { script: put(r.script), ...(topic !== r.topic ? { topic } : {}) }); delete localStorage[`blanks-${r.id}`]; await c.refresh(true); toast(all ? (save ? "All blanks are filled." : "The script is complete.") : "Saved. The empty ones are still open.");
   }) }, h("div", { className: "must" }, must.map(row)),
     maybe.length ? h("details", { open: !must.length || keysOf(maybe).some((k) => mine[k]?.trim()) }, h("summary", null, "Real numbers, only if you have them"), h("p", { className: "soft small" }, "You can skip this. Then this part is taken out of the script."), maybe.map(row)) : null,
     h("div", { className: "row" }, h("button", { className: "btn main", type: "submit" }, "Save and go on")));

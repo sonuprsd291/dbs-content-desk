@@ -7,8 +7,10 @@ import path from "node:path";
 import { aiOn, draftPosts, draftQuestions, explain } from "./ai.ts";
 import { splitLong, strangeNumbers, toLines, toSentences, type Line, BLANK } from "./cut.ts";
 import { MEDIA, all, insert, one, patch, run } from "./db.ts";
-import { brandOf, closeRefs, photoFiles, photosFor } from "./brand.ts";
-import { renderSlides } from "./design.ts";
+import { brandOf, closeRefs, folderFile, photosFor } from "./brand.ts";
+import { castOfBrand } from "./cast.ts";
+import { BLENDER, bodyFor } from "./film.ts";
+import { drawPosters, fixPieces, hasPeople, piecesOf, plainPieces, playerFor, thingFor } from "./posters.ts";
 import * as media from "./media.ts";
 import { pick, type Lang } from "./questions.ts";
 
@@ -187,10 +189,14 @@ async function renderPost(post: any) {
       length = await media.renderReel({ src: file(a.file.replace(/\.[^.]+$/, "") + ".clean.mp4"), video: a.media === "video", duration: a.duration, lines, title: post.title, brand: brandOf(p), cta: askOf(p), cutPauses: a.kind === "answer", out: file(files[0]), cover: file(files[1]) });
     } else {
       const slides: string[] = JSON.parse(post.slides);
-      files = slides.map((_, i) => `${base}-${String(i + 1).padStart(2, "0")}.png`);
-      await renderSlides(brandOf(p), slides, post.day_name || (LABEL[post.theme] ?? ""), await photoFiles(p, JSON.parse(post.photos)), files.map(file), post.type === "story");
+      const can = hasPeople(p, !!BLENDER), saved = piecesOf(post), pieces = saved.length ? fixPieces(saved, slides, can) : plainPieces(slides, post.id, can), cast = castOfBrand(p), b = brandOf(p);
+      const photos: Record<number, string> = {}, clips: Record<number, string> = {}, people: Record<number, string> = {};
+      for (const [i, rel] of Object.entries(JSON.parse(post.photos))) { const f = +i < slides.length ? await folderFile(p, String(rel)) : null; if (f) (f.type === "clip" ? clips : photos)[+i] = f.full; }
+      for (const [i, x] of pieces.entries()) if (x.style === "people" && !photos[i] && !clips[i]) { const m = playerFor(cast, x.who), t = thingFor(slides[i]); if (m) people[i] = await bodyFor(m, x.face, t === "form" ? "report" : ["ring", "chat", "web", "search"].includes(t) ? "phone" : "", cast!, b); }
+      files = slides.map((_, i) => `${base}-${String(i + 1).padStart(2, "0")}.${clips[i] ? "mp4" : "png"}`); if (!saved.length) patch("posts", post.id, { design: JSON.stringify(pieces) });
+      await drawPosters({ b, pid: p.id, slides, pieces, label: post.day_name || (LABEL[post.theme] ?? ""), photos, clips, people, tall: post.type === "story", seed: post.id }, files.map(file));
       await zip("/usr/bin/zip", ["-jq", file(base + ".zip"), ...files.map(file)]);
-      files.push(base + ".zip");
+      files.push(base + ".zip", ...Object.keys(clips).map((i) => files[+i].replace(/mp4$/, "jpg")));
     }
     // If it was edited while rendering, keep the queued state so the newest version is made.
     const now = one("SELECT rev FROM posts WHERE id=?", post.id);

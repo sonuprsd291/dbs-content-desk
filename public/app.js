@@ -1,5 +1,6 @@
 import { costText, named, openingsCard, runCard, spendField, wordsCard } from "./ads.js";
 import { archiveView, putAway } from "./archive.js";
+import { designStep, isDrawn, slideFiles, slidePic, toStep as postStep, wordsStep } from "./posts.js";
 import { brandView, brandSteps, pickFile, toStep, thumbUrl } from "./brand.js";
 import { TYPE, calendarView, hubCard, newItem, schedule, sentLine } from "./calendar.js";
 import { BAR, MENU, SETUP, contentHead, counts, follow, ideasView, isKey, isList, land, listPage, pages, partFor, sectionOf, things, homeView } from "./desk.js";
@@ -151,11 +152,12 @@ const media = (p) => {
   if (p.type === "video") return h("details", { open: true }, h("summary", null, "Script"), h("p", { className: "caption" }, p.body));
   if (p.render !== "ready") return h("p", { className: "busy", role: "status" }, p.files.length ? "Making it again with your changes" : "Making the post");
   return p.type === "reel" ? h("video", { className: "player", src: "/media/" + p.files[0], poster: "/media/" + p.files[1], controls: true, playsInline: true, preload: "metadata" })
-    : h("div", { className: "slides", tabIndex: 0, role: "group", ariaLabel: "Slides" }, p.files.filter((f) => f.endsWith(".png")).map((f, i) => h("img", { src: "/media/" + f, alt: `Slide ${i + 1}: ${p.slides[i] ?? ""}` })));
+    : h("div", { className: "slides", tabIndex: 0, role: "group", ariaLabel: "Slides" }, slideFiles(p).map((f, i) => slidePic(f, `Slide ${i + 1}: ${p.slides[i] ?? ""}`)));
 };
 const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 /** One post, on the Check or the Publish page. */
 function postView(p) {
+  if (p.status === "check" && p.step === "words") return wordsStep(ctx(), p); if (p.status === "check" && p.step === "design") return designStep(ctx(), p);
   if (editing === p.id) return editView(p);
   const ad = p.ad && ["check", "kept", "posted"].includes(p.status) ? h("div", { className: "pair" }, h("div", null, p.status === "kept" ? runCard(ctx(), p) : null, openingsCard(ctx(), "posts", p, p.slides[0])), h("div", null, wordsCard(ctx(), "posts", p))) : null;
   if (p.status === "posted") return [h("section", { className: "card" }, resultRow(p)), ad];
@@ -165,7 +167,7 @@ function postView(p) {
   const card = h("article", { className: "card review" + (p.type === "reel" && p.render === "ready" ? "" : " wide") }, media(p),
     h("div", { className: "body" }, h("span", { className: "tag" }, `${named(TYPE[p.type], p.ad)}${p.length ? `, ${mmss(p.length)}` : ""}`), p.due ? h("p", { className: "soft" }, `${p.day_name ? `For ${p.day_name}. ` : ""}${p.ad ? "Start" : "Post"} it on ${dayText(p.due)}.`) : null, p.type === "video" ? h("h2", null, p.title) : null, p.warn.map((w) => h("p", { className: "warn" }, w)), p.ad ? null : h("p", { className: "caption" }, p.caption), p.type === "story" && p.body ? h("p", { className: "soft caption" }, `Stickers\n${p.body}`) : null, working2(p),
       h("div", { className: "row actions" }, h("button", { className: "btn main grow", disabled: p.render !== "ready", onclick: decide("kept", p.ad ? "Kept. Next: run it in Ads Manager." : "Kept. Next: schedule it, or post it.", 0, 60) }, "Keep"),
-        h("button", { className: "btn", onclick: () => { editing = p.id; draw(); scrollTo(0, 0); } }, "Change"))));
+        h("button", { className: "btn", onclick: isDrawn(p) ? postStep(ctx(), p, "design") : () => { editing = p.id; draw(); scrollTo(0, 0); } }, "Change"))));
   return ad ? [card, ad] : card;
 }
 const working2 = (p) => (s.jobs[`post:${p.id}`] ? working1(ctx(), `post:${p.id}`) : null);

@@ -342,6 +342,12 @@ func cutout(_ from: String, _ to: String) throws {
   try printJSON(["w": b.extent.width, "h": b.extent.height, "low": low ? 1 : 0])
 }
 
+/// What is in a picture, in plain words. This happens on this Mac; the picture goes nowhere.
+func labels(_ path: String) throws -> [String] {
+  let r = VNClassifyImageRequest(); try VNImageRequestHandler(cgImage: try loadImage(path, 400)).perform([r])
+  return (r.results ?? []).filter { $0.confidence > 0.35 }.prefix(14).map { $0.identifier }
+}
+
 @main struct Main {
   static func main() async {
     let a = CommandLine.arguments
@@ -358,6 +364,8 @@ func cutout(_ from: String, _ to: String) throws {
       case "render" where a.count == 3: try render(a[2])
       case "logo" where a.count == 4: try logo(a[2], a[3])
       case "thumb" where a.count == 4: try save(try loadImage(a[2], 400), a[3], jpeg: true)
+      case "photo" where a.count == 4: try save(try loadImage(a[2], 2160), a[3], jpeg: true)
+      case "labels" where a.count > 2: try printJSON(["labels": a[2...].map { (try? labels($0)) ?? [] }])
       case "cutout" where a.count == 4: try cutout(a[2], a[3])
       case "smooth" where a.count == 6: try await smooth(a[2], Double(a[3]) ?? 0, a[4], Set(a[5].split(separator: ",").compactMap { Int($0) }))
       case "people" where a.count == 5: try people(a[2], a[3], a[4] == "1")

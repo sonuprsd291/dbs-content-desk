@@ -1,4 +1,4 @@
-import { drawImages, inkOn, lum } from "./media.ts";
+import { inkOn, lum } from "./media.ts";
 
 type Pic = { f: string; w: number; h: number; solid?: boolean } | null;
 export type Brand = { name: string; handle: string; website: string; main: string; dark: string; accent: string; look: string; logo: Pic; logoDark: Pic; font: string };
@@ -43,48 +43,6 @@ export function logoLayers(b: Brand, dark: boolean, x: number, y: number, maxW: 
   const back = plate ? [{ type: "rect", x: left - 18, y: top - 14, w: w + 36, h: h + 28, radius: 16, color: "#FFFFFF" }] : [];
   return [...back, { type: "image", x: left, y: top, w, h, file: pic.f, fit: "contain", color: "#000000" }];
 }
-
-const W = 1080, H = 1350, M = 84;
-export function slide(b: Brand, text: string, i: number, n: number, label: string, photo?: string) {
-  const cover = i === 0, last = i === n - 1, g = ground(b), deep = darkOf(b), layers: Layer[] = [];
-  const full = !!photo && (cover || b.look === "photo"), solid = full || cover || last ? b.look !== "clean" || full : b.look === "bold" && i % 2 === 0;
-  let bg = "#FFFFFF", bg2: string | undefined;
-  if (full) {
-    bg = deep;
-    layers.push({ type: "image", x: 0, y: 0, w: W, h: H, file: photo, fit: "cover", color: "#000000" }, { type: "rect", x: 0, y: 0, w: W, h: 420, color: deep, alpha: 0.6, color2: deep, alpha2: 0 }, { type: "rect", x: 0, y: 380, w: W, h: 420, color: deep, alpha: 0, color2: deep, alpha2: 0.9 }, { type: "rect", x: 0, y: 800, w: W, h: H - 800, color: deep, alpha: 0.9 });
-  } else if (solid) {
-    [bg, bg2] = i % 4 === 2 ? [g.z, g.a] : [g.a, g.z];
-    layers.push({ type: "rect", x: 560, y: -160, w: 820, h: 820, radius: 410, color: "#FFFFFF", alpha: 0.06 }, { type: "rect", x: -220, y: 1010, w: 620, h: 620, radius: 310, color: "#FFFFFF", alpha: 0.05 });
-  } else {
-    layers.push({ type: "rect", x: 0, y: 0, w: W, h: 14, color: b.main }, { type: "rect", x: 700, y: 900, w: 640, h: 640, radius: 320, color: b.main, alpha: 0.05 });
-  }
-  const worst = full ? deep : solid ? g.z : "#FFFFFF", fg = full ? inkOn(deep) : solid ? g.fg : "#0E131A", light = fg === "#FFFFFF";
-  const mark = readable(solid ? worst : "#FFFFFF", b.accent, solid ? "" : b.main);
-  layers.push({ type: "text", x: M, y: 72, w: 700, h: 60, text: label || "", size: 28, weight: 800, color: fg, alpha: 0.85, valign: "middle" });
-  if (n > 1) for (let k = 0; k < n; k++) layers.push({ type: "rect", x: W - M - (n - k) * 30 + 8, y: 98, w: 22, h: 8, radius: 4, color: k <= i ? mark : fg, alpha: k <= i ? 1 : 0.22 });
-  const half = !!photo && !full, top = full ? 640 : half ? 815 : 190, h = (half || full ? 1130 : 1110) - top;
-  if (half) layers.push({ type: "image", x: M, y: 170, w: W - M * 2, h: 610, radius: 28, file: photo, fit: "cover", color: "#000000" });
-  const big = cover ? "" : bigNumber(text);
-  if (big && !half && !full) {
-    layers.push({ type: "text", x: M, y: 250, w: W - M * 2, h: 330, text: big, size: 260, minSize: 90, weight: 800, color: solid ? fg : b.main && readable("#FFFFFF", b.main), valign: "bottom" });
-    layers.push({ type: "text", x: M, y: 610, w: W - M * 2, h: 460, text, size: 62, minSize: 36, weight: 700, color: fg, underline: mark });
-  } else layers.push({ type: "text", x: M, y: top, w: W - M * 2, h, text, size: cover ? 118 : last ? 92 : 76, minSize: 38, weight: cover || last ? 800 : 700, color: fg, valign: full ? "bottom" : half ? "top" : "middle", underline: mark });
-  layers.push(...logoLayers(b, light, (light ? !b.logoDark || b.logoDark.solid : b.logo?.solid && solid) && b.logo ? M + 18 : M, 1222, 380, 52, false, !solid));
-  const right = b.website || (b.handle ? "@" + b.handle : "");
-  if (right) layers.push({ type: "text", x: 560, y: 1222, w: W - M - 560, h: 52, text: right, size: 30, minSize: 18, weight: 600, color: fg, alpha: 0.85, valign: "middle", align: "right" });
-  return { w: W, h: H, bg, bg2, layers };
-}
-/** The same design on a phone screen. Instagram covers the top and bottom, so the words keep to the middle. */
-export function frame(s: ReturnType<typeof slide>) {
-  const TALL = 1920, d = (TALL - H) / 2;
-  const layers = s.layers.map((l) => {
-    if (l.x === 0 && l.w === W && l.y === 0) return { ...l, h: l.h === H ? TALL : l.h > 100 ? l.h + d : l.h }; // whole picture, top shade, top line
-    if (l.x === 0 && l.w === W && l.y + l.h === H) return { ...l, y: l.y + d, h: l.h + d }; // bottom shade
-    return { ...l, y: l.y + d };
-  });
-  return { ...s, h: TALL, layers };
-}
-export const renderSlides = (b: Brand, slides: string[], label: string, photos: Record<number, string>, outs: string[], tall = false) => drawImages(slides.map((t, i) => { const s = slide(b, t, i, slides.length, label, photos[i]); return { out: outs[i], ...(tall ? frame(s) : s) }; }), b.font);
 
 /** Only their own words, so the sample shows the real thing. */
 export function sampleSlides(p: any, asks: string[]) {

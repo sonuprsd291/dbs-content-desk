@@ -70,11 +70,6 @@ test("Marketing Hub answers are read safely", async () => {
   const { profile, brand } = H.fromClient({ name: "A", businessType: "ecommerce", profile: { painPoints: "Hair fall", languages: "English" } });
   assert.deepEqual([profile.kind, profile.goal, profile.language, brand.pains], ["shop", "sales", "english", "Hair fall"]);
 });
-test("a story frame fills the phone and keeps the design", async () => {
-  const { frame, slide } = await import("../src/design.ts");
-  const b: any = { name: "A", handle: "", website: "", main: "#1746FF", dark: "", accent: "", look: "photo", logo: null, logoDark: null, font: "" };
-  const f: any = frame(slide(b, "Hello", 0, 3, "", "/x.jpg")); assert.equal(f.h, 1920); assert.equal(f.layers[0].h, 1920); assert.ok(f.layers.filter((l: any) => l.type === "text").every((l: any) => l.y >= 250 && l.y + l.h <= 1670));
-});
 test("filming several Reels keeps each Reel's order and puts similar places together", async () => {
   const { mergeSetups, fullPlan } = await import("../src/reels.ts");
   const plan: any = { shots: [{ n: 1 }, { n: 2 }, { n: 3 }], setups: [{ name: "Desk", shots: [1] }] };

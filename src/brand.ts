@@ -6,7 +6,8 @@ import type { IncomingMessage } from "node:http";
 import path from "node:path";
 import { BASE, DATA, all, db, insert, one, patch, run } from "./db.ts";
 import { ff, kit, sh } from "./media.ts";
-import { sampleSlides, renderSlides, type Brand } from "./design.ts";
+import { sampleSlides, type Brand } from "./design.ts";
+import { drawPosters, plainPieces } from "./posters.ts";
 
 export const BRAND = path.join(DATA, "brand");
 export const THUMBS = path.join(DATA, "thumbs");
@@ -196,7 +197,7 @@ export async function makeSample(p: any) {
   const slides = sampleSlides(p, customerQuestions(p)), own = (await folder(p)).items.filter((x) => x.type === "photo").slice(0, 3);
   // Each style shows how it really uses photos: everywhere, or inside one slide.
   const photo = await photoFiles(p, p.look === "photo" ? Object.fromEntries(own.map((x, i) => [i, x.path])) : own[0] ? { 1: own[0].path } : {});
-  await renderSlides(brandOf(p), slides, "", photo, slides.map((_, i) => path.join(BRAND, sampleName(p.id, i))));
+  await drawPosters({ b: brandOf(p), pid: p.id, slides, pieces: plainPieces(slides, 0, false), label: "", photos: photo, clips: {}, people: {}, tall: false, seed: 0 }, slides.map((_, i) => path.join(BRAND, sampleName(p.id, i))));
   return { files: slides.map((_, i) => `/brandfile/${sampleName(p.id, i)}?${Date.now()}`), photo: !!own.length };
 }
 export const isBrandFile = (name: string) => /^sample-\d+-\d\.png$/.test(name) || all("SELECT logo, logo_dark FROM profiles").some((p) => [p.logo, p.logo_dark].some((v) => v && JSON.parse(v).f === name));

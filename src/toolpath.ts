@@ -5,6 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const TOOLS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "tools");
+/** The letters of a brand that has no font of its own. */
+export const ROOT_FONT = path.join(TOOLS, "../public/fonts/PlusJakartaSans.ttf");
 const bin = path.join(TOOLS, "bin");
 if (existsSync(bin) && !process.env.PATH?.startsWith(bin)) process.env.PATH = `${bin}:${process.env.PATH ?? ""}`;
 // HyperFrames only uses programs inside the app when it is told exactly where they are.

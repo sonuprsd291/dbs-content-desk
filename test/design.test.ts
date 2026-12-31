@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bigNumber, contrast, ground, keyWord, slide, type Brand } from "../src/design.ts";
+import { bigNumber, contrast, ground, keyWord, type Brand } from "../src/design.ts";
 
 const brand = (o: Partial<Brand>): Brand => ({ name: "Test", handle: "test", website: "", main: "#003DFB", dark: "", accent: "", look: "bold", logo: null, logoDark: null, font: "", ...o });
 
@@ -16,8 +16,4 @@ test("only one clear number is shown big", () => {
   assert.equal(bigNumber("From 20% to 40% in a month"), "");
   assert.equal(bigNumber("We have 3 rules"), "");
   assert.equal(keyWord("Enquiry ka kharcha ₹26 hua"), "₹26");
-});
-test("two brands do not get the same slide", () => {
-  const a = slide(brand({}), "Hello", 0, 3, ""), b = slide(brand({ main: "#FFD400", look: "clean" }), "Hello", 0, 3, "");
-  assert.notEqual(JSON.stringify(a), JSON.stringify(b));
 });

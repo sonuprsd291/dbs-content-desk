@@ -1,6 +1,7 @@
 // The way through the app: five places, and one Content page where everything moves from Write to Post. The same for all kinds of content.
 import { named } from "./ads.js";
 import { kindTag, act, call, h, icon, plain, tabline, toast, working } from "./common.js";
+import { isDrawn, toStep } from "./posts.js";
 import { awayRow, erase, hideIdea, putAway } from "./archive.js";
 import { TYPE, fill, newItem, planForm } from "./calendar.js";
 import { canEdit, day, editor, filmView, guide, hooksView, ideaRow, nameOf, next, plus, stateOf, today, total } from "./reels.js";
@@ -24,7 +25,7 @@ export const wide = () => matchMedia("(min-width: 900px)").matches;
 /** A shot plan costs credit, so it is offered only when the script is approved and the person chose to film. When their clips are in the folder, it goes on to Edit. */
 const toFilm = (r) => r.stage === "approved" && r.way === "film" && !canEdit(r);
 const reelStage = (r) => (["idea", "scripted"].includes(r.stage) || (r.stage === "approved" && !r.way) ? "write" : r.stage === "approved" ? (toFilm(r) ? "shots" : "edit") : r.stage === "shot" ? "edit" : "publish");
-const postStage = (p) => ({ plan: "write", check: "check" })[p.status] ?? "publish";
+const postStage = (p) => (p.status === "check" ? ({ words: "write", design: "edit" })[p.step] ?? "check" : p.status === "plan" ? "write" : "publish");
 const reelState = (r, page) => {
   const left = r.shots - r.done, t = total(r.viral);
   if (r.found?.copying || canEdit(r)) return [stateOf(r), r.found.copying ? "ok" : "todo"];
@@ -34,7 +35,7 @@ const reelState = (r, page) => {
   if (page === "edit") return r.stage === "approved" ? ["Needs the voice", "todo"] : !r.clips ? [stateOf(r), "todo"] : r.unclear ? ["Listen to the voice", "todo"] : ["Needs the video", "todo"];
   return !r.script ? ["Idea", ""] : r.blank ? ["Has blanks to fill", "todo"] : r.stage === "approved" ? ["AI or shoot?", "todo"] : t && !r.viral.stale ? [`Score ${t.score} of ${t.max}`, t.score / t.max >= 0.8 ? "ok" : "todo"] : [nameOf(r), "ok"];
 };
-const postState = (p) => (p.status === "plan" ? ["Planned", ""] : p.render === "failed" ? ["Could not be made", "bad"] : p.render !== "ready" ? ["Being made", ""] : p.status === "check" ? (p.warn.length ? ["Look closely", "todo"] : ["Check it", "ok"]) : p.status === "posted" ? [p.ad ? "Running" : "Posted", "ok"] : p.sent ? ["In Marketing Hub", "ok"] : p.client_state === "change" ? ["Client asked for a change", "todo"] : ["Ready", "ok"]);
+const postState = (p) => (p.status === "plan" ? ["Planned", ""] : p.status === "check" && p.step === "words" ? (/\[add\b/i.test(JSON.stringify([p.slides, p.caption, p.body, p.design])) ? ["Has blanks to fill", "todo"] : ["Read the words", "todo"]) : p.render === "failed" ? ["Could not be made", "bad"] : p.render !== "ready" ? ["Being made", ""] : p.step === "design" ? ["Look at the design", "todo"] : p.status === "check" ? (p.warn.length ? ["Look closely", "todo"] : ["Check it", "ok"]) : p.status === "posted" ? [p.ad ? "Running" : "Posted", "ok"] : p.sent ? ["In Marketing Hub", "ok"] : p.client_state === "change" ? ["Client asked for a change", "todo"] : ["Ready", "ok"]);
 export function things(s) {
   return [
     ...s.reels.map((r) => ({ key: `r${r.id}`, type: "reel", ad: r.ad, title: plain(r.topic), date: r.stage === "posted" ? "" : r.date, spare: !!r.buffer && r.stage !== "posted", page: r.page, stage: reelStage(r), done: r.stage === "posted", raw: r, state: (at) => reelState(r, at), job: `reel:${r.id}`,
@@ -110,11 +111,12 @@ function item(c, x) {
 const kind = {};
 /** The same steps for a post as for a Reel: where it is, and what to do now. */
 function postGuide(c, x) {
-  const p = x.raw, { s } = c, at = { plan: 1, check: 2, kept: 3 }[p.status] ?? (p.views == null ? 4 : 5), busy = s.jobs[x.job]?.busy, left = p.status === "kept" ? listOf(s, "check") : [];
+  const p = x.raw, { s } = c, drawn = isDrawn(p), last = p.views == null ? 0 : 1, words = ["text", "video"].includes(p.type), names = drawn ? ["Topic", "Words", "Design", "Check", p.ad ? "Run" : "Post", "Results"] : words ? ["Topic", "Words", "Post", "Results"] : ["Topic", "Writing", "Check", p.ad ? "Run" : "Post", "Results"];
+  const at = drawn ? ({ plan: 0, check: { words: 1, design: 2 }[p.step] ?? 3, kept: 4 })[p.status] ?? 5 + last : words ? ({ plan: 0, check: 1, kept: 2 })[p.status] ?? 3 + last : ({ plan: 1, check: 2, kept: 3 })[p.status] ?? 4 + last, busy = s.jobs[x.job]?.busy, left = p.status === "kept" ? listOf(s, "check") : [];
   const short = p.status === "plan" && ["carousel", "picture", "story"].includes(p.type) ? s.brand.steps.filter((y) => !y.ok) : [];
   const text = busy ? "" : p.status === "plan" ? (short.length ? `This one needs your brand first: ${short.map((y) => y.need.toLowerCase()).join(", ")}. Or change the kind to a text post.` : s.ai ? "Check the topic below, then press Write it." : "Claude is off, so it starts with your topic for you to fill in.")
-    : p.status === "check" ? (p.render === "ready" ? "Read every word. Press Keep if it is right, or Change." : "") : p.ad && p.status === "kept" ? "Download it, and add it with the words below in Meta Ads Manager. Press It is running when it is live." : p.ad && p.status === "posted" ? (p.views == null ? "Add the numbers from Ads Manager after a few days. The next ads learn from them." : "") : p.status === "kept" ? (p.sent && !p.sent.full && !p.sent.again ? "It is in Marketing Hub. Press I posted it when it is live." : "Choose a day and time, or post it yourself and press I posted it.") : p.views == null ? "Add the numbers after a few days. The next questions learn from them." : "";
-  return guide(["Topic", "Writing", "Check", p.ad ? "Run" : "Post", "Results"], at, null, at, text ? h("p", { className: short.length ? "warn" : "" }, text) : null, short.length ? h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.go("brand") }, "Open Brand")) : null,
+    : p.status === "check" ? (p.step === "words" ? "Read the words and change what you like. The design comes next." : p.step === "design" ? "See how it looks. You can change the style, and add your own photos and clips." : p.render === "ready" ? "Read every word. Press Keep if it is right, or Change." : "") : p.ad && p.status === "kept" ? "Download it, and add it with the words below in Meta Ads Manager. Press It is running when it is live." : p.ad && p.status === "posted" ? (p.views == null ? "Add the numbers from Ads Manager after a few days. The next ads learn from them." : "") : p.status === "kept" ? (p.sent && !p.sent.full && !p.sent.again ? "It is in Marketing Hub. Press I posted it when it is live." : "Choose a day and time, or post it yourself and press I posted it.") : p.views == null ? "Add the numbers after a few days. The next questions learn from them." : "";
+  return guide(names, at, (i) => (drawn && p.status === "check" && !busy && i !== at && (i === 1 || (i === 2 && at === 3)) ? toStep(c, p, i === 1 ? "words" : "design") : null), at, text ? h("p", { className: short.length ? "warn" : "" }, text) : null, short.length ? h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.go("brand") }, "Open Brand")) : null,
     left.length ? h("div", { className: "row" }, h("button", { className: "btn link", onclick: () => c.go(`check/${left[0].key}`) }, `Check the next one (${left.length})`)) : null);
 }
 /** The title and the stages, on top of every list. */
@@ -128,7 +130,7 @@ export function listPage(c, one, top) {
   const all = listOf(s, at), types = [...new Set(all.map((x) => x.type))], only = types.includes(kind[at]) ? kind[at] : "", list = only ? all.filter((x) => x.type === only) : all;
   const x = isKey(c.route[1]) && things(s).find((y) => y.key === c.route[1]), rows = list.flatMap((y, i) => [y.spare && !list[i - 1]?.spare ? h("h3", { className: "soft" }, "Spare Reels") : null, item(c, y)]);
   const film = at === "shots" && list.filter((y) => y.raw.shots > y.raw.done).length > 1;
-  const none = { write: ["Nothing to write", "Start something new, or pick one of your ideas.", "Show ideas", "ideas"], shots: ["Nothing to film", "A Reel you shoot yourself comes here when its script is approved.", "Open Write", "write"], edit: ["Nothing to edit", "Reels made with AI, and the ones you have shot, come here.", "Open Write", "write"], check: ["Nothing to check", "New posts come here as soon as they are made.", "Open Write", "write"], publish: ["Nothing is ready yet", "What you keep in Check, and finished videos, come here.", "Open Check", "check"] }[at];
+  const none = { write: ["Nothing to write", "Start something new, or pick one of your ideas.", "Show ideas", "ideas"], shots: ["Nothing to film", "A Reel you shoot yourself comes here when its script is approved.", "Open Write", "write"], edit: ["Nothing to edit", "Posts that get their design, and Reels that become a video, come here.", "Open Write", "write"], check: ["Nothing to check", "New posts come here as soon as they are made.", "Open Write", "write"], publish: ["Nothing is ready yet", "What you keep in Check, and finished videos, come here.", "Open Check", "check"] }[at];
   return [h("div", { className: "desk" + (x ? " open" : "") }, contentHead(c), top,
     all.length ? h("div", { className: "desk-list" }, film ? h("button", { className: "btn", onclick: () => c.go("shots/together") }, "Film several together") : null, types.length > 1 ? h("select", { ariaLabel: "Show", onchange: (e) => { kind[at] = e.target.value; c.draw(); } }, h("option", { value: "" }, `Everything (${all.length})`), types.map((t) => h("option", { value: t, selected: t === only }, `${TYPE[t]} (${all.filter((y) => y.type === t).length})`))) : null, chooseBar(c, list), rows)
       : !x ? h("section", { className: "card empty" }, h("span", { className: "glyph" }, icon("content")), h("h2", null, none[0]), h("p", { className: "soft" }, none[1]), h("div", { className: "row" }, h("button", { className: "btn", onclick: () => c.go(none[3]) }, none[2]))) : null,
@@ -141,7 +143,7 @@ function step(c, x) {
   if (x.key[0] === "r") { const n = next(c, x.raw); return n && { text: n.text, hint: n.wait || n.title ? `${n.wait ?? n.title}.` : n.hint, run: n.choose ? () => c.go("open/" + x.key) : n.run }; }
   const p = x.raw, open = () => c.go("open/" + x.key);
   return p.status === "plan" ? { text: c.s.ai ? "Write it" : "Start it", hint: "It is planned. Next, the words.", run: async () => { await call(`/api/posts/${p.id}/write`, {}); await c.refresh(true); } }
-    : p.status === "check" ? { text: "Check it", hint: "Read it once. Keep it if it is right.", run: open } : p.status === "posted" ? { text: p.ad ? "Add the results" : "Add the views", hint: "The next ideas learn from them.", run: open } : p.ad ? { text: "Open it", hint: "It is ready for Ads Manager.", run: open } : { text: p.sent ? "Open it" : "Schedule and post", hint: "It is ready to go out.", run: open };
+    : p.status === "check" && p.step === "words" ? { text: "Read the words", hint: "Then the app draws it in your design.", run: open } : p.status === "check" && p.step === "design" ? { text: "See the design", hint: "Change a style or a photo, or go on.", run: open } : p.status === "check" ? { text: "Check it", hint: "Read it once. Keep it if it is right.", run: open } : p.status === "posted" ? { text: p.ad ? "Add the results" : "Add the views", hint: "The next ideas learn from them.", run: open } : p.ad ? { text: "Open it", hint: "It is ready for Ads Manager.", run: open } : { text: p.sent ? "Open it" : "Schedule and post", hint: "It is ready to go out.", run: open };
 }
 const AHEAD = ["check", "publish", "edit", "shots", "write"];
 export function homeView(c) {
