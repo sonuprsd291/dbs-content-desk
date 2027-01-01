@@ -1,3 +1,4 @@
+import { drawBoard, withBoard } from "./board.ts";
 import { all, db, insert, one, patch, run, spentOn } from "./db.ts";
 import { adOf, cleanAd, plainAdScript, plainCopy, type Ad } from "./ads.ts";
 import { BLANK, freePictures } from "./cut.ts";
@@ -105,9 +106,14 @@ export function plainEdit(reel: any, skill: any, ref: any, book: write.Playbook 
 }
 
 // ---------- the steps ----------
-export type Step = "script" | "change" | "check" | "fix" | "shots" | "edit";
-export const LABEL: Record<Step, string> = { script: "Writing the script", change: "Changing the script", check: "Scoring the script", fix: "Fixing the weak parts and scoring again", shots: "Planning the shots", edit: "Planning the edit" };
-export async function doStep(id: number, step: Step, how = "") {
+export type Step = "script" | "change" | "check" | "fix" | "shots" | "board" | "edit";
+export const LABEL: Record<Step, string> = { script: "Writing the script", change: "Changing the script", check: "Scoring the script", fix: "Fixing the weak parts and scoring again", shots: "Planning the shots", board: "Drawing the storyboard", edit: "Planning the edit" };
+/** Draws every shot of the list. Ticks and takes that change meanwhile are kept. */
+async function board(profileId: number, id: number) {
+  const read = () => JSON.parse(one("SELECT shots FROM reels WHERE id=?", id)?.shots || "null") as Shots | null, was = read(); if (!was?.shots.length) throw new Error("Plan the shots first.");
+  const drawn = await drawBoard(profileId, was.shots), now = read(); if (now) patch("reels", id, { shots: JSON.stringify(withBoard(now, was.shots, drawn)) });
+}
+export async function doStep(id: number, step: Step, how = "", relabel?: (t: string) => void) {
   const reel = reelFull(one("SELECT * FROM reels WHERE id=?", id)), p = one("SELECT * FROM profiles WHERE id=?", reel.profile_id);
   const skill = skillsOf(p.id).find((s) => s.id === reel.skill_id) ?? null;
   if (!aiOn()) {
@@ -139,7 +145,8 @@ export async function doStep(id: number, step: Step, how = "") {
     save(id, next);
     patch("reels", id, { viral: JSON.stringify(await write.viralCheck(p, l, { ...reel, script: next })) });
   }
-  else if (step === "shots") patch("reels", id, { shots: JSON.stringify(keep(await write.planShots(p, l, reel))) });
+  else if (step === "shots") { patch("reels", id, { shots: JSON.stringify(keep(await write.planShots(p, l, reel))) }); relabel?.(LABEL.board); await board(p.id, id).catch((e) => { if (e?.name === "AbortError") throw e; console.error("Storyboard:", e?.message ?? e); }); } // the list is there, also without the pictures
+  else if (step === "board") await board(p.id, id);
   else patch("reels", id, { edit: keep(await write.planEdit(p, l, reel)) });
 }
 /** The words for Ads Manager, and the openings to test. */

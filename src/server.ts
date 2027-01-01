@@ -296,7 +296,7 @@ const think = (id: number) => L.job(`think:${id}`, "Thinking about your idea, ab
 /** Without Claude a step is done at once. With Claude it runs in the background and the screen shows it. */
 async function start(id: number, step: R.Step, how: string) {
   if (L.busy(`reel:${id}`)) throw new Bad("Something is already being made for this Reel.");
-  if (aiOn()) L.job(`reel:${id}`, R.LABEL[step], () => R.doStep(id, step, how)); else await plain(() => R.doStep(id, step, how));
+  if (aiOn()) L.job(`reel:${id}`, R.LABEL[step], () => R.doStep(id, step, how, L.step(`reel:${id}`))); else await plain(() => R.doStep(id, step, how));
 }
 /** Date and time are saved here, then everything goes to Marketing Hub in the background. */
 function schedule(table: "posts" | "reels", row: any, b: any) {
@@ -341,7 +341,7 @@ async function editReel(r: any, action: string, b: any) {
   if (action === "shot") {
     const s = cur.shots?.shots.find((x) => x.n === Number(b.n)); if (!s) throw new Bad("That shot is no longer there. Refresh the page.");
     try { markShot(s, b); } catch (e) { throw new Bad((e as Error).message); }
-    for (const k of ["clip", "time", "size", "angle", "move", "scene", "action", "comp", "light", "line", "text", "props"] as const) if (b[k] !== undefined) s[k] = str(b[k], 1000);
+    for (const k of ["clip", "time", "size", "angle", "move", "scene", "action", "comp", "light", "line", "text", "props"] as const) if (b[k] !== undefined) { const v = str(b[k], 1000); if (v !== s[k] && ["size", "angle", "scene", "action", "comp", "props"].includes(k)) delete s.draw; s[k] = v; } // another picture, so the old drawing goes
     patch("reels", id, { shots: JSON.stringify(cur.shots) }); return { ok: true };
   }
   if (b.topic !== undefined) { o.topic = str(b.topic, 300); if (!o.topic) throw new Bad("Write the topic first."); }
@@ -811,7 +811,7 @@ const handler = (publicSide: boolean) => async (req: IncomingMessage, res: Serve
       if (req.method !== "GET" && req.headers.origin && !ok.some((h) => req.headers.origin === "http://" + h)) throw new Bad("Not allowed.", 403);
     }
     if (url.pathname.startsWith("/c/")) return await clientRoutes(req, res, url);
-    if (["/app.css", "/client.js", "/common.js", "/film.js", "/fonts/PlusJakartaSans.ttf", "/fonts/Inter.woff2", "/dbs-mark.svg", "/icon.svg"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
+    if (["/app.css", "/client.js", "/common.js", "/film.js", "/board.js", "/fonts/PlusJakartaSans.ttf", "/fonts/Inter.woff2", "/dbs-mark.svg", "/icon.svg"].includes(url.pathname)) return await sendFile(req, res, path.join(PUBLIC, url.pathname));
     if (publicSide) throw new Bad("Not found.", 404);
     if (url.pathname === "/") return await sendFile(req, res, path.join(PUBLIC, "index.html"));
     if (url.pathname === "/hub/back") { let bad = "", look = false, from = ""; try { from = await H.finishHub(url.searchParams); look = await H.hubCan().then((c) => !c.write, () => false); void syncAll(PORT); } catch (e) { bad = (e as Error).message; } res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" }); return void res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Marketing Hub</title><link rel="stylesheet" href="/app.css"><main><h1>${bad ? "Not connected" : look ? "One box was not ticked" : "Marketing Hub is connected"}</h1><p>${bad || (look ? "This app can look, but not send. Open Content Desk, press Connect again, and tick the yellow box “Also let Claude make changes” before you allow." : from ? "It can look and send. Now choose the day and the time." : "It can look and send. Next, check that your clients are linked.")}</p><p><a class="btn main" href="/#${bad ? "plan" : from || (look ? "plan" : "plan/clients")}">${from && !bad ? "Go back to your post" : "Open Content Desk"}</a></p></main>`); }

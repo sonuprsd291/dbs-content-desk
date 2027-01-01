@@ -42,7 +42,7 @@ export function promptOf(r: any) {
   const plan: Shots | null = (() => { try { return JSON.parse(r.shots || "null"); } catch { return null; } })(), shots = plan?.shots ?? [], clips = filmed(videoOf(r)?.clips ?? []).map(wordsIn);
   const lines = voiceStart(r).text.split("\n").map((x) => x.trim()).filter((x) => x && x !== "...").map((x) => { const m = ROLE.exec(x); return m ? { who: m[1], text: m[2] } : { who: "", text: x }; }), at = sceneOf(lines.map((x) => x.text), shots);
   return { id: r.id as number, topic: r.topic as string, listened: clips.length > 0, lines: lines.map((x, i) => ({ ...x, scene: at[i], said: clips.some((w) => heardAt(x.text, w).length > 0) })),
-    shots: shots.map(({ n, clip, time, size, angle, move, scene, action, comp, light, line, text, props, done, takes, best }) => ({ n, clip, time, size, angle, move, scene, action, comp, light, line, text, props, done: !!done, takes: takes ?? 0, best: best ?? 0 })) };
+    shots: shots.map(({ n, clip, time, size, angle, move, scene, action, comp, light, line, text, props, done, takes, best, draw }) => ({ n, clip, time, size, angle, move, scene, action, comp, light, line, text, props, done: !!done, takes: takes ?? 0, best: best ?? 0, draw })) };
 }
 /** The videos that are being filmed. Nothing else about them leaves this Mac. */
 export const toFilm = (profileId: number) => all("SELECT * FROM reels WHERE profile_id=? AND archived='' AND way='film' AND stage IN ('approved','shot') AND script!='' ORDER BY date='', date, id", profileId).map(promptOf);

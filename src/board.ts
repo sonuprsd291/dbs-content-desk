@@ -1,0 +1,38 @@
+// The storyboard of a shot list: what is in every picture. Claude reads the shots and names the place, the pose, what is in the hands and what lies where.
+// The picture itself is drawn by public/board.js, free and sharp at every size.
+import { z } from "zod";
+import { ask } from "./ai.ts";
+import { DATA_NOTE, type Shot, type Shots } from "./write.ts";
+
+export const PLACES = ["plain", "office", "home", "shop", "street", "factory", "kitchen", "clinic", "car", "outdoors", "card"] as const;
+export const HANDS = ["down", "hold", "chest", "face", "up", "out", "open", "table", "far", "chin", "point"] as const;
+export const THINGS = ["none", "paper", "sheet", "phone", "laptop", "board", "card", "bubble", "chart", "box", "product", "bag", "cup", "plate", "money", "pen", "camera", "mic", "car", "pin", "clock", "chair", "plant", "machine", "building", "person", "arrow", "tick", "cross", "question", "target"] as const;
+const Hand = z.enum(HANDS), Thing = z.enum(THINGS);
+const Draw = z.object({
+  place: z.enum(PLACES), table: z.boolean(),
+  people: z.array(z.object({ at: z.enum(["left", "center", "right"]), look: z.enum(["camera", "left", "right", "down", "away"]), mood: z.enum(["talk", "smile", "serious", "worried"]), left: Hand, right: Hand, holdsLeft: Thing, textLeft: z.string(), holdsRight: Thing, textRight: z.string() })),
+  things: z.array(z.object({ kind: Thing, x: z.number(), y: z.number(), size: z.number(), text: z.string(), behind: z.boolean() })),
+  hand: z.enum(["none", "left", "right", "both"]), words: z.enum(["top", "middle", "low", "none"]), tone: z.enum(["white", "blue", "red", "dark"]), moves: z.enum(["none", "closer", "left", "right", "up", "down", "apart"]),
+});
+export type Draw = z.infer<typeof Draw>;
+const BoardOut = z.object({ shots: z.array(z.object({ n: z.number(), draw: Draw })) });
+const SYSTEM = `You are a storyboard artist. For every shot you say what is in its picture, a tall 9:16 frame, so that a person who never filmed before sees at once how to stand, what to hold and what lies where. An app draws it from your answer.
+Draw the one moment of the shot that matters most, exactly as its action and framing say. Two shots that differ must look different.
+place: where it is filmed. card: a picture made in the edit, with nothing filmed. table: true when a person sits or stands behind a table, or when a shot from above looks down on a table.
+people: who is seen, also when only the face is. Empty for a shot from above, a close picture of a thing and a card. left and right are always as seen on the screen.
+left and right of a person say where that hand is. down: hanging. hold: in front of the chest. chest: flat on the heart. face: beside the face. up: raised above the head. out: stretched towards the camera. open: an open gesture. table: on the table. far: on the table, far to the side. chin: thinking. point: pointing at the camera.
+holdsLeft, holdsRight: what is in that hand, or none. When both hands hold one thing, both are hold and only holdsLeft names it. textLeft, textRight: what can be read on it, at most 4 words taken from the shot, or empty.
+things: what else is seen, at most 5. A thing that somebody holds is not named again. x and y are the middle of it in percent of the picture from the left and from the top, size is its width in percent. Things do not cover each other, the face or the words on screen, which stand between 13 and 30 percent from the top when words is top. behind: true for a thing in the room behind the person. text: at most 6 words that are readable on it, or empty. paper lies across, sheet stands tall.
+hand: for a shot from above or a close picture, the hand that reaches in from below.
+words: where the words on screen stand. tone: the colour behind them, dark for a dark card. moves: the way a person or a thing moves in this shot, apart when two things are pushed away from each other.
+Every shot is answered once, with its own number. ${DATA_NOTE}`;
+const line = (x: Shot) => [`${x.n}. ${x.size}, ${x.angle}`, `place: ${x.scene}`, `action: ${x.action}`, `framing: ${x.comp}`, x.props && `props: ${x.props}`, x.text && `words on screen: ${x.text}`, x.line && `says: ${x.line}`].filter(Boolean).join(" | ");
+/** What is in every picture, by the number of the shot. */
+export async function drawBoard(profileId: number, shots: Shot[]): Promise<Map<number, Draw>> {
+  const out = await ask("board", profileId, SYSTEM, `<shots>\n${shots.map(line).join("\n")}\n</shots>`, BoardOut);
+  return new Map(out.shots.map((x) => [x.n, x.draw]));
+}
+/** Puts the pictures into the list as it is now. A shot that was changed meanwhile keeps its simple picture. */
+export function withBoard(now: Shots, asked: Shot[], drawn: Map<number, Draw>): Shots {
+  return { ...now, shots: now.shots.map((s) => { const was = asked.find((x) => x.n === s.n), d = drawn.get(s.n); return d && was && line(was) === line(s) ? { ...s, draw: d } : s; }) };
+}
