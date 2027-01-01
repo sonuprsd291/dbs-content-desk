@@ -35,3 +35,9 @@ test("the shaped voice has no empty stretch, and its words keep their order and 
   for (const [i, p] of out.parts.entries()) { assert.ok(p.to > p.from && p.at >= 0); if (i) assert.ok(p.at > out.parts[i - 1].at && p.from >= out.parts[i - 1].to - 1e-6); }
 });
 test("a new camera view starts on a picture that was drawn for it", () => { assert.deepEqual(viewsOf([0, 1, 2.35]), [RATE, Math.ceil(2.35 * RATE)]); });
+test("the last word is not cut off at the small gap before it", () => {
+  const w = (t: string, s: number, e: number) => ({ t, s, e }), L = [line("Message us the word CRM.", 0, 2)], heard = [w("Message", 0, 0.5), w("us", 0.5, 0.9), w("the", 0.9, 1.1), w("word", 1.1, 1.22), w("CRM.", 1.22, 1.4)];
+  assert.equal(timed(L, heard, [{ s: 1.32, e: 1.48 }], 2.08)![0].e, 2.08); // the sound goes on until the end
+  assert.equal(timed(L, heard, [{ s: 1.32, e: 1.48 }, { s: 1.95, e: 2.6 }], 2.6)![0].e, 1.95); // silence at the end is left out
+  assert.equal(timed([line("Message us.", 0, 1)], heard.slice(0, 2), [{ s: 0.95, e: 1.9 }], 2.3)![0].e, 0.95); // a noise long after the last word is not part of it
+});

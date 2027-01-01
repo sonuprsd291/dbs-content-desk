@@ -53,7 +53,8 @@ export function timed<T extends Line>(lines: T[], heard: Word[], gaps: Gap[], le
   // A line ends where the sound ends, and the next one starts where it comes back. A soft last sound belongs to the word before it.
   out.forEach((a, n) => {
     const b = out[n + 1], w = a.words.at(-1), from = w ? w.s + 0.05 : a.e, to = b ? b.words[0]?.s ?? b.s : length;
-    const g = gaps.filter((g) => g.s >= from && g.s < to + 0.02).sort((x, y) => Math.min(y.e, to + 0.1) - y.s - (Math.min(x.e, to + 0.1) - x.s))[0]; a.e = g ? g.s : Math.max(from, to); if (w) w.e = a.e;
+    // After the very last line only a real silence counts: a short gap with sound behind it stands before the last word, not after it.
+    const g = gaps.filter((g) => g.s >= from && g.s < to + 0.02 && (b || g.e >= length - 0.12 || g.e - g.s >= 0.45)).sort((x, y) => Math.min(y.e, to + 0.1) - y.s - (Math.min(x.e, to + 0.1) - x.s))[0]; a.e = g ? g.s : Math.max(from, to); if (w) w.e = a.e;
     if (b && g) { b.s = Math.max(g.e, Math.min(b.s, g.e)); if (b.words[0]) { b.words[0].s = b.s; b.words[0].e = Math.max(b.words[0].e, b.s + 0.04); } } else if (b) b.s = Math.max(a.e, b.s);
   });
   return out;
