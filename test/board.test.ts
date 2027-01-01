@@ -24,5 +24,5 @@ test("without Claude a picture still follows the words of the shot", () => {
   assert.equal(D.guess(shot(1, { scene: "Market street" })).place, "street"); assert.equal(D.guess(shot(1)).people.length, 1);
   assert.equal(D.guess(shot(1, { scene: "Dark card, made in the edit", action: "A car turns" })).place, "card");
 });
-test("the colours are only explained when they are seen", () => { assert.deepEqual(D.legend([{ draw }]).map((x: any) => x[1]), ["Light"]); assert.deepEqual(D.legend([{ draw: { ...draw, camera: "in", hook: { what: "Notes" }, motion: [{ way: "up", what: "step forward" }] } }]).length, 3, "never more than two marks beside the light"); assert.deepEqual(D.legend([{}]), []); });
+test("the colours are only explained when they are seen", () => { assert.deepEqual(D.legend([{ draw }]).map((x: any) => x[1]), ["Light"]); assert.deepEqual(D.legend([{ n: 5, draw: { ...draw, camera: "in", hook: { what: "Notes" }, motion: [{ way: "up", what: "step forward" }] } }]).map((x: any) => x[1]), ["Light", "You or a thing moves"], "one mark beside the light"); assert.deepEqual(D.legend([{}]), []); });
 test("words on a picture break between words and end with dots", () => { assert.deepEqual(D.fit("one two three four", 8, 2), ["one two", "three…"]); assert.deepEqual(D.fit("", 8, 2), []); });

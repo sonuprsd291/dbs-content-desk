@@ -138,21 +138,20 @@ export const PARTS = ["none", "body", "leftHand", "rightHand", "bothHands", "thi
 const CAMNAME = { in: "Camera moves in", out: "Camera moves back", left: "Camera turns left", right: "Camera turns right", up: "Camera tilts up", down: "Camera tilts down", follow: "Camera follows" };
 const lit = (d) => d.place !== "card" && d.light && LAMP[d.light.kind];
 /** Where the hook or the movement is: the real places of the things in this picture. */
-const spots = (m, at) => (m.at === "bothHands" ? [at.leftHand, at.rightHand] : m.at === "thing" ? [at[m.thing]] : [at[m.at]]).filter(Boolean);
-/** At most two marks beside the light, so a picture is understood at once: the hook, then what moves, then the camera. A zoom made in the edit is nothing to film, so it is not marked. */
-function chosen(d) {
-  const hook = d.hook?.what ? d.hook : null, moves = (d.motion ?? []).filter((m) => m.way).slice(0, hook ? 1 : 2), cam = CAMNAME[d.camera] && moves.length + (hook ? 1 : 0) < 2 ? d.camera : "still";
-  return { hook, moves, cam };
+const spots = (m, at) => (m.at === "bothHands" ? [at.leftHand, at.rightHand] : m.at === "thing" ? [at[m.thing]] : [at[m.at]]).filter((q) => q && q.x > 4 && q.x < W - 4 && q.y > 4 && q.y < H - 14);
+/** One mark beside the light, so a picture is understood at once. In the opening that is the hook prop. After it, it is what moves, then the hook, then the camera. A zoom made in the edit is nothing to film, so it is not marked. */
+function chosen(d, n) {
+  const hook = d.hook?.what && d.place !== "card" ? d.hook : null, move = (d.motion ?? []).find((m) => WAYS.includes(m.way)), none = { hook: null, moves: [], cam: "still" };
+  return hook && (n <= 2 || !move) ? { ...none, hook } : move ? { ...none, moves: [move] } : CAMNAME[d.camera] ? { ...none, cam: d.camera } : none;
 }
-function marks(d, at, side, pic, out) {
-  const c0 = chosen(d);
+function marks(d, at, side, pic, out, n) {
+  const c0 = chosen(d, n);
   if (side && lit(d)) {
     const lamp = (x, y) => g(x, y, 0.95, LAMP[d.light.kind]()), L = -SIDE / 2, R = W + SIDE / 2, k = side === "left" ? 1 : -1;
     if (side === "left" || side === "right") { const x = k > 0 ? L : R; out.append(...arrow(x + k * 5, 92, x + k * 27, 105, AMBER, 2.8), lamp(x, 73)); }
     else if (side === "front") out.append(...arrow(L + 8, 280, 20, 254, AMBER, 2.8), lamp(L, 298));
     else if (side === "behind") out.append(...arrow(R - 5, 78, W - 20, 100, AMBER, 2.8), lamp(R, 60));
     else out.append(...arrow(R - 4, 32, W - 16, 56, AMBER, 2.8), lamp(R, 15));
-    const b = d.light.bounce; if (b === "left" || b === "right") { const q = b === "left" ? 1 : -1, x = b === "left" ? L : R; out.append(box(x - 5, 196, 10, 44, PAPER, { stroke: AMBER, "stroke-width": 2, rx: 1 }), ...arrow(x + q * 8, 216, x + q * 32, 206, AMBER, 2.6)); }
   }
   if (c0.hook) for (const q of new Set(spots(c0.hook, at))) { const x = Math.max(3, q.x - q.w - 4), y = Math.max(3, q.y - q.h - 4), w = Math.min(W - 3, q.x + q.w + 4) - x, h = Math.min(H - 3, q.y + q.h + 4) - y; pic.append(...[[PAPER, 6], [BLUE, 3]].map(([c, sw]) => box(x, y, w, h, "none", { rx: 5, stroke: c, "stroke-width": sw }))); }
   for (const m of c0.moves) {
@@ -161,6 +160,7 @@ function marks(d, at, side, pic, out) {
     else if ((m.way === "up" || m.way === "down") && R - L > W - 36) { const y = Math.max(34, T - 6); m.way === "up" ? put(mid, y, mid, y - 30, MOVE, 3.6) : put(mid, y - 30, mid, y, MOVE, 3.6); }
     else if (m.way === "up" || m.way === "down") for (const q of all2.length > 1 ? all2 : [all2[0]]) { const out2 = q.x < 90 ? q.x - q.w - 9 : q.x + q.w + 9, x = out2 < 8 || out2 > W - 8 ? (q.x < 90 ? q.x + q.w + 9 : q.x - q.w - 9) : out2, [a, b] = m.way === "up" ? [q.y + 18, q.y - 18] : [q.y - 18, q.y + 18]; put(x, a, x, b, MOVE, 3.6); }
     else if (m.way === "left") put(mid + 19, low, mid - 19, low, MOVE, 3.6); else if (m.way === "right") put(mid - 19, low, mid + 19, low, MOVE, 3.6);
+    else if (m.way === "turn" && m.at === "body" && at.body === all2[0] && T > 200) put(66, 106, 114, 106, MOVE, 3.6, -0.35);
     else if (m.way === "turn") put(mid - 18, Math.max(16, T - 3), mid + 18, Math.max(16, T - 3), MOVE, 3.6, -0.5);
     else { const top = Math.min(H - 36, B + 10); m.way === "closer" ? put(mid, top, mid, top + 29, MOVE, 5.5) : put(mid, top + 29, mid, top, MOVE, 5.5); }
   }
@@ -170,13 +170,15 @@ function marks(d, at, side, pic, out) {
 const first = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 /** The marks of one shot in words: its colour and what it says. */
 export function notes(x) {
-  const d = x.draw; if (!d) return []; const c = chosen(d), from = { left: "from the left", right: "from the right", front: "in front of you", behind: "behind you", above: "from above" }, l = d.light;
+  const d = x.draw; if (!d) return []; const c = chosen(d, x.n), from = { left: "from the left", right: "from the right", front: "in front of you", behind: "behind you", above: "from above" }, l = d.light;
   return [lit(d) ? [AMBER, `${LIGHTNAME[l.kind]} ${from[l.from] ?? ""}${l.bounce === "left" || l.bounce === "right" ? `, white card on the ${l.bounce}` : ""}`] : null, c.hook ? [BLUE, `Hook: ${c.hook.what}`] : null, ...c.moves.map((m) => (m.what ? [MOVE, first(m.what)] : null)), CAMNAME[c.cam] ? [RED, CAMNAME[c.cam]] : null].filter(Boolean);
 }
 /** What the colours mean, only for what is seen. */
 export function legend(shots) {
   const seen = new Set(shots.flatMap((x) => notes(x).map((n) => n[0]))); return [[AMBER, "Light"], [BLUE, "Hook prop"], [MOVE, "You or a thing moves"], [RED, "Camera moves"]].filter(([c]) => seen.has(c));
 }
+/** How large the words on screen are, and how high their box is. */
+const worded = (text) => { const size = text.length > 46 ? 10.5 : text.length > 22 ? 13 : 16; return { size, h: fit(text, Math.floor(138 / (size * 0.54)), 4).length * size * 1.18 + 12 }; };
 /** One panel. x is the shot, x.draw what is in the picture. */
 export function panel(x) {
   const d = x.draw ?? guess(x), size = SCALE[x.size] ? x.size : CODE[x.size] ?? "Medium", top = x.angle === "Top", card = d.place === "card", light = `${x.light}`.toLowerCase(), people = (d.people ?? []).slice(0, 3);
@@ -191,20 +193,22 @@ export function panel(x) {
   if (side === "behind") svg.append(dot(90, 128, 70, YELLOW, { stroke: "none", opacity: 0.55 }));
   const tableY = size === "Wide" ? 214 : size === "Full" ? 216 : size === "Close" ? 274 : 252, [s0, y0] = SCALE[size], tilt = x.angle === "High" ? 10 : x.angle === "Low" ? -14 : 0, s = people.length > 1 ? s0 * (people.length > 2 ? 0.58 : 0.72) : s0;
   // In front of a person things lie low, behind them they stand on the wall.
-  const things = (d.things ?? []).slice(0, 6).map((t) => ({ ...t, y2: num(t.y, 50, 4, 96) * 3.2 })), put = (t) => thing(t.kind, num(t.x, 50, 6, 94) * 1.8, t.y2, (num(t.size, 30, 10, 90) * 1.8) / 42, t.text);
+  const things = (d.things ?? []).slice(0, 6).map((t) => ({ ...t, y2: num(t.y, 50, 4, 96) * 3.2, size: num(t.size, 30, 16, 90) })), put = (t) => thing(t.kind, num(t.x, 50, 6, 94) * 1.8, t.y2, (num(t.size, 30, 10, 90) * 1.8) / 42, t.text);
+  // Nothing lies under the words: what is too high in an empty picture moves down together.
+  const tall = (q) => q.size * 0.9 * (q.kind === "sheet" ? 1.35 : q.kind === "phone" || q.kind === "pin" ? 1.1 : 0.72), floor0 = x.text && d.words === "top" ? 42 + worded(x.text).h + 8 : 0, over = people.length ? 0 : Math.max(0, ...things.map((q) => floor0 - (q.y2 - tall(q)))), lowest = Math.max(0, ...things.map((q) => q.y2 + tall(q))); if (over) things.forEach((q) => { q.y2 += Math.min(over, Math.max(0, 306 - lowest)); });
   const behind = people.length && !top ? things.filter((t) => t.y2 < tableY - 6 && t.behind) : []; svg.append(...behind.map(put));
   people.forEach((p, i) => svg.append(person(p, people.length > 1 ? PLACEAT[p.at] ?? 90 : p.at === "left" ? 66 : p.at === "right" ? 114 : 90, (people.length > 1 ? y0 + (size === "Wide" || size === "Full" ? 22 : 8) : y0) + tilt, s, i, !!d.table, i ? null : (k, b) => { where[k < 0 ? "leftHand" : "rightHand"] = b; }))); if (people.length) where.body = { x: 90, y: 236, w: 30, h: 20 };
   if (d.table && !top && !card) svg.append(box(-4, tableY, W + 8, 8, WOOD), el("rect", { y: tableY + 8, width: W, height: H, fill: "#B8926A" }));
   // Hands that lie on the table are in front of it.
   if (d.table && !top && !card) people.forEach((p, i) => { const px = people.length > 1 ? PLACEAT[p.at] ?? 90 : p.at === "left" ? 66 : p.at === "right" ? 114 : 90, room = people.length > 1 ? 24 : 60; for (const [side, at, kind, text] of [[-1, p.left, p.holdsLeft, p.textLeft], [1, p.right, p.holdsRight, p.textRight]]) if (at === "table" || at === "far") { const hx = px + side * Math.min(room, (at === "far" ? 22 : 15) * s), w = Math.min(50, 17 * s); if (kind && kind !== "none") { svg.append(thing(kind, hx, tableY + 10 + w * 0.42, w / 40, text)); if (!i) where[side < 0 ? "leftHand" : "rightHand"] = { x: hx, y: tableY + 10 + w * 0.42, w: w / 2, h: w * 0.36 }; } svg.append(...LIMB(`M${hx} ${tableY - 14}V${tableY + 3}`, i ? SHIRT2 : SHIRT, 6 * s), dot(hx, tableY + 6, 3.6 * s, SKIN)); } });
   svg.append(...things.filter((t) => !behind.includes(t)).map(put));
-  const hand = (side) => { const at = things.find((t) => (side < 0 ? t.x <= 50 : t.x >= 50)) ?? things.at(-1), hx = (at ? num(at.x, 50, 6, 94) * 1.8 : 90) + side * 24, hy = at ? at.y2 + num(at.size, 30, 10, 90) * 1.8 * (at.kind === "sheet" ? 0.66 : 0.36) + 6 : 200; return [...LIMB(`M${90 + side * 62} 326L${hx + side * 8} ${hy + 16}`, SHIRT, 24), path(`M${hx + side * 14} ${hy + 20}Q${hx + side * 18} ${hy + 2} ${hx + side * 4} ${hy - 2}L${hx - side * 10} ${hy - 12}Q${hx - side * 15} ${hy - 9} ${hx - side * 10} ${hy - 4}L${hx - side * 4} ${hy + 4}Q${hx - side * 8} ${hy + 14} ${hx - side * 2} ${hy + 22}z`, SKIN)]; };
+  const hand = (side) => { const at = things.find((t) => (side < 0 ? t.x <= 50 : t.x >= 50)) ?? things.at(-1), hx = (at ? num(at.x, 50, 6, 94) * 1.8 : 90) + side * 24, hy = at ? at.y2 + at.size * 1.8 * (at.kind === "sheet" ? 0.66 : 0.36) + 6 : 200; where[side < 0 ? "leftHand" : "rightHand"] = where.body = { x: hx + side * 4, y: hy + 18, w: 17, h: 22 }; return [...LIMB(`M${90 + side * 62} 326L${hx + side * 8} ${hy + 16}`, SHIRT, 24), path(`M${hx + side * 14} ${hy + 20}Q${hx + side * 18} ${hy + 2} ${hx + side * 4} ${hy - 2}L${hx - side * 10} ${hy - 12}Q${hx - side * 15} ${hy - 9} ${hx - side * 10} ${hy - 4}L${hx - side * 4} ${hy + 4}Q${hx - side * 8} ${hy + 14} ${hx - side * 2} ${hy + 22}z`, SKIN)]; };
   if (d.hand === "left" || d.hand === "both") svg.append(...hand(-1)); if (d.hand === "right" || d.hand === "both") svg.append(...hand(1));
   // The words as they will be read, above the face and clear of Instagram's own buttons.
   if (x.text && d.words !== "none") {
-    const fill = { white: PAPER, blue: BLUE, red: RED, dark: "#16213A" }[d.tone] ?? PAPER, size = x.text.length > 46 ? 10.5 : x.text.length > 22 ? 13 : 16, rows = fit(x.text, Math.floor(138 / (size * 0.54)), 4), h = rows.length * size * 1.18 + 12, y = d.words === "low" ? 214 - h : d.words === "middle" ? 150 - h / 2 : 42;
+    const fill = { white: PAPER, blue: BLUE, red: RED, dark: "#16213A" }[d.tone] ?? PAPER, { size, h } = worded(x.text), y = d.words === "low" ? 214 - h : d.words === "middle" ? 150 - h / 2 : 42;
     svg.append(box(14, y, 152, h, card && dark ? "none" : fill, { rx: 6, stroke: card && dark ? "none" : INK, "stroke-width": 0.8 }), words(x.text, 20, y + 4, 140, h - 8, { size, weight: 800, fill: fill === PAPER && !(card && dark) ? INK : PAPER }));
   }
-  things.forEach((q, i) => { const w = num(q.size, 30, 10, 90) * 0.9; where[i + 1] = { x: num(q.x, 50, 6, 94) * 1.8, y: q.y2, w, h: w * (q.kind === "sheet" ? 1.35 : q.kind === "phone" || q.kind === "pin" ? 1.1 : 0.72) }; });
-  marks(d, where, side, svg, out); out.append(box(0.5, 0.5, W - 1, H - 1, "none", { stroke: LINE, rx: 3 })); return out;
+  things.forEach((q, i) => { where[i + 1] = { x: num(q.x, 50, 6, 94) * 1.8, y: q.y2, w: q.size * 0.9, h: tall(q) }; });
+  marks(d, where, side, svg, out, x.n); out.append(box(0.5, 0.5, W - 1, H - 1, "none", { stroke: LINE, rx: 3 })); return out;
 }
