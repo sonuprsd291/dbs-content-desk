@@ -31,3 +31,4 @@ test("the last asks are read, without hashtags and without the piece itself", as
   assert.deepEqual(R.asksOf(p), ["Send this to your sales head."]); assert.deepEqual(R.asksOf(p, { reel: a, post: 0 }), []); assert.equal(R.asksText([]), ""); assert.match(R.toldOf(p)[0], /one \| Your report hides this\. \| .*Check it tonight/);
   const { one } = await import("../src/db.ts"); const r = one("SELECT form, way FROM reels WHERE id=?", a); assert.equal(r.form, "talk"); assert.equal(r.way, "film");
 });
+test("every ask has to earn something for the brand", async () => { const { HONEST } = await import("../src/ai.ts"); for (const x of [/An enquiry:/, /A follower:/, /Reach:/, /shows a product or service of the brand/]) assert.match(HONEST, x); });

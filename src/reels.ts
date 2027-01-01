@@ -76,7 +76,7 @@ export const asksOf = (pid: number, not = { reel: 0, post: 0 }) => [
   ...all("SELECT script FROM reels WHERE profile_id=? AND id!=? AND script!='' ORDER BY id DESC LIMIT 6", pid, not.reel).map((x) => /\nCTA\b[^\n]*\n+([^\n]+)/.exec(x.script)?.[1]),
   ...all("SELECT caption FROM posts WHERE profile_id=? AND id!=? AND caption!='' ORDER BY id DESC LIMIT 6", pid, not.post).map((x) => x.caption.split("\n").map((l: string) => l.trim()).filter((l: string) => l && !l.startsWith("#")).at(-1)),
 ].filter((x): x is string => !!x).map((x) => x.slice(0, 160));
-export const asksText = (list: string[]) => (list.length ? `\n<asks_used_lately>\nThe asks of the last pieces. This one asks for another action than the newest two, and no wording comes back.\n${list.map((x) => `- ${x}`).join("\n")}\n</asks_used_lately>` : "");
+export const asksText = (list: string[]) => (list.length ? `\n<asks_used_lately>\nThe asks of the last pieces. No wording comes back. When the newest one asked to send, save or comment, this one brings an enquiry or a follower.\n${list.map((x) => `- ${x}`).join("\n")}\n</asks_used_lately>` : "");
 /** Late Reels get the next free days, one a day, in their old order. */
 export function moveLate(profileId: number) {
   const now = day(), late = all("SELECT id FROM reels WHERE profile_id=? AND archived='' AND stage!='posted' AND buffer=0 AND date!='' AND date<? ORDER BY date, id", profileId, now);
