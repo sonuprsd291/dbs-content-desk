@@ -44,6 +44,7 @@ export function saveBrand(p: any, b: any) {
   if (["bold", "clean", "photo"].includes(b.look)) o.look = b.look;
   if (b.follow !== undefined) o.follow = b.follow ? 1 : 0;
   if (["", "off", "supplements", "pharma", "finance", "education", "general"].includes(b.claims)) o.claims = b.claims;
+  if (["", "high", "all", "small"].includes(b.buyers)) o.buyers = b.buyers;
   if (b.nologo !== undefined) o.nologo = b.nologo ? 1 : 0;
   if (b.remove === "logo_dark" || b.remove === "font") o[b.remove] = "";
   patch("profiles", p.id, o);
@@ -211,6 +212,7 @@ export function upgrade() {
   for (const c of ["niche", "pains", "asks", "cta", "website", "dark", "accent", "look", "rules", "guide_name", "guide_text", "found", "logo", "logo_dark", "font", "folder", "done_folder"])
     if (!have.has(c)) db.exec(`ALTER TABLE profiles ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
   if (!have.has("follow")) db.exec("ALTER TABLE profiles ADD COLUMN follow INTEGER NOT NULL DEFAULT 1");
+  if (!have.has("buyers")) db.exec("ALTER TABLE profiles ADD COLUMN buyers TEXT NOT NULL DEFAULT ''");
   if (!have.has("claims")) db.exec("ALTER TABLE profiles ADD COLUMN claims TEXT NOT NULL DEFAULT ''");
   if (!have.has("nologo")) db.exec("ALTER TABLE profiles ADD COLUMN nologo INTEGER NOT NULL DEFAULT 0");
   if (!all<{ name: string }>("PRAGMA table_info(posts)").some((x) => x.name === "report")) db.exec("ALTER TABLE posts ADD COLUMN report TEXT NOT NULL DEFAULT ''");

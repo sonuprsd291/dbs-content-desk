@@ -1,6 +1,7 @@
 import { all, db, insert, one, patch, run, spentOn } from "./db.ts";
 import { adOf, cleanAd, plainAdScript, plainCopy, type Ad } from "./ads.ts";
 import { BLANK, freePictures } from "./cut.ts";
+import { FORMS, formOf, isForm, mixForms } from "./forms.ts";
 import { aiOn } from "./ai.ts";
 import { learned, playbookOf, refFull, skillsOf, performOf } from "./learn.ts";
 import { better } from "./perform.ts";
@@ -14,6 +15,8 @@ import { chosenLook3 } from "./looks3.ts";
 import { DRAWS, chosenLook, drawOf, usualDraw } from "./looks.ts";
 
 export const STAGES = ["idea", "scripted", "approved", "shot", "edited", "scheduled", "posted"] as const;
+// Which kind of script it is: to the camera, a story, an acted scene and so on. Empty means it follows its reference.
+for (const x of ["reels", "ideas"]) if (!all(`PRAGMA table_info(${x})`).some((c) => c.name === "form")) db.exec(`ALTER TABLE ${x} ADD COLUMN form TEXT NOT NULL DEFAULT ''`);
 /** How a video is made: "voice" is made with AI, "film" is shot by the person, and empty means nobody chose yet. */
 export const WAYS = ["voice", "film"] as const;
 // The last choice of a business is where its next video starts. An older app starts with its newest Reel.
@@ -28,7 +31,7 @@ export const choseDraw = (profileId: number, draw: string) => { if (DRAWS.includ
 export const choseWay = (profileId: number, way: string) => { if (WAYS.includes(way as any)) patch("profiles", profileId, { way }); };
 const J = (v: string, d: any) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
 const day = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-export type Reel = { id: number; profile_id: number; topic: string; script: string; notes: string; stage: string; way: string; draw: string; look: number | null; look3: number | null; mine: number; page: string; date: string; skill_id: number | null; ref_id: number | null; edit: string; at_time: string; sent: any; buffer: number; url: string; posted_at: string | null; views: number | null; saves: number | null; leads: number | null; viral: Viral | null; shots: Shots | null; video: ReturnType<typeof forScreen>; voiceStart: ReturnType<typeof voiceStart>; ad: Ad | null };
+export type Reel = { id: number; profile_id: number; topic: string; script: string; notes: string; stage: string; way: string; draw: string; look: number | null; look3: number | null; mine: number; form: string; page: string; date: string; skill_id: number | null; ref_id: number | null; edit: string; at_time: string; sent: any; buffer: number; url: string; posted_at: string | null; views: number | null; saves: number | null; leads: number | null; viral: Viral | null; shots: Shots | null; video: ReturnType<typeof forScreen>; voiceStart: ReturnType<typeof voiceStart>; ad: Ad | null };
 export const reelFull = (r: any): Reel => ({ ...r, ad: adOf(r), sent: J(r.hub_sent, null), viral: J(r.viral, null) as Viral | null, shots: fullPlan(J(r.shots, null)), video: forScreen(videoOf(r)), voiceStart: voiceStart(r), draw: drawOf(r), look: drawOf(r) === "motion" ? chosenLook(r).id : null, look3: drawOf(r) === "people" ? chosenLook3(r).id : null, spent: spentOn(r.id) });
 
 /** Where a Reel stands after its voice, clips or video changed. A finished video is ready to post; a changed one has to be made again. */
@@ -54,15 +57,26 @@ export function settleOld() {
 export function reelCards(profileId: number) {
   return all("SELECT * FROM reels WHERE profile_id=? AND archived='' ORDER BY date='', date, id", profileId).map((r) => {
     const f = reelFull(r), n = f.shots?.shots ?? [];
-    return { id: r.id, topic: r.topic, ad: f.ad && { goal: f.ad.goal, spend: f.ad.spend, of: f.ad.of, opening: f.ad.opening }, page: r.page, date: r.date, stage: r.stage, way: r.way, draw: r.way === "voice" ? drawOf(r) : "", mine: r.mine, sent: J(r.hub_sent, null), at_time: r.at_time, buffer: r.buffer, skill_id: r.skill_id, ref_id: r.ref_id, script: !!r.script, blank: BLANK.test(r.script), edit: !!r.edit, clips: f.video?.clips.length ?? 0, made: !!f.video?.at, stale: !!f.video?.stale, fixed: !!f.video?.at || !!aiVoice(f.video), unclear: f.video?.clips.find((c) => c.voice)?.voice?.check?.unclear.length ?? 0, viral: f.viral, shots: n.length, done: n.filter((x) => x.done).length, url: r.url, posted_at: r.posted_at, views: r.views, saves: r.saves, leads: r.leads };
+    return { id: r.id, topic: r.topic, ad: f.ad && { goal: f.ad.goal, spend: f.ad.spend, of: f.ad.of, opening: f.ad.opening }, page: r.page, date: r.date, stage: r.stage, way: r.way, form: r.form, draw: r.way === "voice" ? drawOf(r) : "", mine: r.mine, sent: J(r.hub_sent, null), at_time: r.at_time, buffer: r.buffer, skill_id: r.skill_id, ref_id: r.ref_id, script: !!r.script, blank: BLANK.test(r.script), edit: !!r.edit, clips: f.video?.clips.length ?? 0, made: !!f.video?.at, stale: !!f.video?.stale, fixed: !!f.video?.at || !!aiVoice(f.video), unclear: f.video?.clips.find((c) => c.voice)?.voice?.check?.unclear.length ?? 0, viral: f.viral, shots: n.length, done: n.filter((x) => x.done).length, url: r.url, posted_at: r.posted_at, views: r.views, saves: r.saves, leads: r.leads };
   });
 }
-export function addReel(p: any, b: { topic: string; skill_id?: number | null; ref_id?: number | null; page?: string; date?: string; notes?: string; way?: string; draw?: string; script?: string; ad?: Ad | null }) {
+export function addReel(p: any, b: { topic: string; skill_id?: number | null; ref_id?: number | null; page?: string; date?: string; notes?: string; way?: string; draw?: string; script?: string; ad?: Ad | null; form?: string }) {
   const s = b.skill_id ? skillsOf(p.id).find((x) => x.id === b.skill_id) : null;
   const ref = b.ref_id ? one("SELECT id FROM refs WHERE id=? AND profile_id=?", b.ref_id, p.id) : s?.refs[0] ? one("SELECT id FROM refs WHERE id=? AND profile_id=?", s.refs[0], p.id) : null;
   const mine: Record<string, any> = b.script?.trim() ? { script: b.script.trim(), stage: "scripted", mine: 1 } : {};
-  return insert("reels", { profile_id: p.id, topic: b.topic, draw: b.draw || usualDraw(p.id), ...mine, skill_id: s?.id ?? null, ref_id: ref?.id ?? null, page: b.page || s?.page || "", date: b.date ?? "", notes: b.notes ?? "", ad: b.ad ? JSON.stringify(b.ad) : "", way: b.way ?? one("SELECT way FROM profiles WHERE id=?", p.id)?.way ?? "" });
+  return insert("reels", { profile_id: p.id, topic: b.topic, draw: b.draw || usualDraw(p.id), ...mine, skill_id: s?.id ?? null, ref_id: ref?.id ?? null, page: b.page || s?.page || "", date: b.date ?? "", notes: b.notes ?? "", ad: b.ad ? JSON.stringify(b.ad) : "", form: !b.ad && isForm(b.form) ? b.form : "", way: b.way ?? (!b.ad && b.form === "talk" ? "film" : undefined) ?? one("SELECT way FROM profiles WHERE id=?", p.id)?.way ?? "" });
 }
+/** The newest scripts in a line each, so the next one does not tell the same again. */
+export const toldOf = (pid: number, not = 0) => all("SELECT topic, script FROM reels WHERE profile_id=? AND id!=? AND script!='' AND ad='' ORDER BY id DESC LIMIT 12", pid, not).map((x) => {
+  const said = [...x.script.matchAll(/^(?!on screen|words on|first line)[^:[\n]{1,40}:\s*"(.+?)"?\s*$/gim)].map((m) => m[1] as string).filter((y) => y !== "...");
+  return `- ${x.topic.slice(0, 140)} | ${(said[0] ?? "").slice(0, 120)} | ${said.slice(-2).join(" ").slice(0, 160)}`;
+});
+/** How the newest pieces of every kind asked for something, so the next one asks in another way. */
+export const asksOf = (pid: number, not = { reel: 0, post: 0 }) => [
+  ...all("SELECT script FROM reels WHERE profile_id=? AND id!=? AND script!='' ORDER BY id DESC LIMIT 6", pid, not.reel).map((x) => /\nCTA\b[^\n]*\n+([^\n]+)/.exec(x.script)?.[1]),
+  ...all("SELECT caption FROM posts WHERE profile_id=? AND id!=? AND caption!='' ORDER BY id DESC LIMIT 6", pid, not.post).map((x) => x.caption.split("\n").map((l: string) => l.trim()).filter((l: string) => l && !l.startsWith("#")).at(-1)),
+].filter((x): x is string => !!x).map((x) => x.slice(0, 160));
+export const asksText = (list: string[]) => (list.length ? `\n<asks_used_lately>\nThe asks of the last pieces. This one asks for another action than the newest two, and no wording comes back.\n${list.map((x) => `- ${x}`).join("\n")}\n</asks_used_lately>` : "");
 /** Late Reels get the next free days, one a day, in their old order. */
 export function moveLate(profileId: number) {
   const now = day(), late = all("SELECT id FROM reels WHERE profile_id=? AND archived='' AND stage!='posted' AND buffer=0 AND date!='' AND date<? ORDER BY date, id", profileId, now);
@@ -107,6 +121,8 @@ export async function doStep(id: number, step: Step, how = "") {
   }
   const l = learned(p, reel.topic, reel.skill_id, reel.ref_id, !!reel.ad); // paid views say nothing about free ones, and the other way round
   const keep = <T>(v: T) => { if (one("SELECT script FROM reels WHERE id=?", id)?.script !== reel.script) throw new Error("The script changed while this was being made. Press it again."); return v; };
+  const form = formOf(reel, l.ref, l.skill); if (!reel.ad && step === "script" && reel.form !== form) patch("reels", id, { form });
+  if (!reel.ad) { reel.form = form; if (step === "script") { l.told = toldOf(p.id, id); l.asks = asksText(asksOf(p.id, { reel: id, post: 0 })); } }
   if (step === "script") patch("reels", id, { mine: 0 });
   if (step === "script" && reel.ad) { const r = keep(await write.writeAd(p, l, reel)); save(id, r.script); keepCopy(id, r); }
   else if (step === "script") {
@@ -142,12 +158,12 @@ export async function makeHooks(p: any, topic: string, pattern: string) {
   const list = await write.writeHooks(p, l, topic, pattern);
   for (const x of list.reverse()) insert("hooks", { profile_id: p.id, topic, text: x.text, pattern: x.pattern, why: x.why, ref_id: x.ref_id && ids.has(x.ref_id) ? x.ref_id : null });
 }
-export type Pick = { topic: string; skill_id: number | null; ref_id: number | null; why: string };
+export type Pick = { form?: string; topic: string; skill_id: number | null; ref_id: number | null; why: string };
 /** Ideas nobody used yet: first the ones made from the customer's worries, then those waiting in the studies, best performing references first. */
 export function storedIdeas(p: any, n = 60): Pick[] {
   const used = all("SELECT topic, ref_id FROM reels WHERE profile_id=?", p.id), have = new Set([...used, ...all("SELECT topic FROM posts WHERE profile_id=? AND topic!=''", p.id), ...all("SELECT topic FROM hidden WHERE profile_id=?", p.id)].map((x) => x.topic.toLowerCase())), skills = skillsOf(p.id, false);
   const how = performOf(p.id), lists = all("SELECT * FROM refs WHERE profile_id=? AND ad=0 AND study!='' AND verdict!='skip' AND archived=''", p.id).sort((a, b) => better(how.get(a.id)!, how.get(b.id)!)).map((r) => ((J(r.study, {}).ideas ?? []) as string[]).filter((t) => !have.has(t.toLowerCase())).map((topic) => ({ topic, skill_id: skills.find((s) => s.refs.includes(r.id))?.id ?? null, ref_id: r.id, why: `Built like: ${r.title}` })));
-  const out: Pick[] = (all("SELECT topic, skill_id, ref_id, why FROM ideas WHERE profile_id=? ORDER BY id DESC", p.id) as Pick[]).filter((x) => !have.has(x.topic.toLowerCase())).slice(0, n);
+  const out: Pick[] = (all("SELECT topic, skill_id, ref_id, why, form FROM ideas WHERE profile_id=? ORDER BY id DESC", p.id) as Pick[]).filter((x) => !have.has(x.topic.toLowerCase())).slice(0, n);
   for (let i = 0; out.length < n && lists.some((l) => l[i]); i++) for (const l of lists) if (l[i] && out.length < n) out.push(l[i]);
   return out;
 }
@@ -161,12 +177,12 @@ export async function think(id: number) {
 /** Ten new ideas for the Ideas page. */
 export async function makeIdeas(p: any, focus: string) {
   const got = await weekPicks(p, 10, focus); if (!got.length) throw new Error("No new ideas came back. Try again.");
-  for (const x of got.reverse()) insert("ideas", { profile_id: p.id, topic: x.topic.trim().slice(0, 300), why: x.why.trim(), skill_id: x.skill_id, ref_id: x.ref_id });
+  for (const x of got.reverse()) insert("ideas", { profile_id: p.id, topic: x.topic.trim().slice(0, 300), why: x.why.trim(), skill_id: x.skill_id, ref_id: x.ref_id, form: x.form ?? "" });
 }
 export async function weekPicks(p: any, n: number, focus: string): Promise<Pick[]> {
   if (!aiOn()) return storedIdeas(p, n);
   const skills = skillsOf(p.id, false), refs = all("SELECT id, title, format FROM refs WHERE profile_id=? AND ad=0 AND study!='' AND verdict!='skip' AND archived=''", p.id), topics = ['reels', 'posts', 'ideas', 'hidden'].flatMap((t) => all(`SELECT topic FROM ${t} WHERE profile_id=? AND topic!=''`, p.id)).map((x) => x.topic);
-  const got = await write.weekTopics(p, learned(p, focus || p.pains || ""), n, focus, skills, refs, topics);
+  const got = await write.weekTopics(p, learned(p, focus || p.pains || ""), n, focus, skills, refs, topics, mixForms(refs.map((x) => x.format), n));
   return got.map((x) => ({ ...x, skill_id: skills.some((s) => s.id === x.skill_id) ? x.skill_id : null, ref_id: refs.some((r) => r.id === x.ref_id) ? x.ref_id : null }));
 }
 /** What it used stays in the total, but no later Reel with the same number may get it. */

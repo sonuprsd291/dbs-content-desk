@@ -4,6 +4,7 @@ import { PROOF } from "./perform.ts";
 import { z } from "zod";
 import { HONEST, about, ask, type Pic } from "./ai.ts";
 import type { Facts } from "./measure.ts";
+import { FORMS, FORM_KEYS, formOf, isForm, type FormKey } from "./forms.ts";
 import { LookOut, choices, lookText, type Look } from "./look.ts";
 
 // ---------- shapes ----------
@@ -29,7 +30,7 @@ export type Playbook = {
   edit: { rules: string[]; formats: string[] };
   look?: Look; lately?: { at: string; lines: string[] }[]; results?: number;
 };
-export type Learned = { core?: string; instructions: string; look: Look; book: Playbook | null; lessons: string[]; skill: any; ref: any; near: any[]; results: string[]; pace?: string };
+export type Learned = { core?: string; instructions: string; look: Look; book: Playbook | null; lessons: string[]; skill: any; ref: any; near: any[]; results: string[]; pace?: string; /** Scripts of this business that exist already, so none is told twice. */ told?: string[]; asks?: string };
 export type Shot = { n: number; clip: string; time: string; size: string; angle: string; move: string; scene: string; action: string; comp: string; light: string; line: string; text: string; props: string; done?: boolean; /** How often it was filmed, and the best one of them. */ takes?: number; best?: number };
 export type Shots = { summary: string; shots: Shot[]; setups: { name: string; location: string; look: string; notes: string; shots: number[] }[]; props: string[]; wardrobe: string[]; kit: string[] };
 export type Viral = { gates: { name: string; max: number; score: number; fix: string }[]; by: string; at: string; total?: number; stale?: boolean };
@@ -185,11 +186,15 @@ export function applyGrowth(book: Playbook, g: Grown, ok: Set<number>, ad = fals
 }
 
 // ---------- create ----------
-const Topics = z.object({ reels: z.array(z.object({ topic: z.string(), skill_id: z.number().nullable(), ref_id: z.number().nullable(), why: z.string() })) });
-export async function weekTopics(p: any, l: Learned, n: number, focus: string, skills: any[], refs: any[], already: string[]) {
-  const system = `You choose topics for ${n} Reels. Start from the profile: a worry its audience has, a question customers really ask, or a service it sells. Turn that into one situation or one claim this audience knows from their own week. The topic is a person in trouble or a thing found out too late, never the name of a subject: a reader must feel the loss and want to know how it ends. Only then match it to one of the listed formats and one of the listed references.
+const Topics = z.object({ reels: z.array(z.object({ topic: z.string(), form: z.enum(FORM_KEYS), skill_id: z.number().nullable(), ref_id: z.number().nullable(), why: z.string() })) });
+export async function weekTopics(p: any, l: Learned, n: number, focus: string, skills: any[], refs: any[], already: string[], forms: FormKey[] = []) {
+  const kinds = FORM_KEYS.filter((k) => forms.includes(k));
+  const system = `You choose topics for ${n} Reels. Start from the profile: a worry its audience has, a question customers really ask, or a service it sells. Turn that into one situation or one claim this audience knows from their own week. A topic is never just the name of a subject. Only then match it to one of the listed formats and one of the listed references.
 The references show how a Reel can be built. Never take a topic, a claim, a story or words from their titles. A topic that would fit any other business in this field is too general; make it one only this profile would post. Spread the topics over different worries and services.
 topic: one line in the profile's language that already contains the hook idea. It never says how the piece ends or what to ask for: the ask is written later, with the script. why: which worry, question or service of the profile it answers, in one short sentence. Mix formats. Do not repeat or reword a topic that exists. Use only ids from the lists.
+form: the kind of Reel. Make exactly this many of each:
+${kinds.map((k) => `- ${forms.filter((x) => x === k).length} of ${k}: ${FORMS[k].name}. The topic is ${FORMS[k].idea}.`).join("\n")}
+Write each topic the way its kind is opened. Only story topics are about what happened to a person; a talk topic is the sentence the person says to the camera. Choose for each the reference and the format of the same kind. All topics differ in what goes wrong: no two are about the same mistake, and a customer who bought from someone else is used at most once.
 ${HONEST}\n${DATA_NOTE}`;
   const user = `${about(p)}\n${l.core ?? ""}\n${lessonText(l, ["viral"])}\n<formats>\n${skills.map((s) => `${s.id}: ${s.name}. ${s.use_when}`).join("\n")}\n</formats>\n<references>\n${refs.map((r) => `${r.id}: ${r.title} (${r.format})`).join("\n")}\n</references>\n<topics_that_exist>\n${already.join("\n") || "none"}\n</topics_that_exist>\nFocus this time: ${focus || "the audience's most common worry"}`;
   return (await ask("week", p.id, system, user, Topics)).reels.slice(0, n);
@@ -235,9 +240,19 @@ const STORY = `A Reel is a story about one person, not an explanation. Someone l
 - The last line goes back to the person from the opening, in their new situation. It feels like an ending, not like a cut.
 - One ask at the end, short.
 The person is an example unless the profile gives a real case. Then the script says so in passing, with words like "Let's say", and no number is presented as a real result.
-The story decides the length: usually 45 to 70 seconds, which is 120 to 200 spoken words. 15 to 30 seconds only for a joke or one single moment. This goes before any shorter length in the playbook. Never leave out a part to be shorter, and never fill to be longer. A line with only ... is a short silence: use it once or twice, before the cause and before the ending.`;
+The story decides the length: usually 45 to 70 seconds, which is 120 to 190 spoken words. 15 to 30 seconds only for a joke or one single moment. This goes before any shorter length in the playbook. Never leave out a part to be shorter, and never fill to be longer. A line with only ... is a short silence: use it once or twice, before the cause and before the ending.`;
 /** An ad is built in another way than a Reel people follow for free. */
-const buildOf = (reel: any) => (adOf(reel) ? `${AD_LAYOUT}\n${AD_STORY}` : `${LAYOUT}\n${STORY}`);
+/** What holds for a script of any kind. */
+const HOLD = `For every kind: the first line says something within 2 seconds, without a greeting or a topic. A word the audience may not know is explained in half a sentence. What is an example is called an example. Say "save this" only when there is something to look up again, and say when they will need it. The ask at the end is about this subject, in the words of this video.`;
+/** How this kind of script is laid out and built. */
+const kindText = (k: FormKey, voice = false) => {
+  const f = FORMS[k], most = `Length: ${f.words[0]} to ${f.words[1]} spoken words, ${f.secs}. Count the spoken words before you answer. Over ${f.words[1]} is a mistake: then take out a whole beat, never the small words that make it sound natural.`;
+  if (k === "story") return `${LAYOUT}\n${STORY}\n${most}`;
+  const plan = LAYOUT.replace(/STORY \([\s\S]*?\), HOOK/, "PLAN (four short lines, decided before anything else is written. For whom: the one viewer. The point: the one thing it says. Until the end: why they stay. Take away: what they do or think differently), HOOK");
+  return `${plan}\nThis Reel is of the kind "${f.name}". Keep to that kind. Do not turn it into a story about a made-up person.\n${f.build}\n${HOLD}${voice ? "\nThis one is made with a recorded voice and pictures, nobody is filmed. Write the same words, and let the directions say what is seen at each line in place of the person." : ""}\n${most}`;
+};
+const buildOf = (reel: any) => (adOf(reel) ? `${AD_LAYOUT}\n${AD_STORY}` : kindText(isForm(reel.form) ? reel.form : "story", reel.way === "voice"));
+const toldText = (l: Learned) => (l.told?.length ? `\n<scripts_that_exist>\nThe last ones of this business: the subject, the first spoken line and the ending. The new one is different in its opening, its example or trade, what goes wrong and how it ends. Do not use their turns of phrase again, such as the same way to begin, to ask for saving or to close. When the cast is used, another one of them is at the centre than last time.\n${l.told.join("\n")}\n</scripts_that_exist>` : "");
 const askedOf = (reel: any) => { const ad = adOf(reel); return ad ? `\n${adText(ad)}` : ""; };
 /** Asked of every script, also when the playbook has its own checks. */
 export const STAY: Gate[] = [
@@ -263,11 +278,10 @@ ${HONEST}\n${DATA_NOTE}`;
 export async function writeScript(p: any, l: Learned, reel: any, how = "") {
   if (reel.script && how) return changeScript(p, l, reel, how);
   const system = `You write the script for one Reel that this person will film with a phone.
-${LAYOUT}
-${STORY}
-Where the format, the main reference or the playbook would break this story, the story wins. Work in the order of the viral formula. Use what the playbook says about opening, storytelling, visuals, sound and editing. Copy how the main reference is built, never what it says.
+${buildOf(reel)}
+The playbook was written for all kinds of Reels. Where it, the format or the main reference would break this kind, this kind wins. Work in the order of the viral formula. Use what the playbook says about opening, storytelling, visuals, sound and editing. Copy how the main reference is built, never what it says.
 ${HONEST}\n${DATA_NOTE}`;
-  const user = `${about(p)}\n${lessonText(l)}\n<reel page="${reel.page || p.name}">\nTopic: ${reel.topic}\nNotes from the person: ${reel.notes || "none"}\n</reel>${reel.people ? `\n<cast>\n${reel.people}\n</cast>\nThis Reel is filmed with these characters of the brand. First plan which of them the story needs: usually the owner, the one who causes the trouble, and one or two others, men and women. Use their names, and let everyone do what they are there for. Someone else may come in when the story needs another trade: say the job the first time, for example "Rohan, a wedding photographer".` : ""}`;
+  const user = `${about(p)}\n${lessonText(l)}\n<reel page="${reel.page || p.name}">\nTopic: ${reel.topic}\nNotes from the person: ${reel.notes || "none"}\n</reel>${reel.people ? `\n<cast>\n${reel.people}\n</cast>\nThis Reel is filmed with these characters of the brand. First plan which of them the story needs: usually the owner, the one who causes the trouble, and one or two others, men and women. When one person talks to the camera, only the owner of the brand speaks. Use their names, and let everyone do what they are there for. Someone else may come in when the story needs another trade: say the job the first time, for example "Rohan, a wedding photographer".` : ""}${toldText(l)}${l.asks ?? ""}`;
   return (await ask("script", p.id, system, user, ScriptOut)).script.trim();
 }
 /** Only the lines that change are written again. That costs less, and every other line is sure to stay as it is. */
@@ -290,9 +304,19 @@ export function changeLines(script: string, changes: { from: number; to: number;
   for (const x of list.reverse()) lines.splice(x.from - 1, x.to - x.from + 1, ...(x.text ? x.text.split("\n").map((t) => t.replace(/^\d+\| ?/, "")) : []));
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
+/** The checks of a story fit only a story. The other kinds are judged by what they want to be. */
+export const asKind = (k: FormKey) => (g: Gate): Gate => {
+  const f = FORMS[k], n = g.name.trim().toLowerCase(); if (k === "story") return g;
+  if (n === "length") return { ...g, test: `${f.secs}, ${f.words[0]} to ${f.words[1]} spoken words. Longer or padded loses points.` };
+  if (n === "whole story") return { ...g, test: f.check };
+  if (n === "pain in the first line") return { ...g, test: "The first line is something this audience has lived, fears, believes wrongly or wants to know. A topic or a greeting scores 0." };
+  if (n === "reason to finish") return { ...g, test: "There is a reason to watch to the last second: an answer, a turn, the finished result or the last point. Every line adds something." };
+  if (n === "reason to save" && ["skit", "pov", "line"].includes(k)) return { ...g, test: "The viewer has a clear reason to send it to one certain person. This kind needs nothing to look up again." };
+  return g;
+};
 const ViralOut = z.object({ gates: z.array(z.object({ name: z.string(), score: z.number(), fix: z.string() })) });
 export async function viralCheck(p: any, l: Learned, reel: any): Promise<Viral> {
-  const own = (l.book?.viral.gates ?? GATES).map((x) => (x.name.trim().toLowerCase() === "length" ? { ...GATES.find((y) => y.name === "Length")!, max: x.max } : x)), ad = !!adOf(reel), gates = ad ? AD_GATES : [...own, ...STAY.filter((x) => !own.some((y) => y.name === x.name))];
+  const own = (l.book?.viral.gates ?? GATES).map((x) => (x.name.trim().toLowerCase() === "length" ? { ...GATES.find((y) => y.name === "Length")!, max: x.max } : x)), ad = !!adOf(reel), gates = ad ? AD_GATES : [...own, ...STAY.filter((x) => !own.some((y) => y.name === x.name))].map(asKind(formOf(reel, l.ref, l.skill)));
   const system = `You check ${ad ? "the script of a paid video ad" : "a Reel script"} strictly, before anyone spends time filming it. Score each check from 0 to its maximum. Most first drafts lose points. fix: the exact change that would win the lost points, naming the line and giving the new words; empty when the score is full. It is a judgement, not a promise of views.\n${DATA_NOTE}`;
   const r = await ask("check", p.id, system, `${about(p)}\n${ad ? lessonText(l, ["voice", "edit"]) : lessonText(l)}${askedOf(reel)}\n<checks>\n${gates.map((g) => `${g.name} (0 to ${g.max}): ${g.test}`).join("\n")}\n</checks>\n<script topic="${reel.topic}">\n${reel.script}\n</script>`, ViralOut);
   return { by: "Claude", at: new Date().toISOString(), gates: gates.map((g) => { const low = g.name.toLowerCase(), x = r.gates.find((y) => y.name.trim().toLowerCase() === low) ?? r.gates.find((y) => y.name.toLowerCase().startsWith(low.slice(0, 14))); if (!x) throw new Error("Claude left out a check. Try again."); return { name: g.name, max: g.max, score: Math.min(g.max, Math.max(0, Math.round(x.score))), fix: x.fix }; }) };

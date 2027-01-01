@@ -87,24 +87,30 @@ export async function research(purpose: string, system: string, user: string, o:
 const LANG: Record<string, string> = { english: "simple Indian English", hinglish: "Hinglish: Hindi in Roman letters, mixed with everyday English words", hindi: "simple Hindi in Devanagari" };
 const GOAL: Record<string, string> = { leads: "get people to message or call", sales: "get people to buy", reach: "reach new people and be shared" };
 
+/** Which customers the content is made for, by what they spend. */
+export const BUYERS: Record<string, string> = {
+  high: "Mostly customers who spend much or a middle amount: about half of all pieces for the big ones, four in ten for the middle, and at most one in ten for small ones. The people, places and sums in every story, example and sum fit that: established companies with a team, a sales head or a marketing manager, orders and projects of high value, real budgets, several branches, decisions made with a partner or a board. Their problems are theirs too: a long sales cycle, a team that does not follow up, reports nobody can explain to the management, the cost of a wrong hire or agency. Do not default to a small shop, a home business or a single seller, and do not sell by being cheap",
+  all: "The whole range in equal parts: small, middle and big customers. Change the size of the customer from piece to piece",
+  small: "Mostly small customers who watch every rupee: one owner who does most things alone, small budgets, quick results",
+};
 export const about = (p: any) => `<profile>
 Name: ${p.name}
 Type: ${p.kind}
 Writes in: ${LANG[p.language]}. Everything for the audience is in this language: topics, hooks, spoken lines, words on screen, captions and the ask. Rules, examples, references and notes can be in another language: take the idea from them, never the language.
 What they do, exactly: ${p.niche || "not given"}
-Talks to: ${p.audience || "not given"}
+Talks to: ${p.audience || "not given"}${BUYERS[p.buyers] ? `\nSize of those customers: ${BUYERS[p.buyers]}.` : ""}
 What worries those people: ${p.pains || "not given"}
 Questions customers really ask: ${p.asks ? p.asks.split("\n").slice(0, 25).join(" | ") : "not given"}
 Offers: ${p.offers || "not given"}
 How they speak: ${p.voice || "not given; copy the way they speak in the recording"}
 Never say: ${p.avoid || "nothing listed"}
 Goal: ${GOAL[p.goal]}
-What the ask should get people to do: ${p.cta ? `${p.cta} (this is the action, never the words: each piece asks for it in a line of its own)` : "not given; choose what fits the goal"}
+What the ask should get people to do: ${p.cta ? `${p.cta} This is the main action of the business, for about one piece in three. It is never the words, and most pieces ask for something that fits them better` : "not given; choose what fits the goal"}
 Brand rules: ${p.rules || "not given"}
 </profile>${p.guide_text ? `\n<brand_guide>\n${p.guide_text.slice(0, 6000)}\n</brand_guide>` : ""}${p.playbook ? `\n<playbook learned_from="references and own results">\n${p.playbook}\n</playbook>` : ""}`;
 export const liked = (refs: any[]) => refs.length ? `\n<references>\n${refs.map((r) => `- ${r.title}${r.hook ? ` (opening: ${r.hook})` : ""}: ${r.learn}`).join("\n")}\n</references>` : "";
 
-export const HONEST = `The ask is written for this one piece and could not end any other. It grows out of what the piece just showed: it names the same problem, thing or next small step in the words the piece used, and it leads to the action in the profile. If the piece was about a missing website, the ask is about their website, not about "a free consultation". One action only, short enough to say in one breath, at most 9 words where it stands on a screen. Never copy the saved ask word for word, never use one you see in earlier pieces. Never promise something in it, such as a free check, a guide, a price or a reply time, that is not in the offers or the saved ask.
+export const HONEST = `The ask is written for this one piece and could not end any other. It grows out of what the piece just showed: it names the same problem, thing or next small step in the words the piece used, and it asks for the one action that fits this piece. Choose by what the piece did to the viewer: a check or a list: save it for the moment it is needed, or do the check now and write what came out. Something everybody in the trade knows: send it to the one person it is about, named by what they do. An opinion: say which side they are on, or what happened to them. A worry with money in it, or a service shown at work: the action in the profile, said about exactly this problem. A subject with a next part: follow for that part, only if the profile really makes one. A comment with one word is only asked when the profile says that something is sent for it. Never promise a gift, a call or a document that the profile does not offer. If the piece was about a missing website, the ask is about their website, not about "a free consultation". One action only, short enough to say in one breath, at most 9 words where it stands on a screen. Never copy the saved ask word for word, never use one you see in earlier pieces. Never promise something in it, such as a free check, a guide, a price or a reply time, that is not in the offers or the saved ask.
 Never generic. Every title, slide and question must name something that belongs to this niche and this audience: their product, their situation, their worry, their words. Test each line: if any other business could post it unchanged, rewrite it.
 The references are posts this person likes. Learn how they open and how they are built. Never copy their sentences or claims.
 Use only facts that are in the recording or the profile. Never make up a number, price, result, name or quote. If a post needs a fact that is missing, write [ADD: what is needed]. Use it only for a missing fact inside words that are spoken, shown or in the caption, never for photos, clips or screen recordings: those are described without a bracket.

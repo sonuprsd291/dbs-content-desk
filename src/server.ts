@@ -19,6 +19,7 @@ import * as Core from "./core.ts";
 import * as L from "./learn.ts";
 import { PARTS as LOOK, colours, ideaOf, partsOf } from "./look.ts";
 import * as R from "./reels.ts";
+import { FORMS, isForm } from "./forms.ts";
 import * as T from "./looks3.ts";
 import { AD_TYPES, GOALS as AD_GOALS, adOf, cleanAd, hasBlank } from "./ads.ts";
 import { ICON_NAMES } from "./icons.ts";
@@ -142,7 +143,7 @@ async function state(profileId: number, open: { reel?: number; ref?: number; lea
     posts: all("SELECT * FROM posts WHERE profile_id=? AND status!='dropped' AND archived='' ORDER BY id DESC LIMIT 400", p.id).map((x) => ({ ...parsePost(x), claims: Q.postClaims(p, x) })),
     hub: { on: H.hubOn(), linked: !!p.hub_id, look: H.lookOnly(), ...H.hubCalendar(p) }, weeks, themes: goodThemes(p.id), reels: await Promise.all(R.reelCards(p.id).map(async (x) => ({ ...x, found: lies(await found(x)) }))), skills: L.skillsOf(p.id), jobs: L.jobsOf(), backup: backupState(), results: L.results(p.id),
     rules: { now: Q.ruleOf(p), auto: Q.ruleOf({ ...p, claims: "" }), list: Object.entries(Q.RULES).map(([k, x]) => ({ k, name: x.name })) },
-    reel: reel ? { ...R.reelFull(reel), claims: Q.reelClaims(p, reel, V.videoOf(reel)), gates: byHand(L.playbookOf(p.id), !!reel.ad), found: await found(reel), style: V.styleFor(reel) } : null, styles: styleList(), ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), adBook: L.playbookOf(p.id, true), core: Core.coreState(), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), posters: Object.entries(POSTERS).filter(([k]) => k !== "people" || C.canDrawPeople(p)).map(([k, x]) => ({ k, name: x.name, rows: x.rows, own: !!x.own, texts: !!x.rows || !!x.texts })), postLooks: Object.entries(LOOKS).filter(([k]) => k !== "people" || C.canDrawPeople(p)).map(([k, x]) => ({ k, name: x.name, line: x.line, of: x.of })), things: ICON_NAMES, ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(), goals: AD_GOALS,
+    reel: reel ? { ...R.reelFull(reel), claims: Q.reelClaims(p, reel, V.videoOf(reel)), gates: byHand(L.playbookOf(p.id), !!reel.ad), found: await found(reel), style: V.styleFor(reel) } : null, styles: styleList(), ref: ref ? L.refFull(ref) : null, book: L.playbookOf(p.id), adBook: L.playbookOf(p.id, true), core: Core.coreState(), look: ((l) => ({ ...l, idea: ideaOf(l), mine: Object.keys(JSON.parse(p.video_look || "{}")), parts: partsOf(l) }))(L.lookOf(p)), canFetch: L.canFetch(), lessons: L.lessonsOf(p.id), hooks: all("SELECT * FROM hooks WHERE profile_id=? ORDER BY id DESC LIMIT 100", p.id), posters: Object.entries(POSTERS).filter(([k]) => k !== "people" || C.canDrawPeople(p)).map(([k, x]) => ({ k, name: x.name, rows: x.rows, own: !!x.own, texts: !!x.rows || !!x.texts })), postLooks: Object.entries(LOOKS).filter(([k]) => k !== "people" || C.canDrawPeople(p)).map(([k, x]) => ({ k, name: x.name, line: x.line, of: x.of })), things: ICON_NAMES, forms: Object.entries(FORMS).map(([k, x]) => [k, x.name]), ideas: R.storedIdeas(p, 12), thoughts: R.thoughtsOf(p.id), archive: A.archived(p.id), share: { on: setting("share") === "on", port: SHARE_PORT, host: lanHost() }, voices: servicesFor(p.language), tips: aiOn() ? M.forSettings().tips.length : 0, ai: aiOn(), goals: AD_GOALS,
   };
 }
 /** What lies in the folder of a video the person shoots. */
@@ -284,10 +285,10 @@ async function adAction(table: "posts" | "reels", row: any, action: string, b: a
   return null;
 }
 async function newReels(p: any, b: any) {
-  const list = (Array.isArray(b.list) ? b.list : [b]).slice(0, 20).map((x: any) => ({ topic: str(x.topic, 300) || titleOf(str(x.script, 20000)), skill_id: Number(x.skill_id) || null, ref_id: Number(x.ref_id) || null, page: str(x.page, 60), date: DATE.test(x.date ?? "") ? x.date : "", notes: str(x.notes, 2000), way: wayOf(x), draw: drawIn(x), script: str(x.script, 20000), ad: x.ad ? newAd(x.ad) : null }));
+  const list = (Array.isArray(b.list) ? b.list : [b]).slice(0, 20).map((x: any) => ({ topic: str(x.topic, 300) || titleOf(str(x.script, 20000)), skill_id: Number(x.skill_id) || null, ref_id: Number(x.ref_id) || null, page: str(x.page, 60), date: DATE.test(x.date ?? "") ? x.date : "", notes: str(x.notes, 2000), form: str(x.form, 10), way: wayOf(x), draw: drawIn(x), script: str(x.script, 20000), ad: x.ad ? newAd(x.ad) : null }));
   if (!list.length || list.some((x: any) => !x.topic)) throw new Bad("Write the topic first.");
   if (b.write) await mustBeReady(p.id, true);
-  const ids = list.map((x: any) => R.addReel(p, x)); lastWay(p, list);
+  const ids = list.map((x: any) => R.addReel(p, x)); lastWay(p, list.filter((x: any) => x.form !== "talk"));
   if (b.write) await start(ids[0], "script", "");
   return { ids };
 }
@@ -349,6 +350,7 @@ async function editReel(r: any, action: string, b: any) {
   if (b.page !== undefined) o.page = str(b.page, 60);
   if (b.date !== undefined) { if (b.date && !DATE.test(b.date)) throw new Bad("Choose a date."); o.date = b.date; }
   if (b.url !== undefined) { o.url = str(b.url, 400); if (o.url && !/^https?:\/\/\S+$/.test(o.url)) throw new Bad("The link should start with https://"); }
+  if (b.form !== undefined) { if (!isForm(b.form)) throw new Bad("Choose a kind of script."); o.form = b.form; }
   if (b.buffer !== undefined) o.buffer = b.buffer ? 1 : 0;
   for (const [k, t] of [["skill_id", "skills"], ["ref_id", "refs"]]) if (b[k] !== undefined) { const v = Number(b[k]) || null; if (v && need(t, v).profile_id !== r.profile_id) throw new Bad("Not found.", 404); o[k] = v; }
   for (const k of ["views", "saves", "leads"]) if (b[k] !== undefined) o[k] = count(b[k]);
@@ -643,7 +645,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       try { return json(res, { items: await C.planMix(p, types, n, str(b.focus, 300)) }); } catch (e) { throw new Bad(explain(e)); }
     }
     if (action === "items") {
-      const list = (Array.isArray(b.list) ? b.list : []).slice(0, 31).map((x: any) => ({ type: str(x.type, 20), topic: str(x.topic, 300), date: DATE.test(x.date ?? "") ? x.date : "", skill_id: Number(x.skill_id) || null, ref_id: Number(x.ref_id) || null, way: x.type === "reel" ? wayOf(x) : undefined, ad: x.ad ? newAd(x.ad) : null, look: str(x.look, 20) }));
+      const list = (Array.isArray(b.list) ? b.list : []).slice(0, 31).map((x: any) => ({ type: str(x.type, 20), topic: str(x.topic, 300), date: DATE.test(x.date ?? "") ? x.date : "", skill_id: Number(x.skill_id) || null, ref_id: Number(x.ref_id) || null, form: str(x.form, 10), way: x.type === "reel" ? wayOf(x) : undefined, ad: x.ad ? newAd(x.ad) : null, look: str(x.look, 20) }));
       if (!list.length || list.some((x: any) => !x.topic)) throw new Bad("Write the topic first.");
       if (list.some((x: any) => x.type !== "reel" && !Object.hasOwn(C.TYPES, x.type))) throw new Bad("Unknown kind."); if (list.some((x: any) => x.ad && !AD_TYPES.includes(x.type))) throw new Bad("An ad is a Reel, a picture or a carousel.");
       lastWay(p, list); return json(res, { items: C.addItems(p, list) });
