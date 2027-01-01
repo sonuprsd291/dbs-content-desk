@@ -1,13 +1,17 @@
 // Filming with the phone: a checklist for every scene, and the teleprompter.
-import { panel } from "./board.js";
+import { legend, notes, panel } from "./board.js";
 import { SIZE, act, h, icon, plain, takesRow } from "./common.js";
 
 const shotsOf = (f) => `${f.shots.filter((x) => x.done).length} of ${f.shots.length} shots filmed`;
 export const filmCard = (f) => h("a", { className: "li film", href: `#film/${f.id}` }, h("span", { className: "glyph" }, icon("shots")), h("span", null, h("b", null, plain(f.topic)), h("span", { className: "soft small block" }, f.shots.length ? shotsOf(f) : `${f.lines.length} lines to say`)));
 /** The drawing of a shot. A press shows it large. */
 export const pictureOf = (x) => h("button", { type: "button", className: "pic", ariaLabel: `Show shot ${x.n} large`, onclick: () => {
-  const d = h("dialog", { className: "bigpic", ariaLabel: `Shot ${x.n}`, onclick: () => d.close(), onclose: () => d.remove() }, h("div", null, panel(x), h("p", null, h("b", null, `Shot ${x.n}. `), x.action), h("button", { type: "button", className: "btn" }, "Close"))); document.body.append(d); d.showModal();
+  const d = h("dialog", { className: "bigpic", ariaLabel: `Shot ${x.n}`, onclick: () => d.close(), onclose: () => d.remove() }, h("div", null, panel(x), notesOf(x), h("p", null, h("b", null, `Shot ${x.n}. `), x.action), x.light && x.draw?.place !== "card" ? h("p", { className: "soft small" }, h("b", null, "Light: "), x.light) : null, h("button", { type: "button", className: "btn" }, "Close"))); document.body.append(d); d.showModal();
 } }, panel(x));
+/** What the colours of the marks mean. */
+export const legendOf = (shots) => { const l = legend(shots); return l.length ? h("p", { className: "legend small" }, l.map(([c, t]) => h("span", null, h("i", { style: { background: c } }), t))) : null; };
+/** The light, the hook and the movement of one shot in words, each with its colour. */
+export const notesOf = (x, light = true) => { const l = notes(x).slice(light || !(x.draw?.light && x.draw.light.kind !== "none" && x.draw.place !== "card") ? 0 : 1); return l.length ? h("p", { className: "legend small" }, l.map(([c, t]) => h("span", null, h("i", { style: { background: c } }), t))) : null; };
 let close = null;
 export const stopFilm = () => { close?.(); close = null; };
 const frameOf = (x) => [SIZE[x.size] ?? x.size, x.angle, x.move].filter(Boolean).join(", ");
@@ -19,7 +23,7 @@ export function filmPage(f, save, reload) {
       f.lines.length ? h("div", { className: "row" }, h("button", { className: "btn main grow", onclick: () => prompter(f) }, "Open the teleprompter")) : h("p", { className: "soft" }, "This script has no spoken lines."),
       f.listened || !f.lines.length ? null : h("p", { className: "soft small" }, "After your clips are edited on the computer, the lines you have said turn green.")),
     f.shots.map((x) => h("section", { className: "card" }, h("label", { className: "row tick" }, h("input", { type: "checkbox", checked: x.done, onchange: act((e) => mark(x)({ done: e.target.checked })) }), h("b", { className: "grow" }, `Scene ${x.n}`), h("span", { className: "soft small" }, x.time ? `${x.time}s` : "")),
-      pictureOf(x), line("Say", x.line), line("Show", [x.action, x.scene].filter(Boolean).join(". ").replace(/\.\. /g, ". ")), line("Framing", [frameOf(x), x.comp].filter(Boolean).join(". ")), line("On screen", x.text), line("Have ready", x.props), takesRow(x, mark(x)))),
+      pictureOf(x), notesOf(x), line("Say", x.line), line("Show", [x.action, x.scene].filter(Boolean).join(". ").replace(/\.\. /g, ". ")), line("Framing", [frameOf(x), x.comp].filter(Boolean).join(". ")), line("On screen", x.text), line("Have ready", x.props), takesRow(x, mark(x)))),
     f.lines.length ? h("section", { className: "card" }, h("h2", null, "Every line"), h("ol", { className: "saylist" }, f.lines.map((x) => h("li", { className: x.said ? "said" : "" }, x.text, x.said ? h("span", { className: "small block" }, "In your recording") : null)))) : null);
 }
 

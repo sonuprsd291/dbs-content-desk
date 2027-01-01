@@ -1,7 +1,7 @@
 // The storyboard: every shot drawn as it should look, with the place, the pose, what is in the hands and the words on screen.
 // Claude only says what is in the picture. The drawing is done here, so it is free to show, sharp at every size, and the same on the phone.
 const NS = "http://www.w3.org/2000/svg", W = 180, H = 320;
-const INK = "#1E2A44", PAPER = "#FFFFFF", SKIN = "#E9C3A3", HAIR = "#2B2622", SHIRT = "#3D5A92", SHIRT2 = "#8A6D5B", LINE = "#AEB9CD", RED = "#E0453A", GREEN = "#1F9D61", BLUE = "#1746FF", YELLOW = "#FFD166", WOOD = "#C9A57E", WALL = "#EEF1F7", GROUND = "#DCE2ED";
+const INK = "#1E2A44", PAPER = "#FFFFFF", SKIN = "#E9C3A3", HAIR = "#2B2622", SHIRT = "#3D5A92", SHIRT2 = "#8A6D5B", LINE = "#AEB9CD", RED = "#E0453A", GREEN = "#1F9D61", BLUE = "#1746FF", YELLOW = "#FFD166", AMBER = "#F59E0B", MOVE = "#7C3AED", WOOD = "#C9A57E", WALL = "#EEF1F7", GROUND = "#DCE2ED";
 // Lines keep their width when a person is drawn large, and labels can be read on a dark card.
 let K = 1, UNDER = INK;
 const el = (t, a = {}, ...kids) => { const e = document.createElementNS(NS, t); for (const [k, v] of Object.entries(a)) if (v != null) e.setAttribute(k, v); e.append(...kids.flat().filter((x) => x != null && x !== false)); return e; };
@@ -96,11 +96,12 @@ function face(look, mood) {
     ...[-3, 3].flatMap((x) => [look === "down" ? path(`M${x + d - 1.1} ${-8.4 + y}h2.2`) : dot(x + d, -9 + y, 0.95, INK, { stroke: "none" }), path(mood === "worried" ? `M${x + d - 1.5} ${-11.6 + y - Math.sign(x) * -0.5}l3 ${Math.sign(x) * 0.9}` : `M${x + d - 1.5} ${-11.8 + y}h3`, "none", { "stroke-width": 0.8 })]),
     mouth ? path(mouth, "none", { "stroke-width": 0.9 }) : el("ellipse", { cx: d, cy: -3.9 + y, rx: 2, ry: 1.5, fill: "#8A3B34" })];
 }
-function person(p, x, y, s, i, sit) {
+function person(p, x, y, s, i, sit, seen) {
   K = 1.5 / s; const none = (k) => !k || k === "none", two = !none(p.holdsLeft) && !none(p.holdsRight), both = p.left === "hold" && p.right === "hold" && !two && !(none(p.holdsLeft) && none(p.holdsRight)), shirt = i ? SHIRT2 : SHIRT, L = arm(-1, p.left, shirt, !both, sit), R = arm(1, p.right, shirt, !both, sit), room = 86 / s;
   // A thing in the hand stays inside the picture and beside the face, and the fingers hold its lower edge, so what is written on it can be read.
-  const held = (a, kind, text, side, at) => { if (none(kind) || at === "table" || at === "far") return null; const flat = ["paper", "card", "board", "laptop"].includes(kind), w = Math.min(flat ? 21 : 13, at === "face" ? room - 9.5 : 21), cx = at === "face" ? side * (9.5 + w / 2) : side * Math.max(two && at === "hold" ? w / 2 + 0.6 : 0, Math.min(Math.abs(a.x), room - w / 2)); return { px: cx, el: thing(kind, cx, a.y - w * (flat ? 0.4 : 0.8), w / 40 * (flat ? 1 : 1.5), text, side * 2) }; };
+  const held = (a, kind, text, side, at) => { if (none(kind) || at === "table" || at === "far") return null; const flat = ["paper", "card", "board", "laptop"].includes(kind), w = Math.min(flat ? 21 : 13, at === "face" ? room - 9.5 : 21), cx = at === "face" ? side * (9.5 + w / 2) : side * Math.max(two && at === "hold" ? w / 2 + 0.6 : 0, Math.min(Math.abs(a.x), room - w / 2)); const cy = a.y - w * (flat ? 0.4 : 0.8), hh = w * (flat ? 0.36 : 0.85); seen?.(side, { x: x + cx * s, y: y + cy * s, w: (w / 2) * s, h: hh * s }); return { px: cx, el: thing(kind, cx, a.y - w * (flat ? 0.4 : 0.8), w / 40 * (flat ? 1 : 1.5), text, side * 2) }; };
   const a = both ? null : held(L, p.holdsLeft, p.textLeft, -1, p.left), b = both ? null : held(R, p.holdsRight, p.textRight, 1, p.right), grip = (h, o, side) => (o ? dot(o.px + side * 3, h.y + 1.5, 3.4, SKIN) : h.hand);
+  if (both) for (const k of [-1, 1]) seen?.(k, { x, y: y + (sit ? 15 : 21) * s, w: 14.5 * s, h: 10.5 * s });
   const out = g(x, y, s, sit ? null : [path("M-10 50L-8 104H-1.5L0 62L1.5 104H8L10 50z", "#4A5266"), path("M-9 104H-1M1 104H9", "none", { "stroke-width": 3.4 })],
     path("M-3.4 -2V6H3.4V-2z", SKIN), path(`M-15 11Q-13 6 -4 5Q0 9 4 5Q13 6 15 11L12 ${sit ? 60 : 54}H-12z`, shirt), L.limb, R.limb, face(p.look, p.mood),
     both ? thing(none(p.holdsLeft) ? p.holdsRight : p.holdsLeft, 0, sit ? 15 : 21, 0.68, none(p.holdsLeft) ? p.textRight : p.textLeft) : [a?.el, b?.el], both ? [-12, 12].map((h) => dot(h, sit ? 25 : 31, 3.4, SKIN)) : [grip(L, a, -1), grip(R, b, 1)]);
@@ -115,25 +116,87 @@ export function guess(x) {
   const t = `${x.scene} ${x.action} ${x.comp}`.toLowerCase(), card = /graphic|made in the edit|no filming|dark card/.test(t) && !/\byou\b|\byour\b/.test(`${x.action}`.toLowerCase()), top = x.angle === "Top";
   const place = card ? "card" : /street|road|market/.test(t) ? "street" : /shop|store|counter/.test(t) ? "shop" : /factory|machine|warehouse/.test(t) ? "factory" : /kitchen|restaurant|cafe/.test(t) ? "kitchen" : /home|sofa|bedroom/.test(t) ? "home" : /office|desk|meeting|laptop/.test(t) ? "office" : "plain";
   const kind = /note|paper|letter|bill/.test(t) ? "paper" : /phone in|holds? (the|your|a) phone|screen of/.test(t) ? "phone" : /laptop/.test(t) ? "laptop" : /product|bottle/.test(t) ? "product" : "none";
-  return { place, table: /table|desk|counter/.test(t) && !/stand/.test(t), people: card || top || /^(ECU|Detail)$/.test(x.size) ? [] : [{ at: "center", look: "camera", mood: "talk", left: kind === "none" ? "down" : "hold", right: kind === "none" ? "open" : "hold", holdsLeft: kind, textLeft: "", holdsRight: "none", textRight: "" }], things: kind !== "none" && (top || /^(ECU|Detail)$/.test(x.size)) ? [{ kind, x: 50, y: 52, size: 55, text: "" }] : [], hand: top ? "right" : "none", words: "top", tone: "white", moves: "none" };
+  return { place, table: /table|desk|counter/.test(t) && !/stand/.test(t), people: card || top || /^(ECU|Detail)$/.test(x.size) ? [] : [{ at: "center", look: "camera", mood: "talk", left: kind === "none" ? "down" : "hold", right: kind === "none" ? "open" : "hold", holdsLeft: kind, textLeft: "", holdsRight: "none", textRight: "" }], things: kind !== "none" && (top || /^(ECU|Detail)$/.test(x.size)) ? [{ kind, x: 50, y: 52, size: 55, text: "" }] : [], hand: top ? "right" : "none", words: "top", tone: "white", camera: "still", light: { kind: "none", from: "front", bounce: "none" }, hook: { what: "", at: "none", thing: 0 }, motion: [] };
+}
+const SIDE = 24;
+// ---------- marks: yellow is light, violet is what moves, red is the camera, blue rings the hook ----------
+const stroke = (q, c, w, o = {}) => path(q, "none", { stroke: c, "stroke-width": w, ...o });
+/** An arrow with a white edge, so it can be seen on every ground. */
+function arrow(x1, y1, x2, y2, c, w = 3.2, bend = 0) {
+  const mx = (x1 + x2) / 2 - (y2 - y1) * bend, my = (y1 + y2) / 2 + (x2 - x1) * bend, a = Math.atan2(y2 - my, x2 - mx), h = 4 + w * 1.7, p = (t) => `${(x2 - h * Math.cos(a + t)).toFixed(1)} ${(y2 - h * Math.sin(a + t)).toFixed(1)}`, q = `M${x1} ${y1}Q${mx} ${my} ${x2} ${y2}M${p(0.55)}L${x2} ${y2}L${p(-0.55)}`;
+  return [stroke(q, PAPER, w + 2.6), stroke(q, c, w)];
+}
+const LAMP = {
+  window: () => [box(-10, -12, 20, 24, "#FFF6DA", { stroke: AMBER, "stroke-width": 2 }), stroke("M0 -12V12M-10 0H10", AMBER, 1.5)],
+  sun: () => [stroke("M0 -15V-11M0 11V15M-15 0H-11M11 0H15M-10.6 -10.6L-7.8 -7.8M7.8 7.8L10.6 10.6M-10.6 10.6L-7.8 7.8M7.8 -7.8L10.6 -10.6", AMBER, 2.2), dot(0, 0, 7.5, YELLOW, { stroke: AMBER, "stroke-width": 2 })],
+  lamp: () => [path("M-5 5Q-10 0 -8 -6T0 -13T8 -6T5 5z", YELLOW, { stroke: AMBER, "stroke-width": 2 }), stroke("M-4 9H4M-2.500 12.500H2.500", AMBER, 2)],
+  soft: () => [box(-12, -10, 24, 20, "#FFF6DA", { rx: 2, stroke: AMBER, "stroke-width": 2 }), stroke("M-6 -4H6M-6 0H6M-6 4H6", AMBER, 1.2)],
+};
+const LIGHTNAME = { window: "Window light", sun: "Sunlight", lamp: "Lamp", soft: "Soft light" };
+export const LAMPS = ["none", ...Object.keys(LAMP)], SIDES = ["left", "right", "front", "behind", "above"], CAMERA = ["still", "in", "out", "left", "right", "up", "down", "follow", "zoom"], WAYS = ["closer", "away", "left", "right", "up", "down", "apart", "together", "turn"];
+export const PARTS = ["none", "body", "leftHand", "rightHand", "bothHands", "thing"];
+const CAMNAME = { in: "Camera moves in", out: "Camera moves back", left: "Camera turns left", right: "Camera turns right", up: "Camera tilts up", down: "Camera tilts down", follow: "Camera follows" };
+const lit = (d) => d.place !== "card" && d.light && LAMP[d.light.kind];
+/** Where the hook or the movement is: the real places of the things in this picture. */
+const spots = (m, at) => (m.at === "bothHands" ? [at.leftHand, at.rightHand] : m.at === "thing" ? [at[m.thing]] : [at[m.at]]).filter(Boolean);
+/** At most two marks beside the light, so a picture is understood at once: the hook, then what moves, then the camera. A zoom made in the edit is nothing to film, so it is not marked. */
+function chosen(d) {
+  const hook = d.hook?.what ? d.hook : null, moves = (d.motion ?? []).filter((m) => m.way).slice(0, hook ? 1 : 2), cam = CAMNAME[d.camera] && moves.length + (hook ? 1 : 0) < 2 ? d.camera : "still";
+  return { hook, moves, cam };
+}
+function marks(d, at, side, pic, out) {
+  const c0 = chosen(d);
+  if (side && lit(d)) {
+    const lamp = (x, y) => g(x, y, 0.95, LAMP[d.light.kind]()), L = -SIDE / 2, R = W + SIDE / 2, k = side === "left" ? 1 : -1;
+    if (side === "left" || side === "right") { const x = k > 0 ? L : R; out.append(...arrow(x + k * 5, 92, x + k * 27, 105, AMBER, 2.8), lamp(x, 73)); }
+    else if (side === "front") out.append(...arrow(L + 8, 280, 20, 254, AMBER, 2.8), lamp(L, 298));
+    else if (side === "behind") out.append(...arrow(R - 5, 78, W - 20, 100, AMBER, 2.8), lamp(R, 60));
+    else out.append(...arrow(R - 4, 32, W - 16, 56, AMBER, 2.8), lamp(R, 15));
+    const b = d.light.bounce; if (b === "left" || b === "right") { const q = b === "left" ? 1 : -1, x = b === "left" ? L : R; out.append(box(x - 5, 196, 10, 44, PAPER, { stroke: AMBER, "stroke-width": 2, rx: 1 }), ...arrow(x + q * 8, 216, x + q * 32, 206, AMBER, 2.6)); }
+  }
+  if (c0.hook) for (const q of new Set(spots(c0.hook, at))) { const x = Math.max(3, q.x - q.w - 4), y = Math.max(3, q.y - q.h - 4), w = Math.min(W - 3, q.x + q.w + 4) - x, h = Math.min(H - 3, q.y + q.h + 4) - y; pic.append(...[[PAPER, 6], [BLUE, 3]].map(([c, sw]) => box(x, y, w, h, "none", { rx: 5, stroke: c, "stroke-width": sw }))); }
+  for (const m of c0.moves) {
+    const all = spots(m, at), all2 = all.length ? all : [{ x: 90, y: 210, w: 30, h: 20 }], both = m.way === "apart" || m.way === "together", L = Math.min(...all2.map((q) => q.x - q.w)), R = Math.max(...all2.map((q) => q.x + q.w)), T = Math.min(...all2.map((q) => q.y - q.h)), B = Math.max(...all2.map((q) => q.y + q.h)), mid = (L + R) / 2, low = Math.min(H - 12, B + 13), put = (...a) => pic.append(...arrow(...a));
+    if (both) { const n = m.way === "apart" ? 1 : -1, a = n > 0 ? 8 : 40, b = n > 0 ? 40 : 8; put(mid - a, low, mid - b, low, MOVE, 3.6); put(mid + a, low, mid + b, low, MOVE, 3.6); }
+    else if ((m.way === "up" || m.way === "down") && R - L > W - 36) { const y = Math.max(34, T - 6); m.way === "up" ? put(mid, y, mid, y - 30, MOVE, 3.6) : put(mid, y - 30, mid, y, MOVE, 3.6); }
+    else if (m.way === "up" || m.way === "down") for (const q of all2.length > 1 ? all2 : [all2[0]]) { const out2 = q.x < 90 ? q.x - q.w - 9 : q.x + q.w + 9, x = out2 < 8 || out2 > W - 8 ? (q.x < 90 ? q.x + q.w + 9 : q.x - q.w - 9) : out2, [a, b] = m.way === "up" ? [q.y + 18, q.y - 18] : [q.y - 18, q.y + 18]; put(x, a, x, b, MOVE, 3.6); }
+    else if (m.way === "left") put(mid + 19, low, mid - 19, low, MOVE, 3.6); else if (m.way === "right") put(mid - 19, low, mid + 19, low, MOVE, 3.6);
+    else if (m.way === "turn") put(mid - 18, Math.max(16, T - 3), mid + 18, Math.max(16, T - 3), MOVE, 3.6, -0.5);
+    else { const top = Math.min(H - 36, B + 10); m.way === "closer" ? put(mid, top, mid, top + 29, MOVE, 5.5) : put(mid, top + 29, mid, top, MOVE, 5.5); }
+  }
+  const R = (...a) => arrow(...a, RED, 3);
+  pic.append(...({ in: [...R(6, 8, 24, 32), ...R(174, 8, 156, 32), ...R(6, 312, 24, 288), ...R(174, 312, 156, 288)], out: [...R(24, 32, 6, 8), ...R(156, 32, 174, 8), ...R(24, 288, 6, 312), ...R(156, 288, 174, 312)], left: R(138, 24, 42, 24), right: R(42, 24, 138, 24), up: R(170, 236, 170, 84), down: R(170, 84, 170, 236), follow: [...R(54, 24, 84, 24), ...R(96, 24, 126, 24)] }[c0.cam] ?? []));
+}
+const first = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+/** The marks of one shot in words: its colour and what it says. */
+export function notes(x) {
+  const d = x.draw; if (!d) return []; const c = chosen(d), from = { left: "from the left", right: "from the right", front: "in front of you", behind: "behind you", above: "from above" }, l = d.light;
+  return [lit(d) ? [AMBER, `${LIGHTNAME[l.kind]} ${from[l.from] ?? ""}${l.bounce === "left" || l.bounce === "right" ? `, white card on the ${l.bounce}` : ""}`] : null, c.hook ? [BLUE, `Hook: ${c.hook.what}`] : null, ...c.moves.map((m) => (m.what ? [MOVE, first(m.what)] : null)), CAMNAME[c.cam] ? [RED, CAMNAME[c.cam]] : null].filter(Boolean);
+}
+/** What the colours mean, only for what is seen. */
+export function legend(shots) {
+  const seen = new Set(shots.flatMap((x) => notes(x).map((n) => n[0]))); return [[AMBER, "Light"], [BLUE, "Hook prop"], [MOVE, "You or a thing moves"], [RED, "Camera moves"]].filter(([c]) => seen.has(c));
 }
 /** One panel. x is the shot, x.draw what is in the picture. */
 export function panel(x) {
   const d = x.draw ?? guess(x), size = SCALE[x.size] ? x.size : CODE[x.size] ?? "Medium", top = x.angle === "Top", card = d.place === "card", light = `${x.light}`.toLowerCase(), people = (d.people ?? []).slice(0, 3);
-  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "frame", role: "img", "aria-label": `Shot ${x.n}. ${[x.action, x.text && `On screen: ${x.text}`].filter(Boolean).join(" ")}` });
+  // The picture lies in the middle. The lamps stand beside it, as they do on the set.
+  const out = el("svg", { viewBox: `${-SIDE} 0 ${W + 2 * SIDE} ${H}`, class: "frame", role: "img", "aria-label": `Shot ${x.n}. ${[x.action, x.text && `On screen: ${x.text}`].filter(Boolean).join(" ")}` });
+  const svg = el("svg", { x: 0, y: 0, width: W, height: H, viewBox: `0 0 ${W} ${H}` }), where = {}; out.append(svg);
   const dark = card && d.tone !== "white"; UNDER = dark ? PAPER : INK;
   if (card) svg.append(el("rect", { width: W, height: H, fill: dark ? "#16213A" : "#F4F6FB" }), path(Array.from({ length: 8 }, (_, i) => `M0 ${i * 40 + 20}H180M${i * 24 + 6} 0V320`).join(""), "none", { stroke: dark ? "#26334F" : "#E1E7F2", "stroke-width": 0.7 }));
   else if (top) svg.append(el("rect", { width: W, height: H, fill: d.table === false ? "#F4F6FB" : WOOD }), path("M0 70H180M0 158H180M0 246H180", "none", { stroke: "#B8926A", "stroke-width": 0.8, opacity: d.table === false ? 0 : 1 }));
   else { const zoom = size === "Close" ? 1.25 : size === "Detail" ? 1.5 : 1; svg.append(el("g", { transform: `translate(${90 - 90 * zoom} ${100 - 100 * zoom}) scale(${zoom})`, opacity: size === "Wide" || size === "Full" ? 1 : 0.75 }, (PLACE[d.place] ?? PLACE.plain)())); }
-  const sun = /\bleft\b/.test(light) ? 0 : /\bright\b/.test(light) ? W : null; if (sun != null && !card) svg.append(path(`M${sun} 20L${Math.abs(sun - 118)} 320H${sun}z`, YELLOW, { stroke: "none", opacity: 0.28 }));
+  const side = card || !d.light || d.light.kind === "none" ? "" : d.light.from, sun = side === "left" ? 0 : side === "right" ? W : null; if (sun != null) svg.append(path(`M${sun} 20L${Math.abs(sun - 118)} 320H${sun}z`, YELLOW, { stroke: "none", opacity: 0.2 }));
+  if (side === "behind") svg.append(dot(90, 128, 70, YELLOW, { stroke: "none", opacity: 0.55 }));
   const tableY = size === "Wide" ? 214 : size === "Full" ? 216 : size === "Close" ? 274 : 252, [s0, y0] = SCALE[size], tilt = x.angle === "High" ? 10 : x.angle === "Low" ? -14 : 0, s = people.length > 1 ? s0 * (people.length > 2 ? 0.58 : 0.72) : s0;
   // In front of a person things lie low, behind them they stand on the wall.
   const things = (d.things ?? []).slice(0, 6).map((t) => ({ ...t, y2: num(t.y, 50, 4, 96) * 3.2 })), put = (t) => thing(t.kind, num(t.x, 50, 6, 94) * 1.8, t.y2, (num(t.size, 30, 10, 90) * 1.8) / 42, t.text);
   const behind = people.length && !top ? things.filter((t) => t.y2 < tableY - 6 && t.behind) : []; svg.append(...behind.map(put));
-  people.forEach((p, i) => svg.append(person(p, people.length > 1 ? PLACEAT[p.at] ?? 90 : p.at === "left" ? 66 : p.at === "right" ? 114 : 90, (people.length > 1 ? y0 + (size === "Wide" || size === "Full" ? 22 : 8) : y0) + tilt, s, i, !!d.table)));
+  people.forEach((p, i) => svg.append(person(p, people.length > 1 ? PLACEAT[p.at] ?? 90 : p.at === "left" ? 66 : p.at === "right" ? 114 : 90, (people.length > 1 ? y0 + (size === "Wide" || size === "Full" ? 22 : 8) : y0) + tilt, s, i, !!d.table, i ? null : (k, b) => { where[k < 0 ? "leftHand" : "rightHand"] = b; }))); if (people.length) where.body = { x: 90, y: 236, w: 30, h: 20 };
   if (d.table && !top && !card) svg.append(box(-4, tableY, W + 8, 8, WOOD), el("rect", { y: tableY + 8, width: W, height: H, fill: "#B8926A" }));
   // Hands that lie on the table are in front of it.
-  if (d.table && !top && !card) people.forEach((p, i) => { const px = people.length > 1 ? PLACEAT[p.at] ?? 90 : p.at === "left" ? 66 : p.at === "right" ? 114 : 90, room = people.length > 1 ? 24 : 60; for (const [side, at, kind, text] of [[-1, p.left, p.holdsLeft, p.textLeft], [1, p.right, p.holdsRight, p.textRight]]) if (at === "table" || at === "far") { const hx = px + side * Math.min(room, (at === "far" ? 22 : 15) * s), w = Math.min(50, 17 * s); if (kind && kind !== "none") svg.append(thing(kind, hx, tableY + 10 + w * 0.42, w / 40, text)); svg.append(...LIMB(`M${hx} ${tableY - 14}V${tableY + 3}`, i ? SHIRT2 : SHIRT, 6 * s), dot(hx, tableY + 6, 3.6 * s, SKIN)); } });
+  if (d.table && !top && !card) people.forEach((p, i) => { const px = people.length > 1 ? PLACEAT[p.at] ?? 90 : p.at === "left" ? 66 : p.at === "right" ? 114 : 90, room = people.length > 1 ? 24 : 60; for (const [side, at, kind, text] of [[-1, p.left, p.holdsLeft, p.textLeft], [1, p.right, p.holdsRight, p.textRight]]) if (at === "table" || at === "far") { const hx = px + side * Math.min(room, (at === "far" ? 22 : 15) * s), w = Math.min(50, 17 * s); if (kind && kind !== "none") { svg.append(thing(kind, hx, tableY + 10 + w * 0.42, w / 40, text)); if (!i) where[side < 0 ? "leftHand" : "rightHand"] = { x: hx, y: tableY + 10 + w * 0.42, w: w / 2, h: w * 0.36 }; } svg.append(...LIMB(`M${hx} ${tableY - 14}V${tableY + 3}`, i ? SHIRT2 : SHIRT, 6 * s), dot(hx, tableY + 6, 3.6 * s, SKIN)); } });
   svg.append(...things.filter((t) => !behind.includes(t)).map(put));
   const hand = (side) => { const at = things.find((t) => (side < 0 ? t.x <= 50 : t.x >= 50)) ?? things.at(-1), hx = (at ? num(at.x, 50, 6, 94) * 1.8 : 90) + side * 24, hy = at ? at.y2 + num(at.size, 30, 10, 90) * 1.8 * (at.kind === "sheet" ? 0.66 : 0.36) + 6 : 200; return [...LIMB(`M${90 + side * 62} 326L${hx + side * 8} ${hy + 16}`, SHIRT, 24), path(`M${hx + side * 14} ${hy + 20}Q${hx + side * 18} ${hy + 2} ${hx + side * 4} ${hy - 2}L${hx - side * 10} ${hy - 12}Q${hx - side * 15} ${hy - 9} ${hx - side * 10} ${hy - 4}L${hx - side * 4} ${hy + 4}Q${hx - side * 8} ${hy + 14} ${hx - side * 2} ${hy + 22}z`, SKIN)]; };
   if (d.hand === "left" || d.hand === "both") svg.append(...hand(-1)); if (d.hand === "right" || d.hand === "both") svg.append(...hand(1));
@@ -142,9 +205,6 @@ export function panel(x) {
     const fill = { white: PAPER, blue: BLUE, red: RED, dark: "#16213A" }[d.tone] ?? PAPER, size = x.text.length > 46 ? 10.5 : x.text.length > 22 ? 13 : 16, rows = fit(x.text, Math.floor(138 / (size * 0.54)), 4), h = rows.length * size * 1.18 + 12, y = d.words === "low" ? 214 - h : d.words === "middle" ? 150 - h / 2 : 42;
     svg.append(box(14, y, 152, h, card && dark ? "none" : fill, { rx: 6, stroke: card && dark ? "none" : INK, "stroke-width": 0.8 }), words(x.text, 20, y + 4, 140, h - 8, { size, weight: 800, fill: fill === PAPER && !(card && dark) ? INK : PAPER }));
   }
-  const red = (q) => path(q, "none", { stroke: RED, "stroke-width": 3.4 }), m = `${x.move}`.toLowerCase(), edit = /punch|zoom|push|closer/.test(m);
-  if (edit) svg.append(el("rect", { x: 9, y: 16, width: 162, height: 288, fill: "none", stroke: RED, "stroke-width": 1.6, "stroke-dasharray": "7 5", rx: 3 }));
-  const MOVES = { closer: "M90 312V286M80 295L90 285L100 295", left: "M128 306H52M62 297L52 306L62 315", right: "M52 306H128M118 297L128 306L118 315", up: "M164 300V244M155 254L164 244L173 254", down: "M164 244V300M155 290L164 300L173 290", apart: "M78 308H34M43 300L34 308L43 316M102 308H146M137 300L146 308L137 316" };
-  if (MOVES[d.moves]) svg.append(red(MOVES[d.moves]));
-  return svg;
+  things.forEach((q, i) => { const w = num(q.size, 30, 10, 90) * 0.9; where[i + 1] = { x: num(q.x, 50, 6, 94) * 1.8, y: q.y2, w, h: w * (q.kind === "sheet" ? 1.35 : q.kind === "phone" || q.kind === "pin" ? 1.1 : 0.72) }; });
+  marks(d, where, side, svg, out); out.append(box(0.5, 0.5, W - 1, H - 1, "none", { stroke: LINE, rx: 3 })); return out;
 }
